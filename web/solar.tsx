@@ -5,7 +5,7 @@ type Event={id:string;tool:string;model:string;provider:string;state:string;star
 type Stats={attempts:number;calls:number;success:number;errors:number;blocked:number;inputTokens:number;outputTokens:number;inputReported:number;outputReported:number;knownCostUSD:number|null;costReported:number};
 type Snapshot={models:Model[];events:Event[];latest:Event[];stats:Stats;serverTime:number;historyDays:number};
 const labels:Record<string,string>={checking:"检查额度",running:"调用中",success:"成功",error:"失败",blocked:"已拦截",interrupted:"中断"};
-const colors:Record<string,string>={"Google AI Studio":"#87bfff","火山方舟":"#ffa978","Z.ai":"#c5adff","Groq":"#68e2c4","OpenRouter":"#abb5e9"};
+const colors:Record<string,string>={"Google AI Studio":"#87bfff","火山方舟":"#ffa978","Z.ai":"#c5adff","Groq":"#68e2c4","Cloudflare Workers AI":"#fc9567","OpenRouter":"#abb5e9"};
 const fmt=(n?:number|null)=>n==null?"—":n.toLocaleString("zh-CN");
 const cost=(n?:number|null)=>n==null?"未报告":n===0?"$0":"$"+n.toFixed(8).replace(/0+$/,"");
 const duration=(n?:number|null)=>n==null?"—":n<1000?n+" ms":(n/1000).toFixed(2)+" s";
@@ -19,7 +19,7 @@ export default function Solar(){
  const models=data?.models??[],stats=data?.stats,events=data?.events??[],now=data?.serverTime??0;
  const latest=useMemo(()=>new Map((data?.latest??[]).map(e=>[e.tool.replace(/_ask$/,""),e])),[data]);
  const activeModels=models.filter(m=>active(latest.get(m.tool))),current=models.find(m=>m.tool===selected),detail=latest.get(selected);
- const positions=useMemo(()=>{const direct=models.filter(m=>m.group==="direct"),router=models.filter(m=>m.group==="router");return [direct.slice(0,4),direct.slice(4),router].flatMap((g,k)=>g.map((m,i)=>{const a=-Math.PI/2+(i+(k===1?.5:0))*Math.PI*2/Math.max(1,g.length),r=[102,174,255][k];return {...m,x:320+Math.cos(a)*r,y:305+Math.sin(a)*r,rad:k===2?10:14}}))},[models]);
+ const positions=useMemo(()=>{const direct=models.filter(m=>m.group==="direct"),router=models.filter(m=>m.group==="router");return [direct.slice(0,Math.ceil(direct.length/2)),direct.slice(Math.ceil(direct.length/2)),router].flatMap((g,k)=>g.map((m,i)=>{const a=-Math.PI/2+(i+(k===1?.5:0))*Math.PI*2/Math.max(1,g.length),r=[102,174,255][k];return {...m,x:320+Math.cos(a)*r,y:305+Math.sin(a)*r,rad:k===2?10:14}}))},[models]);
  const lit=(m:Model)=>{const e=latest.get(m.tool);return online&&!!e&&e.dispatched===1&&(active(e)||now-e.updated_at<15000)};
  const choose=(id:string)=>setSelected(v=>v===id?"":id);
  const filtered=events.filter(e=>(!selected||e.tool===selected+"_ask")&&(filter==="all"||e.state===filter));
