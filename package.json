@@ -1,0 +1,16 @@
+{
+  "name": "solar-multi-model-mcp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Bring-your-own-key free-tier multi-model MCP server and real-time solar dashboard",
+  "engines": {"node": ">=22.13.0"},
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node --env-file-if-exists=.env server.mjs",
+    "test": "node --test lib/*.test.mjs test/*.test.mjs",
+    "mcp:stdio": "node --env-file-if-exists=.env stdio.mjs"
+  },
+  "dependencies": {"react":"19.2.6","react-dom":"19.2.6"},
+  "devDependencies": {"esbuild":"0.28.0"}
+}

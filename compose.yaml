@@ -1,0 +1,15 @@
+services:
+  solar-mcp:
+    build: .
+    env_file: .env
+    environment:
+      HOST: 0.0.0.0
+      PORT: 8787
+      DB_PATH: /app/data/monitor.sqlite
+    ports:
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - monitor:/app/data
+    restart: unless-stopped
+volumes:
+  monitor:

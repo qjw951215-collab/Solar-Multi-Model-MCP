@@ -1,2 +1,127 @@
-# Solar-Multi-Model-MCP
-BYOK multi-model MCP server + solar-system real-time dashboard | Gemini, DeepSeek, NVIDIA Nemotron, OpenRouter, Groq, GLM &amp; Doubao | Free-tier safeguards, self-hosted, Docker. 自带 API 密钥 · 多模型 MCP · 太阳系实时监控
+<div align="center">
+
+# 🪐 Solar Multi-Model MCP
+**多模型 MCP 聚合助手 · 太阳系实时调用监控**
+
+Bring your own API keys · Model Context Protocol · Free-tier safeguards · Real-time Solar Dashboard
+
+[![Node.js](https://img.shields.io/badge/Node.js-24-339933?logo=node.js)](https://nodejs.org/)
+[![MCP](https://img.shields.io/badge/MCP-Model%20Context%20Protocol-171c2c)](https://modelcontextprotocol.io/)
+[![Docker](https://img.shields.io/badge/Docker-Compose-2496ed?logo=docker)](https://www.docker.com/)
+[![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![Tests](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/actions/workflows/ci.yml/badge.svg)](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/actions/workflows/ci.yml)
+
+[AI 一键部署提示词](docs/AI-DEPLOY.md) · [添加到 ChatGPT](docs/CHATGPT.md) · [快速部署](#快速部署) · [安全说明](SECURITY.md) · [English](#english)
+
+</div>
+
+![太阳系监控界面效果图](docs/solar-preview.svg)
+
+> 效果示意图。首次使用没有调用记录，不生成虚假数据。监控的是本 MCP 的外部模型调用，不是 GPT 内部模型路由。
+
+## 功能 / Features
+
+用自己的 API Key，将 Gemini、DeepSeek、NVIDIA Nemotron、Groq、智谱、豆包、Gemma、Qwen、GPT-OSS 等接入同一个 MCP，选择模型进行独立分析和交叉验证。
+- 18 个固定模型入口，21 个 MCP 工具（3 个状态工具）。
+- 官方直连优先；OpenRouter 固定免费模型，检查零美元限额、免费目录和端点健康。无付费回退、自动重试或联网搜索。
+- 太阳系动画、每 2.5 秒刷新、行星点击筛选、调用耗时、Token、费用与最近 7 天历史。
+- 单用户独立实例，SQLite 记录元数据，不保存问题、答案、API Key。
+- HTTP MCP 与 stdio 桥接，Node.js 24 / Docker 自托管。未附送任何密钥，也不承诺第三方永久免费。
+
+## 快速部署
+
+### AI 一键部署
+复制 [完整 AI 部署提示词](docs/AI-DEPLOY.md) 给可操作终端或支持私有站点部署的 AI，使用自己的账户及授权部署。
+
+### 本机 Node.js 24+
+
+```bash
+git clone https://github.com/qjw951215-collab/Solar-Multi-Model-MCP.git
+cd Solar-Multi-Model-MCP
+cp .env.example .env
+chmod 600 .env
+# 生成自己的访问口令，在私密 .env 中设置 MCP_ACCESS_TOKEN
+openssl rand -hex 32
+# 使用安全编辑器填写自己的 API Key 和已验证的确认变量
+npm ci
+npm run build
+npm test
+npm start
+```
+
+监控： http://127.0.0.1:8787/monitor （输入自己的 MCP_ACCESS_TOKEN）
+MCP： http://127.0.0.1:8787/mcp
+
+### Docker Compose
+配置好 .env 后：
+
+```bash
+docker compose up -d --build
+docker compose ps
+```
+
+默认只绑定本机；命名卷保存记录。远程部署须配置 HTTPS 私有反向代理，COOKIE_SECURE=true。Docker 配方已附，未宣称已在每种主机验证。
+
+## API 配置
+
+所有 API Key 自行申请；确认项默认 false。核实服务商免费账户及额度后才启用。
+| 服务商 / 申请 API key | 环境变量 | 免费启用条件 |
+|---|---|---|
+| [Google AI Studio](https://aistudio.google.com/api-keys) | GEMINI_API_KEY | GEMINI_FREE_TIER_CONFIRMED=true（未绑定计费） |
+| [火山方舟](https://console.volcengine.com/ark) | ARK_API_KEY | ARK_FREE_ONLY_CONFIRMED=true（真实安心体验模式）或 ARK_LIMIT_400000_CONFIRMED=true（真实累计 40万 Token 硬限额和足够免费额度） |
+| [OpenRouter](https://openrouter.ai/settings/keys) | OPENROUTER_API_KEY | OPENROUTER_EXPANDED_FREE_CONFIRMED=true，key 限额严格 $0；DeepSeek 另设 DEEPSEEK_FREE_CONFIRMED=true；NVIDIA 另设 NVIDIA_TRIAL_TERMS_CONFIRMED=true（自行核实同意条款） |
+| [Z.ai](https://z.ai/manage-apikey/apikey-list) | ZAI_API_KEY | ZAI_FREE_TIER_CONFIRMED=true（固定免费模型、关闭自动充值） |
+| [Groq](https://console.groq.com/keys) | GROQ_API_KEY | GROQ_FREE_TIER_CONFIRMED=true（Free 计划，不升级） |
+
+直接 API 的免费确认依赖自己的账户真实免费保护，不是实时账单核验。上游价格和配额可能变化，不能确认则禁用。ChatGPT 客户端使用额度是独立问题。
+
+### 模型入口
+| 路径 | 模型 / 工具 |
+|---|---|
+| Google | Gemini 3.5 Flash-Lite (gemini_ask)、Gemma 4 31B (gemma_4_ask)、Gemma 4 26B (gemma_26_ask) |
+| 火山方舟 | Coze 2.2 Turbo 豆包系列 (doubao_ask) |
+| Z.ai | GLM 4.7 Flash (glm_47_flash_ask) |
+| Groq | Qwen 3.8 27B (qwen_38_ask)、GPT-OSS 120B (gpt_oss_120b_ask)、GPT-OSS 20B (gpt_oss_20b_ask) |
+| OpenRouter | DeepSeek V4.1 Flash (deepseek_ask)、Nemotron Ultra (nemotron_ultra_ask)、Lightning (nemotron_lightning_ask)、Super VL (nemotron_super_vl_ask)、Nano Omni (nemotron_nano_omni_ask)、GLM 5.3 (glm_53_ask)、INTELLECT-4 (intellect_4_ask)、Particle-1 (particle_1_ask)、Flint 1.1 (flint_11_ask)、LFM3 (liquid_lfm3_ask) |
+
+入口不代表始终可用。上游下架、限流或非免费均直接停止，例如 DeepSeek 免费端点可能缺失。模型接口仅接收文本。
+
+## MCP 客户端接入
+
+支持 Streamable HTTP 且支持设置 header 的客户端：连接自己的 /mcp URL，Authorization: Bearer <自己的访问口令>。不要公开口令。
+
+支持 stdio 的客户（示例，按客户端和项目实际绝对路径调整）：
+
+```json
+{
+  "mcpServers": {
+    "solar-mcp": {
+      "command": "node",
+      "args": ["--env-file=/absolute/path/Solar-Multi-Model-MCP/.env", "/absolute/path/Solar-Multi-Model-MCP/stdio.mjs"]
+    }
+  }
+}
+```
+
+保持 HTTP 服务运行，stdio 桥接同一实例，使网页同步记录。独立自托管版不实现 OAuth 服务器。若 ChatGPT 客户端要求 OAuth，可按照 [AI 部署提示词](docs/AI-DEPLOY.md) 的受支持私有 Sites 方案，或自行设置符合规范的认证网关。不要把无鉴权端点公开，不保证各套餐均支持自定义 MCP。
+
+先调用 models_status（不访问外部 API）、gemini_status（不推理）、free_models_status（查询实际 OpenRouter 限额/目录，不推理）。需要独立分析时，经用户同意调用指定 *_ask，参数 {"prompt":"非敏感问题"}。
+
+## 测试与维护
+
+```bash
+npm run build
+npm test
+```
+
+包含模型模拟测试、免费拦截、授权、SQLite、监控与 stdio 验证；测试不消耗 API 额度。真实模型需自己按需验证。源代码：lib/gemini-mcp.mjs 适配模型，lib/mcp-monitor.mjs 记录元数据，server.mjs 鉴权和 HTTP，stdio.mjs 桥接，web/ 响应式 React/SVG 网页。密钥及数据库不提交。
+
+上游改价或下架时请重新核实再启用。欢迎 Star / Fork 和不含私人信息的兼容反馈。
+
+## English
+
+**Solar Multi-Model MCP** is a bring-your-own-key MCP server with a solar-system visualization of real external model invocations. Use your own Google AI Studio, Volcengine Ark, OpenRouter, Z.ai or Groq free-tier credentials. No billing enablement, paid fallback or auto-retries. There are 18 model entry points and 21 tools; upstream availability and prices change, so no perpetual-free guarantee. It does not inspect GPT internal routing.
+
+Quick start: clone, copy .env.example to private .env, set a strong MCP_ACCESS_TOKEN and verified free-tier flags, run npm ci, npm run build, npm test and npm start. Dashboard: http://127.0.0.1:8787/monitor. MCP: http://127.0.0.1:8787/mcp with Bearer authentication. A stdio bridge and Docker Compose are included. Keep localhost by default; require authenticated HTTPS for remote hosting. Clients requiring OAuth need a supported authentication integration. Read [AI deployment prompt](docs/AI-DEPLOY.md) and [security](SECURITY.md). No prompts, answers or API keys in the monitor database.
+
+**Keywords:** Model Context Protocol, MCP server, AI agent, multi-model AI assistant, free API, BYOK, Gemini, DeepSeek, NVIDIA Nemotron, OpenRouter, Groq, Zhipu GLM, Doubao, Volcengine Ark, Qwen, Gemma, GPT-OSS, LLM observability, solar dashboard, real-time monitoring, self-hosted, Docker, 多模型聚合, 免费大模型 API, AI 一键部署, MCP 实时监控, 太阳系可视化.
