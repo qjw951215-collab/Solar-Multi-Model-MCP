@@ -24,7 +24,7 @@ Bring your own API keys · Model Context Protocol · Free-tier safeguards · Rea
 用自己的 API Key，将 Gemini、DeepSeek、NVIDIA Nemotron、Groq、智谱、豆包、Gemma、Qwen、GPT-OSS 等接入同一个 MCP，选择模型进行独立分析和交叉验证。
 - 18 个固定模型入口，21 个 MCP 工具（3 个状态工具）。
 - 官方直连优先；OpenRouter 固定免费模型，检查零美元限额、免费目录和端点健康。无付费回退、自动重试或联网搜索。
-- 太阳系动画、每 2.5 秒刷新、行星点击筛选、调用耗时、Token、费用与最近 7 天历史。
+- 精简太阳系视图，默认只展示活动模型及最近 3 条调用；可展开全部模型、全部记录、行星详情，查看耗时、Token、费用与最近 7 天历史。每 2.5 秒刷新。
 - 单用户独立实例，SQLite 记录元数据，不保存问题、答案、API Key。
 - HTTP MCP 与 stdio 桥接，Node.js 24 / Docker 自托管。未附送任何密钥，也不承诺第三方永久免费。
 
