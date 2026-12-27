@@ -22,6 +22,7 @@
 
 其他请求：
 - `{"mode":"status"}` 仅查询路由配置状态，不消耗模型推理额度。
+- 单模型模式的 `model` 可填写 `orca_deepseek`，须在模型面板单独启用并核实免费专用密钥；该共享免费线路暂列 flaky，不自动加入 stable 交叉验证。
 - `{"mode":"cross_check","prompt":"非敏感问题"}` 通过真正的 MCP cross_check 并发选择两个不同提供商的就绪 stable 路由，分别朗读结果，不额外进行总结模型调用；部分失败会明确提示。可选：Worker 的普通 Text 环境变量 `SIRI_CROSS_CHECK_TARGETS` 填两个逗号分隔的 stable route_id（不同提供商），仅更改 Siri 默认组合，不影响 MCP 或其他客户端。留空恢复自动选择，参数不合法或路线不可用时停止，不会自动改用其他路线。需要时可在快捷指令 JSON 增加 `"targets":["gemini","cf_llama_33"]` 显式指定一对已就绪的模型，仍须遵守各提供商地区和免费条款。status 响应包含 `cross_check_targets`（未设置为 null）。
 - 单模型可把 model 改为已启用的 route_id。默认固定 gemini，不成功不切换。
 

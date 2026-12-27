@@ -1,6 +1,6 @@
 # 模型目录与 API 配置 / Model catalog
 
-36 条固定 route_id（包含多个提供商的独立路线），不意味着全部已启用或永久免费。默认 MCP_ENABLED_TIERS=stable，MCP_LEGACY_PER_MODEL_TOOLS=false；分级不等于实时可用。
+37 条固定 route_id（包含多个提供商的独立路线），不意味着全部已启用或永久免费。默认 MCP_ENABLED_TIERS=stable，MCP_LEGACY_PER_MODEL_TOOLS=false；分级不等于实时可用。
 
 - **stable（5）**：默认主力候选，仍需自有密钥和免费确认。
 - **flaky（20）**：共享额度或易限流，需要明确启用。
@@ -16,6 +16,7 @@
 | [Google AI Studio](https://aistudio.google.com/api-keys) | GEMINI_API_KEY | GEMINI_FREE_TIER_CONFIRMED=true（未绑定计费） |
 | [火山方舟](https://console.volcengine.com/ark) | ARK_API_KEY | ARK_FREE_ONLY_CONFIRMED=true（真实安心体验模式）或 ARK_LIMIT_400000_CONFIRMED=true（真实累计 40万 Token 硬限额和足够免费额度） |
 | [AMD Token Factory](https://developer.amd.com.cn/radeon/tokenfactory) | AMD_API_KEY | AMD_FREE_TIER_CONFIRMED=true；须确认仅本人非生产开发测试，禁止分享密钥/公开网关，不发送个人或机密信息；每日免费点数重置，无付费回退。 |
+| [OrcaRouter](https://www.orcarouter.ai/console/token) | ORCAROUTER_API_KEY | ORCAROUTER_FREE_TIER_CONFIRMED=true；零美元上限、仅允许固定 -free 型号，禁用付费工具，目录动态核实。 |
 | [OpenRouter](https://openrouter.ai/settings/keys) | OPENROUTER_API_KEY | OPENROUTER_EXPANDED_FREE_CONFIRMED=true，key 限额严格 $0；NVIDIA 另设 NVIDIA_TRIAL_TERMS_CONFIRMED=true（自行核实同意条款） |
 | [NVIDIA NIM](https://build.nvidia.com/nvidia/nemotron-3.5-bolt-e4b) | NVIDIA_API_KEY | NVIDIA_DIRECT_FREE_CONFIRMED=true；免费的 Developer Program 会员仅本人非生产开发评估。使用官方免费端点，禁止付费、共享、敏感资料。 |
 | [Z.ai](https://z.ai/manage-apikey/apikey-list) | ZAI_API_KEY | ZAI_FREE_TIER_CONFIRMED=true（固定免费模型、关闭自动充值） |
@@ -47,6 +48,7 @@
 | gemma_26 | gemini | gemma-4-26b-a4b-it | flaky |
 | gpt_oss_120b | groq | openai/gpt-oss-120b | flaky |
 | nim_lightning | nvidia | nvidia/nemotron-3.5-lightning-30b-a3b | flaky |
+| orca_deepseek | orcarouter | deepseek/deepseek-v4.1-flash-1214-free | flaky |
 | flint_11 | openrouter | recursive/flint-v1.1:free | flaky |
 | intellect_4 | openrouter | prime-intellect/intellect-4:free | flaky |
 | liquid_lfm3 | openrouter | liquid/lfm-3-1.7b:free | flaky |

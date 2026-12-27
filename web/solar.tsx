@@ -12,7 +12,7 @@ type Snapshot={lastClient?:string|null;models:Model[];events:Event[];latest:Even
 type Tab="overview"|"models"|"quota"|"history"|"settings";
 const tabs:{id:Tab;label:string}[]=[{id:"overview",label:"星系"},{id:"models",label:"模型"},{id:"quota",label:"额度"},{id:"history",label:"记录"}];
 const labels:Record<string,string>={checking:"检查额度",running:"调用中",success:"成功",error:"失败",blocked:"已拦截",interrupted:"中断"};
-const colors:Record<string,string>={"Google AI Studio":"#87bfff","火山方舟":"#ffa978","Z.ai":"#c5adff","Groq":"#68e2c4","Cloudflare Workers AI":"#fc9567","OpenRouter":"#abb5e9","AMD Radeon Cloud":"#ef7777","NVIDIA NIM":"#8bd460"};
+const colors:Record<string,string>={"Google AI Studio":"#87bfff","火山方舟":"#ffa978","Z.ai":"#c5adff","Groq":"#68e2c4","Cloudflare Workers AI":"#fc9567","OpenRouter":"#abb5e9","OrcaRouter":"#7aa6ee","AMD Radeon Cloud":"#ef7777","NVIDIA NIM":"#8bd460"};
 const tiers=[{id:"stable",label:"主力模型",desc:"优先使用的稳定免费路由"},{id:"flaky",label:"备用模型",desc:"可能限流或共享免费额度"},{id:"experimental",label:"实验模型",desc:"试用、实验或可用性不稳定"}];
 const fmt=(n?:number|null)=>n==null?"—":n.toLocaleString("zh-CN");
 const cost=(n?:number|null)=>n==null?"未报告":n===0?"$0":"$"+n.toFixed(8).replace(/0+$/,"");

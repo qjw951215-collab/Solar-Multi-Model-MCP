@@ -4,7 +4,7 @@
 
 **v2.2.0 · 自己部署、自己管理、只走已确认的免费 API。**
 
-Private self-hosted Model Context Protocol server · 36 model routes · BYOK · Cloudflare Workers · iOS
+Private self-hosted Model Context Protocol server · 37 model routes · BYOK · Cloudflare Workers · iOS
 
 ## [⬇️ 直接下载 iPhone IPA / Download IPA](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/latest/download/SolarMCP-iOS-beta-unsigned.ipa)
 
@@ -22,7 +22,7 @@ iOS 16+ · Developer Preview · 未签名，需自行签名安装
 
 ## 能做什么？
 
-- **36 条模型/提供商路由，3 个默认 MCP 工具**。接入 Gemini、DeepSeek、NVIDIA Nemotron、豆包、Qwen、GLM、Groq GPT-OSS 等。
+- **37 条模型/提供商路由，3 个默认 MCP 工具**。接入 Gemini、DeepSeek、NVIDIA Nemotron、豆包、Qwen、GLM、Groq GPT-OSS 等。
 - **完整私人 Web 面板**：太阳系实时调用、按模型独立启停、免费额度、用量记录、API 密钥管理、连接地址一键复制与旧客户端兼容设置。采用轻量玻璃导航、深浅模式及真实发光传输隧道，空闲无连线。中心自动显示当前或最近连接的 MCP 客户端（如 GPT、Gemini、Claude）；无法识别时显示 Solar MCP，可在管理页手动标记。
 - **免费护栏**：固定免费路线、免费账户确认、零美元检查、限流冷却、逐模型本地每日请求与 Token 预算；不自动回退到收费模型，不自动重试。
 - **数据与密钥属于你**：Cloudflare Workers Free + OAuth 2.1 + D1/KV，或本地 Node.js 24+ / Docker + SQLite；监控仅保存最近 7 天调用元数据，不保存提问、回答或明文 API Key。
@@ -98,7 +98,7 @@ npm start
 
 打开自己的 `/monitor` → 管理 → API 密钥管理，使用提供商官方页面申请自己的 Key，核实免费条件后启用。然后在「模型」页逐个启停；非主力路由需要明确确认，关闭模型不会删除密钥、历史或冷却状态。点击模型详情可调整每日请求数、Token 预算。空闲时智能降低刷新频率；监控不发起模型推理。本地通过 `.env` 配置。
 
-[8 家提供商官方入口、免费条件、36 条 route_id 与分级说明](docs/MODELS.md)
+[9 家提供商官方入口、免费条件、37 条 route_id 与分级说明](docs/MODELS.md)
 
 ### 安全与维护
 
@@ -109,7 +109,7 @@ npm start
 
 ## English
 
-**Solar Multi-Model MCP** is a private, bring-your-own-key MCP gateway. It supports 36 pinned routes through three default tools: `models_status`, `ask_model`, and `cross_check`. A mobile-friendly solar-system dashboard visualizes real external calls, not ChatGPT internal routing. Use per-route switches, quota information, encrypted write-only Cloudflare key management and call metadata.
+**Solar Multi-Model MCP** is a private, bring-your-own-key MCP gateway. It supports 37 pinned routes through three default tools: `models_status`, `ask_model`, and `cross_check`. A mobile-friendly solar-system dashboard visualizes real external calls, not ChatGPT internal routing. Use per-route switches, quota information, encrypted write-only Cloudflare key management and call metadata.
 
 Deploy your own Workers Free instance ([guide](docs/CLOUDFLARE.md)) or use [Node.js/Docker/stdio](docs/LOCAL.md). Check your own free-tier eligibility; pricing and model availability change. No paid fallback or automatic retries. The unsigned iOS Developer Preview supports iOS 16+ and requires your own signing.
 
