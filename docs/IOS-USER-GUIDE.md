@@ -50,6 +50,11 @@
 
 ## 3. 从未部署过（在自己的账号中自动新建）
 
+**两种方式任选其一：**
+
+- 推荐不会操作 Cloudflare 的用户：使用具有网页/终端操作能力的豆包工作电脑版，复制 [只搭服务器、供 iOS App 登录的一键提示词](DOUBAO-DESKTOP.md#只想在-solar-ios-app-聊天先让豆包工作帮你搭服务器)。部署完成，按第 2 节登录自己的 HTTPS `/mcp` 地址即可；无需在豆包或 ChatGPT 中安装 MCP 插件。该部署辅助流程取决于豆包工作权限，尚未实机端到端验证。
+- 或直接按以下步骤用 iOS App 完成自动部署。
+
 1. 在 [Cloudflare 官网](https://dash.cloudflare.com/sign-up) 注册自己的免费账户。保持 Workers Free，**不要绑卡、升级或开通付费产品**。
 2. 在 App 首页「1 授权 Cloudflare」点击 **打开官方临时令牌创建页**，登录你的 Cloudflare 账户。
 3. 创建临时 API Token。若页面没有带出预选项，可在 [API Tokens](https://dash.cloudflare.com/profile/api-tokens) → Create Token → Custom Token，配置下面五项账户权限（英文名称以控制台为准）：
