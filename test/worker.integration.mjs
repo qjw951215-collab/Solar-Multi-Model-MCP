@@ -10,11 +10,13 @@ const json=(path,data,headers={})=>r(path,{method:'POST',headers:{'Content-Type'
 try{
  const db=await mf.getD1Database('DB');const sql=(await readFile('drizzle/0000_mcp_invocation_monitor.sql','utf8')).replaceAll('--> statement-breakpoint','');for(const stmt of sql.split(';'))if(stmt.trim())await db.prepare(stmt).run();
  assert.equal((await r('/health')).status,200);
+ assert.equal((await r('/monitor')).headers.get('referrer-policy'),'same-origin');
  const blocked=await json('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'},{'x-solar-verified-owner':'solar-owner'});
  assert.equal(blocked.status,401);assert.ok(blocked.headers.get('www-authenticate'));
  assert.equal((await r('/api/monitor',{headers:{'x-solar-verified-owner':'solar-owner'}})).status,401);
  assert.equal((await post('/login',{token:'wrong'})).status,401);
- const login=await post('/login',{token:owner});assert.equal(login.status,303);
+ assert.equal((await post('/login',{token:owner},{Origin:'https://bad.example'})).status,405);
+ const login=await post('/login',{token:owner},{Origin:origin});assert.equal(login.status,303);
  const sess=login.headers.get('set-cookie').split(';')[0];assert.ok(!sess.includes(owner));assert.equal((await r('/monitor',{headers:{cookie:sess}})).status,200);
  const snap=await(await r('/api/monitor',{headers:{cookie:sess}})).json();assert.equal(snap.models.length,21);
  assert.equal((await json('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'},{cookie:sess})).status,401);
