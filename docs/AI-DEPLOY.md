@@ -2,6 +2,10 @@
 
 > 推荐 Cloudflare Workers 独立免费版（不依赖作者的私人站点或设备）。使用自己的账号、API Key 和数据库。若 AI 无法操作相应平台，就让它提供准确的下一步，不要把密码或密钥交给聊天机器人。
 
+## 先选择你的 AI
+
+[GPT 专用](prompts/GPT.md) · [豆包工作专用](prompts/DOUBAO.md) · [DeepSeek 专用](prompts/DEEPSEEK.md) · [三平台总入口](AI-PROMPTS.md)。以下为通用部署规范，保留原有链接与中英文提示词。
+
 ## 中文：整段复制给 AI
 
 ```text
