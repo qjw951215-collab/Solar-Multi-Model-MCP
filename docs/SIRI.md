@@ -22,7 +22,7 @@
 
 其他请求：
 - `{"mode":"status"}` 仅查询路由配置状态，不消耗模型推理额度。
-- `{"mode":"cross_check","prompt":"非敏感问题"}` 通过真正的 MCP cross_check 并发选择两个不同提供商的就绪 stable 路由，分别朗读结果，不额外进行总结模型调用；部分失败会明确提示。
+- `{"mode":"cross_check","prompt":"非敏感问题"}` 通过真正的 MCP cross_check 并发选择两个不同提供商的就绪 stable 路由，分别朗读结果，不额外进行总结模型调用；部分失败会明确提示。可选：Worker 的普通 Text 环境变量 `SIRI_CROSS_CHECK_TARGETS` 填两个逗号分隔的 stable route_id（不同提供商），仅更改 Siri 默认组合，不影响 MCP 或其他客户端。留空恢复自动选择，参数不合法或路线不可用时停止，不会自动改用其他路线。需要时可在快捷指令 JSON 增加 `"targets":["gemini","cf_llama_33"]` 显式指定一对已就绪的模型，仍须遵守各提供商地区和免费条款。status 响应包含 `cross_check_targets`（未设置为 null）。
 - 单模型可把 model 改为已启用的 route_id。默认固定 gemini，不成功不切换。
 
 HTTP 成功返回 `{"ok":true,"reply":"..."}`，失败返回 `{"ok":false,"reply":"..."}` 与相应状态码；快捷指令的网络动作可能对非 2xx 直接报错。所有调用复用现有认证后内部 MCP 调用、日预算、冷却、免费确认与监控。监控只记录现有模型调用元数据，不记录听写问题或模型回答；第三方供应商数据政策另行适用。

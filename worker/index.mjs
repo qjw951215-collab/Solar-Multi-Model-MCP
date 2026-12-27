@@ -5,7 +5,7 @@ import {monitoredMcp,monitorSnapshot,quotaSnapshot} from '../lib/mcp-monitor.mjs
 import {loadProviderSettings,publicProviderStatus,applyProviderChange} from './provider-settings.mjs';
 import {updateRouteBudget} from "../lib/route-budgets.mjs";
 import {updateRoutePreference,updatePanelPreference} from '../lib/route-preferences.mjs';
-import {validAccessToken} from '../lib/config-schema.mjs';
+import {validAccessToken,siriCrossCheckTargets} from '../lib/config-schema.mjs';
 import {settingsBody} from './settings-page.mjs';
 const owner='solar-owner';
 const scope='mcp:invoke';
@@ -80,8 +80,10 @@ async function siri(req,env){
    const model=body.model??'gemini';if(typeof model!=='string'||!/^[a-z0-9_]{1,64}$/.test(model))return fail('模型编号无效。',400);
    name='ask_model';args={model,prompt};
   }else{
-   if(!Object.keys(body).every(k=>['mode','prompt'].includes(k)))return fail('请求参数无效。',400);
-   name='cross_check';args={prompt,max_models:2};
+   if(!Object.keys(body).every(k=>['mode','prompt','targets'].includes(k)))return fail('请求参数无效。',400);
+   const targets=siriCrossCheckTargets(env,body.targets);
+   if(targets===null)return fail('请指定两家不同提供商的 stable 模型编号；未调用模型。',400);
+   name='cross_check';args={prompt,max_models:2,...(targets?{targets}:{})};
   }
  }else return fail('不支持该操作。',400);
  try{
@@ -105,7 +107,7 @@ async function siri(req,env){
   try{value=JSON.parse(raw)}catch{return fail(genericFailure,503)}
   if(mode==='status'){
    const all=Object.values(value).filter(v=>v&&typeof v==='object'&&typeof v.state==='string');
-   return siriJson({ok:true,reply:'当前 '+all.length+' 条已启用路线，其中 '+all.filter(v=>v.ready===true).length+' 条就绪；上游实际剩余额度以提供商为准。'});
+   return siriJson({ok:true,reply:'当前 '+all.length+' 条已启用路线，其中 '+all.filter(v=>v.ready===true).length+' 条就绪；上游实际剩余额度以提供商为准。',cross_check_targets:siriCrossCheckTargets(env)??null});
   }
   if(mode==='cross_check'){
    const rows=value.results;

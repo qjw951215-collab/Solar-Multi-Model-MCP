@@ -5,7 +5,7 @@ import {createHash,randomBytes} from 'node:crypto';
 const origin='https://solar.example',owner='test-only-'+randomBytes(32).toString('hex');
 const siriToken=randomBytes(32).toString('hex');
 let mockCalls=0,mockStatus=429;
-const mf=new Miniflare(convertV4MiniflareOptions({outboundService:async req=>{mockCalls++;const url=new URL(req.url);assert.equal(req.method,'POST');if(url.hostname==='api.cloudflare.com')return Response.json({success:true,result:{response:'synthetic Llama reply'}});assert.equal(url.hostname,'generativelanguage.googleapis.com');return mockStatus===200?Response.json({candidates:[{content:{parts:[{text:'synthetic mock reply'}]}}]}):mockStatus===400?Response.json({error:{status:'FAILED_PRECONDITION',message:'User location is not supported for the API use.',details:[{secret:'synthetic-upstream-private'}]}},{status:400}):new Response('synthetic upstream response',{status:mockStatus})},modules:true,scriptPath:'.worker-build/index.js',compatibilityDate:'2026-05-15',compatibilityFlags:['nodejs_compat'],kvNamespaces:['OAUTH_KV'],d1Databases:['DB'],bindings:{MCP_ACCESS_TOKEN:owner,SIRI_ACCESS_TOKEN:siriToken,MCP_SETTINGS_ENCRYPTION_KEY:randomBytes(32).toString('hex')},serviceBindings:{ASSETS:async req=>{const path=new URL(req.url).pathname;return new Response(await readFile('dist'+(path==='/'?'/index.html':path)),{headers:{'Content-Type':path.endsWith('.html')?'text/html':'text/plain'}})}}}));
+const mf=new Miniflare(convertV4MiniflareOptions({outboundService:async req=>{mockCalls++;const url=new URL(req.url);assert.equal(req.method,'POST');if(url.hostname==='api.cloudflare.com')return Response.json({success:true,result:{response:'synthetic Llama reply'}});if(url.hostname==='api.groq.com'){const body=await req.json();assert.equal(body.model,'openai/gpt-oss-20b');return Response.json({choices:[{message:{content:'synthetic GPT-OSS reply'}}]})}assert.equal(url.hostname,'generativelanguage.googleapis.com');return mockStatus===200?Response.json({candidates:[{content:{parts:[{text:'synthetic mock reply'}]}}]}):mockStatus===400?Response.json({error:{status:'FAILED_PRECONDITION',message:'User location is not supported for the API use.',details:[{secret:'synthetic-upstream-private'}]}},{status:400}):new Response('synthetic upstream response',{status:mockStatus})},modules:true,scriptPath:'.worker-build/index.js',compatibilityDate:'2026-05-15',compatibilityFlags:['nodejs_compat'],kvNamespaces:['OAUTH_KV'],d1Databases:['DB'],bindings:{MCP_ACCESS_TOKEN:owner,SIRI_ACCESS_TOKEN:siriToken,SIRI_CROSS_CHECK_TARGETS:"cf_llama_33,gpt_oss_20b",MCP_SETTINGS_ENCRYPTION_KEY:randomBytes(32).toString('hex')},serviceBindings:{ASSETS:async req=>{const path=new URL(req.url).pathname;return new Response(await readFile('dist'+(path==='/'?'/index.html':path)),{headers:{'Content-Type':path.endsWith('.html')?'text/html':'text/plain'}})}}}));
 const r=(path,opts={})=>mf.dispatchFetch(origin+path,{redirect:'manual',...opts});
 const post=(path,data,headers={})=>r(path,{method:'POST',body:new URLSearchParams(data),headers});
 const json=(path,data,headers={})=>r(path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(data)});
@@ -122,7 +122,7 @@ try{
  assert.equal((await r('/api/monitor',{headers:siriAuth})).status,401);
  assert.equal((await json('/api/budgets',{route_id:'gemini',max_calls:999,max_tokens:999999},siriAuth)).status,401);
  const siriStatus=await json('/api/siri',{mode:'status'},siriAuth);
- assert.equal(siriStatus.status,200);assert.equal((await siriStatus.json()).ok,true);assert.equal(mockCalls,beforeSiri);
+ assert.equal(siriStatus.status,200);const siriState=await siriStatus.json();assert.equal(siriState.ok,true);assert.deepEqual(siriState.cross_check_targets,['cf_llama_33','gpt_oss_20b']);assert.equal(mockCalls,beforeSiri);
  assert.equal((await json('/api/siri',{mode:'ask',prompt:'x'.repeat(2001)},siriAuth)).status,400);
  const deniedSiri=await json('/api/siri',{mode:'ask',model:'gemini',prompt:'Synthetic blocked request'},siriAuth);
  assert.equal(deniedSiri.status,503);assert.equal(mockCalls,beforeSiri);
@@ -138,7 +138,7 @@ try{
  assert.equal((await modelStatus()).cf_llama_33.ready,true);
  mockStatus=400;
  const crossBefore=mockCalls;
- const partial=await json('/api/siri',{mode:'cross_check',prompt:'Synthetic diagnostic request'},siriAuth);
+ const partial=await json('/api/siri',{mode:'cross_check',prompt:'Synthetic diagnostic request',targets:['gemini','cf_llama_33']},siriAuth);
  assert.equal(partial.status,200,await partial.clone().text());
  const diagnostic=await partial.json();
  assert.equal(diagnostic.partial,true);
@@ -146,6 +146,19 @@ try{
  assert.match(diagnostic.reply,/synthetic Llama reply/);
  assert.ok(!diagnostic.reply.includes('synthetic-upstream-private'));
  assert.equal(mockCalls,crossBefore+2);
+ const groqCreds={...creds,provider:'groq',key:'synthetic-groq-token-not-real'};
+ assert.match((await post('/setup/save',groqCreds,{cookie:sess,Origin:origin})).headers.get('location'),/saved/);
+ assert.equal((await modelStatus()).gpt_oss_20b.ready,true);
+ const pairBefore=mockCalls;
+ const actualPair=await json('/api/siri',{mode:'cross_check',prompt:'Synthetic alternate Siri pair'},siriAuth);
+ assert.equal(actualPair.status,200,await actualPair.clone().text());
+ const pairReply=await actualPair.json();assert.equal(pairReply.partial,false);
+ assert.match(pairReply.reply,/synthetic Llama reply/);assert.match(pairReply.reply,/synthetic GPT-OSS reply/);
+ assert.equal(mockCalls,pairBefore+2);
+ assert.equal((await json('/api/siri',{mode:'cross_check',prompt:'Synthetic invalid pair',targets:['qwen_38','gpt_oss_20b']},siriAuth)).status,400);
+ assert.equal(mockCalls,pairBefore+2);
+ assert.equal((await modelStatus()).gemini.ready,true);
+
 
  console.log('Worker integration passed: owner login, D1, OAuth DCR/PKCE, CSRF, authenticated MCP, unauthorized denial, monitor, provider settings encryption/auth/toggles/restore/corruption, no external model calls.');
 }finally{await mf.dispose()}
