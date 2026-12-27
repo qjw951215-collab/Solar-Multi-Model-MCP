@@ -10,7 +10,7 @@ export function settingsBody(providers,state,message=''){
  const editable=state.editable;
  const cards=providers.map(p=>{
   const detail=p.models.map(m=>'<span class="model '+(m.ready?'ready':'off')+'">'+esc(m.name)+'</span>').join('');
-  const status=p.enabled?'已启用':p.configured?'已停用':'未配置';
+  const status=p.models.length===0?(p.configured?'备用密钥':'未配置'):p.enabled?'已启用':p.configured?'已停用':'未配置';
   const nvidia=p.id==='openrouter'?'<label class="check"><input type="checkbox" name="nvidia" value="yes" '+(p.nvidia?'checked':'')+'> 已接受 NVIDIA 免费试用条款；不发送敏感信息</label>':'';
   const account=p.id==='cloudflare'?'<label>Account ID（留空不修改）<input name="account" type="text" autocomplete="off" maxlength="32" placeholder="32 位 Cloudflare Account ID"></label>':'';
   const restore=p.managed?'<div class="restore"><label class="check"><input type="checkbox" name="restore" value="yes"> 确认恢复原部署密钥和原启用状态</label><button name="action" value="restore" class="secondary" formnovalidate>恢复原部署配置</button></div>':'';

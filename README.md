@@ -1,7 +1,7 @@
 <div align="center">
 
 # 🪐 Solar Multi-Model MCP
-**v2.0 独立版 · 多模型 MCP 聚合助手 · 太阳系实时调用监控**
+**v2.1 独立版 · 多模型 MCP 聚合助手 · 太阳系实时调用监控**
 
 Bring your own API keys · Model Context Protocol · Free-tier safeguards · Real-time Solar Dashboard
 
@@ -22,7 +22,7 @@ Bring your own API keys · Model Context Protocol · Free-tier safeguards · Rea
 ## 功能 / Features
 
 用自己的 API Key，将 Gemini、DeepSeek、NVIDIA Nemotron、Groq、智谱、豆包、Gemma、Qwen、GPT-OSS 等接入同一个 MCP，选择模型进行独立分析和交叉验证。
-- 7 家提供商、21 个固定模型入口，24 个 MCP 工具（3 个状态工具）。
+- 7 家提供商可管理（6 家当前调用线路，智谱直连密钥保留备用）、22 个固定模型入口，25 个 MCP 工具（3 个状态工具）。
 - 官方直连优先；OpenRouter 固定免费模型，检查零美元限额、免费目录和端点健康。无付费回退、自动重试或联网搜索。
 - 精简太阳系视图，默认只展示活动模型及最近 3 条调用；可展开全部模型、全部记录、行星详情，查看耗时、Token、费用与最近 7 天历史。每 2.5 秒刷新。
 - 单用户独立实例；Worker D1 / 本机 SQLite 记录元数据，不记录问题、答案或密钥。Worker 网页提供独立加密密钥管理。
@@ -91,15 +91,17 @@ docker compose ps
 ### 模型入口
 | 路径 | 模型 / 工具 |
 |---|---|
-| Google | Gemini 3.5 Flash-Lite (gemini_ask)、Gemma 4 31B (gemma_4_ask)、Gemma 4 26B (gemma_26_ask) |
+| Google | Gemini 3.5 Flash-Lite (gemini_ask)、Gemma 4 26B (gemma_26_ask) |
 | 火山方舟 | Coze 2.2 Turbo 豆包系列 (doubao_ask) |
-| Z.ai | GLM 4.7 Flash (glm_47_flash_ask) |
+| Z.ai | 原直连密钥保留备用，当前无模型使用 |
 | Groq | Qwen 3.8 27B (qwen_38_ask)、GPT-OSS 120B (gpt_oss_120b_ask)、GPT-OSS 20B (gpt_oss_20b_ask) |
-| Cloudflare Workers AI | Llama 3.3 70B (cf_llama_33_ask)、Mistral Small 3.1 24B (cf_mistral_small_ask)、Qwen 2.5 Coder 32B (cf_qwen_coder_ask) |
-| AMD Radeon Cloud | DeepSeek V4.1 Flash (deepseek_ask) |
+| Cloudflare Workers AI | Llama 3.3 70B (cf_llama_33_ask)、Mistral Small 3.1 24B (cf_mistral_small_ask)、Qwen 2.5 Coder 32B (cf_qwen_coder_ask)、GLM 4.7 Flash (glm_47_flash_ask) |
+| AMD Radeon Cloud | DeepSeek V4.1 Flash (deepseek_ask)、Gemma 4 31B (gemma_4_ask)、GLM 5.3 Flash (amd_glm_53_flash_ask) |
 | OpenRouter | Nemotron Ultra (nemotron_ultra_ask)、Lightning (nemotron_lightning_ask)、Super VL (nemotron_super_vl_ask)、Nano Omni (nemotron_nano_omni_ask)、GLM 5.3 (glm_53_ask)、INTELLECT-4 (intellect_4_ask)、Particle-1 (particle_1_ask)、Flint 1.1 (flint_11_ask)、LFM3 (liquid_lfm3_ask) |
 
 AMD [Token Factory 条款](https://amd-aim.github.io/radeon-cloud-docs/api/terms/)：一人一密钥、禁止转售或向第三方开放，私人开发测试专用，非生产服务；提供方可能短期记录请求与生成内容。公共仓库仅提供 BYOK 源码，不共享任何密钥。
+
+GLM 5.3 Flash 为独立轻快版本，非 GLM 5.3 完整模型；后者和 Nemotron Ultra 仍仅允许经过 OpenRouter 零价检查的固定端点，限流或无健康端点时停止。
 
 入口不代表始终可用。上游下架、限流或非免费均直接停止，AMD Token Factory 模型属实验性，可能下架或限流。模型接口仅接收文本。
 
@@ -132,13 +134,13 @@ npm test
 npm run test:worker
 ```
 
-v2.0 含 72 项自动化测试与 Worker 集成测试；模拟测试不消耗模型额度，涵盖免费拦截、授权、SQLite/D1、监控、密钥隔离及 stdio。维护者已真实验证 AMD DeepSeek 返回 MCP_OK，单次测试报告 $0；其他账号和模型仍需自己验证。源代码：lib/gemini-mcp.mjs 适配模型，lib/mcp-monitor.mjs 记录元数据，server.mjs 鉴权和 HTTP，stdio.mjs 桥接，web/ 响应式 React/SVG 网页。密钥及数据库不提交。
+v2.1 含 75 项自动化测试与 Worker 集成测试；模拟测试不消耗模型额度，涵盖免费拦截、授权、SQLite/D1、监控、密钥隔离及 stdio。维护者已真实验证 AMD DeepSeek 返回 MCP_OK，单次测试报告 $0；其他账号和模型仍需自己验证。源代码：lib/gemini-mcp.mjs 适配模型，lib/mcp-monitor.mjs 记录元数据，server.mjs 鉴权和 HTTP，stdio.mjs 桥接，web/ 响应式 React/SVG 网页。密钥及数据库不提交。
 
 上游改价或下架时请重新核实再启用。欢迎 Star / Fork 和不含私人信息的兼容反馈。
 
 ## English
 
-**Solar Multi-Model MCP** is a bring-your-own-key MCP server with a solar-system visualization of real external model invocations. v2.0 recommends a private Cloudflare Worker with OAuth and encrypted write-only web key setup. Use your own Google AI Studio, Volcengine Ark, OpenRouter, Z.ai, Groq, AMD Radeon Cloud or Cloudflare Workers AI free-tier credentials. No billing enablement, paid fallback or auto-retries. There are 21 model entry points and 24 tools; upstream availability and prices change, so no perpetual-free guarantee. It does not inspect GPT internal routing.
+**Solar Multi-Model MCP** is a bring-your-own-key MCP server with a solar-system visualization of real external model invocations. v2.1 recommends a private Cloudflare Worker with OAuth and encrypted write-only web key setup. Use your own Google AI Studio, Volcengine Ark, OpenRouter, Z.ai, Groq, AMD Radeon Cloud or Cloudflare Workers AI free-tier credentials. No billing enablement, paid fallback or auto-retries. There are 22 model entry points and 25 tools; upstream availability and prices change, so no perpetual-free guarantee. It does not inspect GPT internal routing.
 
 Quick start: clone, copy .env.example to private .env, set a strong MCP_ACCESS_TOKEN and verified free-tier flags, run npm ci, npm run build, npm test and npm start. Dashboard: http://127.0.0.1:8787/monitor. MCP: http://127.0.0.1:8787/mcp with Bearer authentication. A stdio bridge, Docker Compose and OAuth-protected Cloudflare Workers deployment are included. Keep localhost by default; require authenticated HTTPS for remote hosting. Clients requiring OAuth need a supported authentication integration. Read [AI deployment prompt](docs/AI-DEPLOY.md) and [security](SECURITY.md). No prompts or answers in monitoring logs; Cloudflare web-managed API credentials are separately encrypted at rest in a dedicated D1 settings table and never returned to the browser or MCP clients.
 

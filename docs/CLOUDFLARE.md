@@ -1,4 +1,4 @@
-# Cloudflare Workers 独立免费部署（v2.0）
+# Cloudflare Workers 独立免费部署（v2.1）
 
 推荐方案：自己的 GitHub + Cloudflare Workers Free，独立 HTTPS、OAuth MCP、太阳系监控与加密 API 管理。本项目不使用作者的私人 Sites、账号、密钥、数据库。可以只启用需要的模型；不能保证第三方永久免费或始终在线。
 
@@ -56,7 +56,7 @@ npm run deploy:worker
 - `/mcp`：供客户端使用，OAuth 认证；网页登录 Cookie 不能调用 MCP。
 - `/health`：仅基础健康检查，不是模型可用性测试。
 
-可选提供商和具体免费条件见 [README](../README.md#api-配置)。新用户无需先在 Worker Secrets 中设置全部模型 API，网页管理支持直接安全录入；Cloudflare AI 还需要对应账户 ID。AMD 的 key 以 `rc-` 开头；DeepSeek 固定 `DeepSeek-V4.1-Flash`，日额度按北京时间零时重置。仅供本人非生产开发、学习、评估，不用于公开服务或第三方。提供商可短期记录内容，禁止提交个人或机密数据。详见 [AMD 条款](https://amd-aim.github.io/radeon-cloud-docs/api/terms/)。
+可选提供商和具体免费条件见 [README](../README.md#api-配置)。新用户无需先在 Worker Secrets 中设置全部模型 API，网页管理支持直接安全录入；Cloudflare AI 还需要对应账户 ID。AMD 的 key 以 `rc-` 开头；AMD 固定 `DeepSeek-V4.1-Flash`、`Gemma-4-31B-IT`、`GLM-5.3-Flash`；GLM 4.7 Flash 改用 Cloudflare Workers Free，Z.ai 密钥仅备用，日额度按北京时间零时重置。仅供本人非生产开发、学习、评估，不用于公开服务或第三方。提供商可短期记录内容，禁止提交个人或机密数据。详见 [AMD 条款](https://amd-aim.github.io/radeon-cloud-docs/api/terms/)。
 
 网页不会回显密码或密钥。新密钥使用 AES-256-GCM，加独立随机 IV 与 provider ID AAD 存 D1。修改同时校验 owner session、同源 POST 和重新输入访问口令。空白保留现有密钥，停用不删除，恢复原配置需确认；原 Worker Secrets 本身不被修改。存储异常自动停用模型。不要用 OAuth token 管理密钥。Node/Docker 版通过本地 .env 管理，不提供上述云端网页密钥存储。
 
@@ -64,7 +64,7 @@ npm run deploy:worker
 
 按 [添加到 ChatGPT](CHATGPT.md) 配置自己的 HTTPS /mcp 地址及 OAuth。服务端支持 OAuth 2.1、PKCE、动态客户端注册和刷新令牌，绑定单一所有者；不信任客户端自称的身份头。
 
-先运行 `models_status`（仅配置、无模型推理）、`tools/list`（24 个工具）和 `free_models_status`（OpenRouter 当前目录/限额）。仅在明确授权后发起非敏感短测试，并在 /monitor 核对模型、耗时、Token、费用和实际成功/失败。测试失败不要换付费 API 或自动重试。网络、免费额度和上游可用性均可能改变。
+先运行 `models_status`（仅配置、无模型推理）、`tools/list`（25 个工具）和 `free_models_status`（OpenRouter 当前目录/限额）。仅在明确授权后发起非敏感短测试，并在 /monitor 核对模型、耗时、Token、费用和实际成功/失败。测试失败不要换付费 API 或自动重试。网络、免费额度和上游可用性均可能改变。
 
 ## 5. 版本更新，而不是重新部署
 
