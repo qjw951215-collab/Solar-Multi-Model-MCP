@@ -1,3 +1,4 @@
+import {siriVoiceCandidates,siriVoiceReply,siriVoiceUnavailable} from "../lib/siri-voice.mjs";
 import {siriGoogleDiagnostic} from "../lib/google-diagnostics.mjs";
 import {clientFamily} from '../lib/client-display.mjs';
 import {OAuthProvider,AuthorizationError} from '@cloudflare/workers-oauth-provider';
@@ -68,11 +69,11 @@ async function siri(req,env){
   body=JSON.parse(raw+decoder.decode());
  }catch{return fail('请求格式错误。',400)}
  if(!body||typeof body!=='object'||Array.isArray(body))return fail('请求格式错误。',400);
- const mode=body.mode??'ask';
+ const mode=body.mode??'ask',voice=env.SIRI_VOICE_ASSISTANT==='true'||mode==='voice';
  let name,args;
  if(mode==='status'&&Object.keys(body).every(k=>k==='mode')){
   name='models_status';args={include_disabled:false};
- }else if(mode==='ask'||mode==='cross_check'){
+ }else if(mode==='ask'||mode==='cross_check'||mode==='voice'){
   if(typeof body.prompt!=='string'||!body.prompt.trim()||body.prompt.length>2000)return fail('请输入 1 到 2000 字的非敏感问题。',400);
   const prompt=body.prompt.trim()+'\n请用简短、适合语音朗读的中文回答。';
   if(mode==='ask'){
@@ -81,7 +82,8 @@ async function siri(req,env){
    name='ask_model';args={model,prompt};
   }else{
    if(!Object.keys(body).every(k=>['mode','prompt','targets'].includes(k)))return fail('请求参数无效。',400);
-   const targets=siriCrossCheckTargets(env,body.targets);
+   if(mode==='voice'&&body.targets!==undefined)return fail('请求参数无效。',400);
+   const targets=voice&&body.targets===undefined?undefined:siriCrossCheckTargets(env,body.targets);
    if(targets===null)return fail('请指定两家不同提供商的 stable 模型编号；未调用模型。',400);
    name='cross_check';args={prompt,max_models:2,...(targets?{targets}:{})};
   }
@@ -91,12 +93,33 @@ async function siri(req,env){
   // Never forward external auth/cookies/identity headers. Reuse all current
   // persistent budgets, route preferences, cooldowns and monitoring.
   const internal=withOwner(new Request(new URL('/mcp',req.url),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}})}));
+  // Within the voice-only feature, query the existing guarded status first,
+  // then choose distinct ready providers; never retry or switch to paid routes.
+  if(voice&&(mode==='voice'||mode==='cross_check')){
+   const call=async(name,arguments_,timeout)=>{
+    const boundedFetch=(input,init={})=>fetch(input,{...init,signal:AbortSignal.any([init.signal??AbortSignal.timeout(timeout),AbortSignal.timeout(timeout)])});
+    // One wall-clock deadline per guarded tool, shared across every outbound step.
+    const deadline=AbortSignal.timeout(timeout);
+    const fetchWithin=(input,init={})=>boundedFetch(input,{...init,signal:AbortSignal.any([deadline,...(init.signal?[init.signal]:[])])});
+    const request=withOwner(new Request(new URL('/mcp',req.url),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:arguments_}})}));
+    const res=await monitoredMcp(request,state.env,fetchWithin,undefined,'solar');
+    const data=await res.json();
+    if(!res.ok||data.error||data.result?.isError)return null;
+    try{return JSON.parse(data.result.content[0].text)}catch{return null}
+   };
+   const statuses=await call('models_status',{include_disabled:false},2500);
+   let selected=statuses?siriVoiceCandidates(statuses):[];
+   if(args.targets)selected=selected.filter(id=>args.targets.includes(id));
+   const result=await siriVoiceReply(args.prompt,selected,async(model,prompt,timeout)=>(await call('ask_model',{model,prompt},timeout))?.answer);
+   return siriJson({ok:result.answered,reply:result.reply});
+  }
   const response=await monitoredMcp(internal,state.env,fetch,undefined,'solar');
   const data=await response.json();
   const genericFailure='请求未完成。模型可能未启用、限流、额度不足或暂时不可用；未自动重试或切换模型。';
-  if(data.error||!response.ok)return fail(genericFailure,503);
+  if(data.error||!response.ok)return voice?siriJson({ok:false,reply:siriVoiceUnavailable}):fail(genericFailure,503);
   const raw=data.result?.content?.[0]?.text;
   if(data.result?.isError){
+   if(voice)return siriJson({ok:false,reply:siriVoiceUnavailable});
    if(mode==='ask'){
     const diagnostic=siriGoogleDiagnostic(raw);
     return fail(diagnostic?'调用失败（'+diagnostic+'），未重试或切换模型。':genericFailure,503);
@@ -107,7 +130,7 @@ async function siri(req,env){
   try{value=JSON.parse(raw)}catch{return fail(genericFailure,503)}
   if(mode==='status'){
    const all=Object.values(value).filter(v=>v&&typeof v==='object'&&typeof v.state==='string');
-   return siriJson({ok:true,reply:'当前 '+all.length+' 条已启用路线，其中 '+all.filter(v=>v.ready===true).length+' 条就绪；上游实际剩余额度以提供商为准。',cross_check_targets:siriCrossCheckTargets(env)??null});
+   return siriJson({ok:true,reply:'当前 '+all.length+' 条已启用路线，其中 '+all.filter(v=>v.ready===true).length+' 条就绪；上游实际剩余额度以提供商为准。',cross_check_targets:siriCrossCheckTargets(env)??null,voice_assistant:voice});
   }
   if(mode==='cross_check'){
    const rows=value.results;
@@ -122,7 +145,7 @@ async function siri(req,env){
   }
   if(typeof value.answer!=='string'||!value.answer.trim())return fail('模型没有返回有效文本。',502);
   return siriJson({ok:true,reply:value.answer.slice(0,3600),model:value.model});
- }catch{return fail('Jarvis 暂时不可用；未重试。',503)}
+ }catch{return voice?siriJson({ok:false,reply:siriVoiceUnavailable}):fail('Jarvis 暂时不可用；未重试。',503)}
 }
 const defaultHandler={async fetch(req,env){
  const url=new URL(req.url),path=url.pathname,m=req.method;

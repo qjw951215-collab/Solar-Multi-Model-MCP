@@ -4,12 +4,12 @@ import {readFile} from 'node:fs/promises';
 import {createHash,randomBytes} from 'node:crypto';
 const origin='https://solar.example',owner='test-only-'+randomBytes(32).toString('hex');
 const siriToken=randomBytes(32).toString('hex');
-let mockCalls=0,mockStatus=429;
+let mockCalls=0,mockStatus=429,orcaStatus=200;
 const mf=new Miniflare(convertV4MiniflareOptions({outboundService:async req=>{mockCalls++;const url=new URL(req.url);if(url.hostname==='api.orcarouter.ai'){
  const model='deepseek/deepseek-v4.1-flash-1214-free';
  if(url.pathname==='/v1/models'){assert.equal(req.method,'GET');assert.equal(req.headers.get('Authorization'),null);return Response.json({data:[{id:model,pricing:{request:'0.000000'}}]})}
  assert.equal(req.method,'POST');assert.equal(url.pathname,'/v1/chat/completions');assert.equal(req.headers.get('Authorization'),'Bearer synthetic-orca-key-not-real');assert.equal((await req.json()).model,model);
- return Response.json({model,choices:[{message:{content:'synthetic Orca reply'}}],usage:{prompt_tokens:3,completion_tokens:2}});
+ return orcaStatus===200?Response.json({model,choices:[{message:{content:'synthetic Orca reply'}}],usage:{prompt_tokens:3,completion_tokens:2}}):new Response('synthetic private reason',{status:orcaStatus});
  }assert.equal(req.method,'POST');if(url.hostname==='api.cloudflare.com')return Response.json({success:true,result:{response:'synthetic Llama reply'}});if(url.hostname==='api.groq.com'){const body=await req.json();assert.equal(body.model,'openai/gpt-oss-20b');return Response.json({choices:[{message:{content:'synthetic GPT-OSS reply'}}]})}assert.equal(url.hostname,'generativelanguage.googleapis.com');return mockStatus===200?Response.json({candidates:[{content:{parts:[{text:'synthetic mock reply'}]}}]}):mockStatus===400?Response.json({error:{status:'FAILED_PRECONDITION',message:'User location is not supported for the API use.',details:[{secret:'synthetic-upstream-private'}]}},{status:400}):new Response('synthetic upstream response',{status:mockStatus})},modules:true,scriptPath:'.worker-build/index.js',compatibilityDate:'2026-05-15',compatibilityFlags:['nodejs_compat'],kvNamespaces:['OAUTH_KV'],d1Databases:['DB'],bindings:{MCP_ACCESS_TOKEN:owner,SIRI_ACCESS_TOKEN:siriToken,SIRI_CROSS_CHECK_TARGETS:"cf_llama_33,gpt_oss_20b",MCP_SETTINGS_ENCRYPTION_KEY:randomBytes(32).toString('hex')},serviceBindings:{ASSETS:async req=>{const path=new URL(req.url).pathname;return new Response(await readFile('dist'+(path==='/'?'/index.html':path)),{headers:{'Content-Type':path.endsWith('.html')?'text/html':'text/plain'}})}}}));
 const r=(path,opts={})=>mf.dispatchFetch(origin+path,{redirect:'manual',...opts});
 const post=(path,data,headers={})=>r(path,{method:'POST',body:new URLSearchParams(data),headers});
@@ -175,5 +175,17 @@ try{
  assert.equal(orcaSiri.status,200,await orcaSiri.clone().text());assert.equal((await orcaSiri.json()).reply,'synthetic Orca reply');
  assert.equal(mockCalls,beforeOrca+2);
  const orcaMonitor=await(await r('/api/monitor',{headers:{cookie:sess}})).json();assert.ok(orcaMonitor.events.some(e=>e.model==='deepseek/deepseek-v4.1-flash-1214-free'&&e.state==='success'&&e.dispatched===1));
+ const voiceBefore=mockCalls;
+ const voice=await json('/api/siri',{mode:'voice',prompt:'Synthetic voice question'},siriAuth);
+ assert.equal(voice.status,200,await voice.clone().text());assert.deepEqual(await voice.json(),{ok:true,reply:'synthetic Llama reply'});
+ assert.equal(mockCalls,voiceBefore+4); // three inferences + one public catalog GET
+ orcaStatus=429;
+ const degradedVoice=await json('/api/siri',{mode:'voice',prompt:'Synthetic fallback voice question'},siriAuth);
+ assert.equal(degradedVoice.status,200,await degradedVoice.clone().text());assert.deepEqual(await degradedVoice.json(),{ok:true,reply:'synthetic Llama reply'});
+ const failedLogs=(await(await r('/api/monitor',{headers:{cookie:sess}})).json()).events;
+ assert.ok(failedLogs.some(e=>e.model==='deepseek/deepseek-v4.1-flash-1214-free'&&e.error_code==='HTTP_429'));
+ await db.prepare("UPDATE route_health SET cooldown_until=? WHERE route_id IN ('gpt_oss_20b','cf_llama_33','orca_deepseek')").bind(Date.now()+600000).run();
+ const allUnavailable=await json('/api/siri',{mode:'voice',prompt:'Synthetic all unavailable'},siriAuth);
+ assert.equal(allUnavailable.status,200);assert.deepEqual(await allUnavailable.json(),{ok:false,reply:'我暂时没能获得可靠答案，请稍后再问我。'});
  console.log('Worker integration passed: owner login, D1, OAuth DCR/PKCE, CSRF, authenticated MCP, unauthorized denial, monitor, provider settings encryption/auth/toggles/restore/corruption, no external model calls.');
 }finally{await mf.dispose()}
