@@ -1,26 +1,46 @@
-# 添加到 ChatGPT / GPT
+# 将 Solar MCP 添加到 ChatGPT（v2.0 独立版）
 
-本项目发布的是源码，不是作者的共享 MCP 服务。其他使用者部署独立实例并使用自己的 API Key。
+本仓库仅提供源码，**不是作者的共享 MCP 服务**。每人独立部署、使用自有密钥和访问口令。推荐 Cloudflare Workers HTTPS + OAuth，此版不依赖 ChatGPT Sites 托管。
 
-## 路径 A：ChatGPT Sites 私有插件（推荐）
+## 1. 先部署并配置自己的模型
 
-1. 在具备 Sites 和 Plugin Creator 权限的 ChatGPT 网页或桌面版中打开新会话，复制 [AI 一键部署提示词](AI-DEPLOY.md)，明确要求创建自己的「Sites 私有 MCP 插件」。
-2. 让 AI 从本仓库提取模型核心、监控代码及网页，使用官方 Sites 构建和发布流程。确认创建的是自己的私有站点。按照官方界面，将自己的 API Key 存入私密 Secrets；核实每个免费保护项后启用。不要把密钥给仓库作者。
-3. 按 Plugin Creator 的 Publish and install 流程完成发布并安装/连接；如需登录或权限验证，在官方界面完成。部署者应确认自己的站点及插件确实存在，不要只收取一份代码。
-4. 在 ChatGPT 会话中选择刚安装的插件，先要求：「调用 Solar MCP 的 models_status 查看模型配置，不进行推理。」确认能找到工具；随后在允许的免费额度内，让 GPT 调用具体模型，例如「经我同意，把这个非敏感问题交给 Gemini 独立分析。」
-5. 打开部署时生成的 /monitor 地址，可看实时模型行星和真实请求。站点与工具需要独立授权，不能读 ChatGPT 内部路由；ChatGPT 会话用量及 hosting allowance 与外部模型 API 免费额度各自独立。
+- 按 [Cloudflare 部署教程](CLOUDFLARE.md) 或复制 [AI 一键部署提示词](AI-DEPLOY.md)。
+- 得到自己的 HTTPS 地址后，打开 `/setup` 配置需要的 API Key，核实免费保护；未配置的模型保持关闭。
+- `/monitor` 是监控网页；`/mcp` 才是连接 ChatGPT 的 MCP 端点。不要混用。
 
-若账户、地区或套餐不提供 Sites/Plugin Creator/MCP 安装功能，此路径不可用；请勿要求 AI 绕过访问限制，也不要错误共享作者的私人地址。
+## 2. 在 ChatGPT 网页端连接
 
-官方说明：[Model Context Protocol](https://learn.chatgpt.com/docs/extend/mcp) · [Sites](https://learn.chatgpt.com/docs/sites) · [Build plugins](https://learn.chatgpt.com/docs/build-plugins)。
+最新官方流程见 [OpenAI：连接自定义 MCP 服务器](https://help.openai.com/zh-hans-cn/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)（功能根据账户和工作空间权限提供）。
 
-## 路径 B：独立 Cloudflare Workers MCP
+1. 在 ChatGPT 网页版打开「插件」，点击「＋」，选择添加自定义 MCP 服务器。
+2. 名称填 `Solar 多模型助手`，描述可写「私人多模型 MCP，按授权调用本人免费 API」。
+3. 填自己的 HTTPS MCP 地址：`https://<你的-worker-domain>/mcp`，认证方式选 OAuth。不要选无认证，也不要把口令放在 URL。
+4. 阅读风险提示，创建插件，启动授权；核对客户端和回调域，输入自己的 MCP 访问口令，同意后点击页面「返回客户端」。授权持久化使用 OAuth 的 refresh token，不需将口令交给聊天内容。
+5. 检查发现的工具应为 24 个（21 个模型入口与 3 个状态工具）。创建、安装或连接后开启新对话，以 @ 选取自己的 Solar 插件；先运行状态检查。
 
-按 [Cloudflare 部署指南](CLOUDFLARE.md) 创建独立 HTTPS Worker。进入支持自定义 MCP 的 ChatGPT 客户端，添加自己的 /mcp 地址，选择 OAuth 认证。授权页核对客户端和回调域，用自己的访问口令批准，再点击「返回客户端」。安装后先调用 models_status。原始私人 Sites 与独立版互不共享密钥或历史。
+官方文档指出完整自定义 MCP 接入适用于符合条件的 Business/Enterprise/Edu 网页端及相关授权角色。个人账户可能有不同阶段的插件创建能力；以实际界面为准。移动端不能直接新建自定义 MCP；已有插件能否在移动端调用取决于账号/客户端支持。没有相关权限时不要绕过限制，可用兼容 OAuth/HTTP/stdio 的其他 MCP 客户端。不要将个人服务发布到公共插件目录或向其他人开放私有 API。
 
-## 路径 C：其他自托管远程 MCP
+## 3. 使用与验证
 
-部署 Node/Docker 实例后，使用平台支持、安全的 HTTPS 与 MCP 认证方式。ChatGPT 可连接远程 MCP；本仓库独立版支持 HTTP Bearer 和本地 stdio，不包含 OAuth 授权服务器。若 ChatGPT 的自定义 MCP 流程需要 OAuth，使用正确的 OAuth 网关或上面的私有 Sites 路径；不要对外开放无认证端点。如果 ChatGPT 账户支持自定义 MCP，按 [官方连接指引](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) 添加并测试。实际支持功能以客户端和账户为准。
+```text
+调用我已安装的 Solar MCP 的 models_status 查看当前模型配置，不发起生成请求。
+```
 
-## English
-Deploy a separate private Site with the AI deployment prompt, configure your own secrets, publish and install/connect the Sites MCP plugin, then select it in ChatGPT and invoke models_status first. Where unavailable, use a self-hosted server with a compatible MCP client and supported secure authentication; never expose an anonymous inference endpoint.
+```text
+经我授权，调用 deepseek_ask，仅用一句非敏感的个人开发测试问题，输出 MCP_OK，并报告模型与用量。不要自动回退或调用收费模型。
+```
+
+监控网页显示真实的外部模型调用，不是 ChatGPT 内部模型路由。网站仅保存最近 7 天调用元数据；上游供应商另有各自的数据政策。不要发送密钥、个人信息、机密数据。ChatGPT 消耗与外部 API 免费额度是不同的；不承诺零 ChatGPT 用量。
+
+## 4. 已有旧版连接如何升级
+
+若旧版是私人 Sites 托管或其他旧地址：先配置自己的独立版并在新连接中验证工具和一次授权的免费调用，再断开旧连接。不要删除其他仓库或旧账户数据。
+若已使用同一独立 Worker：仅更新源码、迁移及必要的工具元数据，保留 Worker、访问口令、加密密钥、D1、KV 和 API Keys。若工具缓存仍显示旧提供商，在账号提供的管理界面执行「刷新工具」，或按官方授权流程重新连接；不要把已保存密钥复制到聊天中。
+
+## 5. 其他客户端
+
+Node/Docker 仅提供 HTTP Bearer 与 stdio（见 README）；Cloudflare Worker 提供 OAuth 2.1。ChatGPT 无法直接连接本机端口，使用受支持的安全远程部署或 OpenAI 官方安全隧道；不能用匿名公网接口代替认证。
+
+English: Deploy your own Cloudflare Worker and configure your own keys at /setup. In an eligible ChatGPT web account, open Plugins, add a custom MCP server with your own HTTPS /mcp endpoint and OAuth, complete owner authorization and discover the tools. Test models_status first. Do not share your private endpoint or credentials. Account eligibility and client support vary; use a compatible client if custom MCP is unavailable.
+
+[Cloudflare 教程](CLOUDFLARE.md) · [AI 一键部署](AI-DEPLOY.md) · [返回首页](../README.md)

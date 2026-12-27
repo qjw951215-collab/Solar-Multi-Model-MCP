@@ -1,27 +1,79 @@
-# 自有 Cloudflare Workers 独立部署 / Independent Cloudflare hosting
+# Cloudflare Workers 独立免费部署（v2.0）
 
-本方案独立部署 MCP 服务和太阳系监控，不访问或代理其他私人 Sites。使用自己的 Workers Free 账户、自己的密钥、独立 D1 数据库和 KV OAuth 状态。不要启用付费套餐。
+推荐方案：自己的 GitHub + Cloudflare Workers Free，独立 HTTPS、OAuth MCP、太阳系监控与加密 API 管理。本项目不使用作者的私人 Sites、账号、密钥、数据库。可以只启用需要的模型；不能保证第三方永久免费或始终在线。
 
-## GitHub 持续部署
+## 1. 创建自己的 Worker
 
-1. Fork 或克隆本仓库。在 Cloudflare 控制台选择 Workers & Pages → Create application → Git repository，连接自己的仓库；授权仅所选仓库。Worker 名称须与 wrangler.jsonc 中的 name 一致。
-2. 构建命令可留空；部署命令为 npm run deploy:worker（会构建前端、发布 Worker、应用 D1 schema）。Wrangler 自动创建 D1 与 OAuth KV；部署成功后核对 DB/OAUTH_KV/ASSETS 绑定。若平台未应用迁移，在 D1 控制台执行仓库 drizzle/0000_mcp_invocation_monitor.sql，或从经过授权的终端运行 wrangler d1 migrations apply solar-mcp-monitor --remote。现有迁移无需重复执行。
-3. 在 Worker Settings → Variables and Secrets 添加随机至少 32 字符的 MCP_ACCESS_TOKEN（Secret），例如用本机 openssl rand -hex 32 生成；不要发布口令。设置 PUBLIC_ORIGIN 为自己的 HTTPS Worker origin（不含路径），用于拒绝其他主机名。选择自己的免费服务商配置，见 README 和 .env.example；API 密钥和账户 ID 都存为 Secret，确认变量只在核实免费计划后设 true。
-4. 打开自己的 /monitor，使用访问口令登录，可勾选保持登录 30 天。没有口令时服务拒绝推理和监控；即使配置了口令，也必须配置并确认模型的免费计划后才能调用。
-5. MCP 地址为自己的 /mcp，使用 OAuth 2.1 + PKCE 和动态客户端注册。支持该认证方法的 ChatGPT 客户端可按照 [官方连接指引](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) 添加远程 MCP；授权页必须显示客户端和回调域，确认是你主动开始的连接，再输入独立版访问口令批准，再点击「返回客户端」。客户端和账户支持情况以官方界面为准。无匿名推理，不能通过网页 cookie 调用 MCP。
-6. 测试 models_status（不访问外部 API）、tools/list，确认模型目录与权限。使用非敏感测试词，只有用户授权才发起真实推理。不同部署日志和历史独立。
+1. 在 GitHub fork [仓库](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP)，或从最新 [Release](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/latest) 获取源码并上传到自己的仓库。
+2. 在 [Cloudflare 控制台](https://dash.cloudflare.com/) 核实计划为 Workers Free，进入 Workers & Pages → Create application → Git repository，选择自己的部署仓库并仅授权该仓库。
+3. 在构建配置中填入：
 
-## 网页内 API 密钥管理
-- 单所有者登录后直接管理六家提供商，每家列出对应的模型。密钥是只写字段：空白保留现有值，新密钥由 Worker 使用独立 AES-256-GCM 随机 IV 与提供商绑定 AAD 加密，写入 D1 的独立设置表。不会在页面、监控、MCP 或前端脚本回显密钥。
-- 修改需要同源 POST、有效登录 cookie 和重新输入所有者口令；每次启用/替换须主动确认免费条件。原 Worker Secrets 不修改。恢复按钮需再次确认，并恢复部署时的密钥及启用标志；停用不会删除密钥。OAuth 客户端不能直接写设置。
-- 不要删除或随意轮换加密主密钥；遗失后无法解密网页内保存的密钥。改变访问口令不影响独立加密密钥。存储密钥/密文损坏时自动停用模型，无法静默使用旧密钥。
-- 直接提供商的免费条件仍需用户在官方后台核实；OpenRouter 调用继续执行零美元/零价格端点硬检查，豆包仅允许已核实 400,000 Token 累计硬上限，不增加付费功能。网站管理不主动发起模型调用。
-- 测试覆盖拒绝未认证、CSRF、OAuth 令牌越权、错误口令、免费确认、加密写入、停用和恢复、密文损坏 fail-closed；使用合成测试密钥，无外部推理。
- 
-## 安全与免费限制
+| 配置项 | 值 |
+|---|---|
+| Worker name | `solar-multi-model-mcp`（须等于 `wrangler.jsonc` 的 name） |
+| Production branch | `main`（或你的实际分支） |
+| Root directory | 仓库根目录 |
+| Build command | 留空（部署脚本负责构建） |
+| Deploy command | `npm run deploy:worker` |
 
-OAuth 使用 Cloudflare 官方 workers-oauth-provider 负责 PKCE、动态注册及令牌验证；KV 存授权状态，D1 存调用元数据。访问口令更换后原网页会话和 OAuth 授权失效。服务端不信任客户端身份头。不要公开共享口令，应用为单用户设计。保持 Workers Free；免费额度限制和平台政策可能变化，不能承诺永久可用。Cloudflare 免费套餐通常有每日请求限制，详见 [Workers 免费限制](https://developers.cloudflare.com/workers/platform/limits/) 和 [D1 定价](https://developers.cloudflare.com/d1/platform/pricing/)。
+4. 部署脚本执行前端构建、Worker 发布和 D1 迁移。Wrangler 支持自动配置 D1/KV；核对绑定 `DB`（D1）、`OAUTH_KV`（KV）、`ASSETS`（静态资源），且资源全部属于自己。如果自动创建失败，在自己的 Cloudflare 账户创建 D1 `solar-mcp-monitor`、KV，并填入自己的资源 ID。绝不复制作者资源 ID。
 
-本地验证：npm ci、npm test、npm run test:worker。后者构建 Worker，并在隔离的模拟运行时中验证 D1、网页登录、OAuth PKCE、未授权拒绝、身份头伪造拒绝和 MCP 查询；不消耗真实 API 额度。真实上游仍需使用自己的账号按需测试。
+如用终端部署，需要 Node.js 24、自己的 Cloudflare CLI 授权；不要暴露 API token：
+```bash
+npm ci
+npm run build
+npm test
+npm run test:worker
+npm run deploy:worker
+```
 
-English: Deploy this repository as a Cloudflare Worker via Git integration, run npm run deploy:worker, verify D1/OAUTH_KV/ASSETS bindings, configure a private strong MCP_ACCESS_TOKEN and your own verified free-tier provider secrets. The Worker serves a cookie-protected dashboard and an OAuth-protected /mcp endpoint. Use your own HTTPS URL, and do not expose API secrets or anonymous inference. Changing the owner access token invalidates prior grants. Free quotas and client eligibility may change.
+参考 [Workers Git 集成](https://developers.cloudflare.com/workers/ci-cd/builds/git-integration/) 和 [Wrangler 自动资源配置](https://developers.cloudflare.com/changelog/post/2025-10-24-automatic-resource-provisioning/)。
+
+## 2. 数据库和两个独立密钥
+
+必须核实 D1 迁移均已应用：
+- `drizzle/0000_mcp_invocation_monitor.sql`：调用监控数据。
+- `drizzle/0001_solar_provider_settings.sql`：加密提供商配置。
+
+若自动迁移未执行，用自己的授权终端运行 `npx wrangler d1 migrations apply solar-mcp-monitor --remote`，或在自己的 D1 控制台执行尚未应用的 SQL。迁移不可指向另一实例；不要重建现有数据库。
+
+在 Worker Settings → Variables and Secrets 设置下列值（类型为 Secret 的值只在 Worker 端使用，不放 GitHub 或聊天）。
+
+| 名称 | 类型 | 内容 |
+|---|---|---|
+| `MCP_ACCESS_TOKEN` | Secret | 自己生成随机 64 位十六进制访问口令（至少 32 字符） |
+| `MCP_SETTINGS_ENCRYPTION_KEY` | Secret | 独立生成的随机 64 位十六进制字符串，用于加密 API 管理 |
+| `PUBLIC_ORIGIN` | Text | 自己 Worker 的实际 HTTPS origin，不含路径和尾部斜杠 |
+
+两组随机值必须不同；可分别执行两次 `openssl rand -hex 32`，直接安全保存到对应 Secret 与自己的密码保险库，不要打印给 AI。
+**不要删除或随意更换加密主密钥。** 遗失无法解密已经保存的提供商密钥。访问口令更改将使旧会话和 OAuth 授权失效。
+
+## 3. 网页内管理七家提供商
+
+打开自己的 Worker 网站：
+- `/monitor`：输入访问口令登录；自己的设备可保持登录 30 天。
+- `/setup`：展开提供商 → 从相应官方管理页面复制自己的 API Key → 粘贴 → 核实免费条件 → 重新输入访问口令 → 保存并启用。
+- `/mcp`：供客户端使用，OAuth 认证；网页登录 Cookie 不能调用 MCP。
+- `/health`：仅基础健康检查，不是模型可用性测试。
+
+可选提供商和具体免费条件见 [README](../README.md#api-配置)。新用户无需先在 Worker Secrets 中设置全部模型 API，网页管理支持直接安全录入；Cloudflare AI 还需要对应账户 ID。AMD 的 key 以 `rc-` 开头；DeepSeek 固定 `DeepSeek-V4.1-Flash`，日额度按北京时间零时重置。仅供本人非生产开发、学习、评估，不用于公开服务或第三方。提供商可短期记录内容，禁止提交个人或机密数据。详见 [AMD 条款](https://amd-aim.github.io/radeon-cloud-docs/api/terms/)。
+
+网页不会回显密码或密钥。新密钥使用 AES-256-GCM，加独立随机 IV 与 provider ID AAD 存 D1。修改同时校验 owner session、同源 POST 和重新输入访问口令。空白保留现有密钥，停用不删除，恢复原配置需确认；原 Worker Secrets 本身不被修改。存储异常自动停用模型。不要用 OAuth token 管理密钥。Node/Docker 版通过本地 .env 管理，不提供上述云端网页密钥存储。
+
+## 4. 接入与测试
+
+按 [添加到 ChatGPT](CHATGPT.md) 配置自己的 HTTPS /mcp 地址及 OAuth。服务端支持 OAuth 2.1、PKCE、动态客户端注册和刷新令牌，绑定单一所有者；不信任客户端自称的身份头。
+
+先运行 `models_status`（仅配置、无模型推理）、`tools/list`（24 个工具）和 `free_models_status`（OpenRouter 当前目录/限额）。仅在明确授权后发起非敏感短测试，并在 /monitor 核对模型、耗时、Token、费用和实际成功/失败。测试失败不要换付费 API 或自动重试。网络、免费额度和上游可用性均可能改变。
+
+## 5. 版本更新，而不是重新部署
+
+自己的 fork 同步最新 Release 对应代码至生产分支，由 Workers Builds 发布。保留 Worker 名称/URL、D1、KV、访问口令、加密主密钥、已有 API Keys；应用缺失迁移即可。检查 GitHub CI、Cloudflare 部署记录、/setup 和 /monitor 后再刷新 MCP 工具。不需要删除数据库或重新申请全部密钥；不要覆盖原来正常的设置。
+
+## 6. 免费范围与安全限制
+
+Workers Free 请求与 D1 存储有平台限额；参见 [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) 和 [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/)。只用现有免费账户保护，不绑定卡、不升级、不充值，不开启 AI Gateway 付费功能。单用户私有部署；不要共享口令、OAuth token 或模型 API Key。真实生成时第三方供应商可能保留数据；本 MCP 的监控仅记录元数据。
+
+English: Fork the project, deploy your own Workers Free instance with the Git integration, verify DB/OAUTH_KV/ASSETS and both migrations, configure separate owner token, encryption key and PUBLIC_ORIGIN. Save your own authorized free-tier provider keys using /setup. Use /monitor for metadata and /mcp with OAuth. Update in place while preserving keys and data. Actual upstream availability is not guaranteed.
+
+[AI 一键部署](AI-DEPLOY.md) · [添加 ChatGPT](CHATGPT.md) · [仓库首页](../README.md)
