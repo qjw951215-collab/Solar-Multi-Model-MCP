@@ -47,9 +47,69 @@ const apiHandler={async fetch(req,env,ctx){
  if(family==="other")family=clientFamily(req.headers.get("User-Agent"));
  return monitoredMcp(withOwner(new Request(req.url,{method:'POST',body:bytes,headers:req.headers})),state.env,fetch,undefined,family);
 }};
+// Siri has a separate, revocable capability: invoke only the three existing
+// guarded tools. It cannot log in, authorize OAuth, read keys or change settings.
+const siriJson=(data,status=200)=>respond(JSON.stringify(data),status,{'Content-Type':'application/json; charset=utf-8'});
+async function siri(req,env){
+ const fail=(reply,status)=>siriJson({ok:false,reply},status);
+ if(!validToken(env)||typeof env.SIRI_ACCESS_TOKEN!=='string'||!/^[a-f0-9]{64}$/i.test(env.SIRI_ACCESS_TOKEN)||await same(env.SIRI_ACCESS_TOKEN,env.MCP_ACCESS_TOKEN))return fail('Jarvis 尚未启用。',503);
+ if(req.method!=='POST')return fail('请使用 POST。',405);
+ if(!sameOrigin(req))return fail('请求来源不允许。',403);
+ const auth=req.headers.get('Authorization')||'';
+ if(auth.length!==71||!auth.startsWith('Bearer ')||!await same(auth.slice(7),env.SIRI_ACCESS_TOKEN))return fail('Jarvis 访问口令无效。',401);
+ if(!req.headers.get('Content-Type')?.startsWith('application/json'))return fail('需要 JSON 请求。',415);
+ if(Number(req.headers.get('Content-Length')||'0')>12000)return fail('请求过长。',413);
+ let body;
+ try{
+  const reader=req.body?.getReader();if(!reader)return fail('缺少请求。',400);
+  const decoder=new TextDecoder();let size=0,raw='';
+  for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>12000){await reader.cancel();return fail('请求过长。',413)}raw+=decoder.decode(value,{stream:true})}
+  body=JSON.parse(raw+decoder.decode());
+ }catch{return fail('请求格式错误。',400)}
+ if(!body||typeof body!=='object'||Array.isArray(body))return fail('请求格式错误。',400);
+ const mode=body.mode??'ask';
+ let name,args;
+ if(mode==='status'&&Object.keys(body).every(k=>k==='mode')){
+  name='models_status';args={include_disabled:false};
+ }else if(mode==='ask'||mode==='cross_check'){
+  if(typeof body.prompt!=='string'||!body.prompt.trim()||body.prompt.length>2000)return fail('请输入 1 到 2000 字的非敏感问题。',400);
+  const prompt=body.prompt.trim()+'\n请用简短、适合语音朗读的中文回答。';
+  if(mode==='ask'){
+   if(!Object.keys(body).every(k=>['mode','model','prompt'].includes(k)))return fail('请求参数无效。',400);
+   const model=body.model??'gemini';if(typeof model!=='string'||!/^[a-z0-9_]{1,64}$/.test(model))return fail('模型编号无效。',400);
+   name='ask_model';args={model,prompt};
+  }else{
+   if(!Object.keys(body).every(k=>['mode','prompt'].includes(k)))return fail('请求参数无效。',400);
+   name='cross_check';args={prompt,max_models:2};
+  }
+ }else return fail('不支持该操作。',400);
+ try{
+  const state=await loadProviderSettings(env);
+  // Never forward external auth/cookies/identity headers. Reuse all current
+  // persistent budgets, route preferences, cooldowns and monitoring.
+  const internal=withOwner(new Request(new URL('/mcp',req.url),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}})}));
+  const response=await monitoredMcp(internal,state.env,fetch,undefined,'solar');
+  const data=await response.json();
+  if(data.error||data.result?.isError||!response.ok)return fail('请求未完成。模型可能未启用、限流、额度不足或暂时不可用；未自动重试或切换模型。',503);
+  const value=JSON.parse(data.result.content[0].text);
+  if(mode==='status'){
+   const all=Object.values(value).filter(v=>v&&typeof v==='object'&&typeof v.state==='string');
+   return siriJson({ok:true,reply:'当前 '+all.length+' 条已启用路线，其中 '+all.filter(v=>v.ready===true).length+' 条就绪；上游实际剩余额度以提供商为准。'});
+  }
+  if(mode==='cross_check'){
+   const rows=value.results;
+   if(!Array.isArray(rows))return fail('无法读取多模型结果。',502);
+   const reply=rows.map(r=>r.status==='ok'&&typeof r.answer==='string'?r.model+'：'+r.answer.slice(0,1800):r.model+'：调用失败，未重试。').join('\n\n');
+   return siriJson({ok:true,reply,partial:rows.some(r=>r.status!=='ok')});
+  }
+  if(typeof value.answer!=='string'||!value.answer.trim())return fail('模型没有返回有效文本。',502);
+  return siriJson({ok:true,reply:value.answer.slice(0,3600),model:value.model});
+ }catch{return fail('Jarvis 暂时不可用；未重试。',503)}
+}
 const defaultHandler={async fetch(req,env){
  const url=new URL(req.url),path=url.pathname,m=req.method;
  if(path==='/health')return respond('OK',200,{'Content-Type':'text/plain'});
+ if(path==='/api/siri')return siri(req,env);
  // Never honor a supplied identity header; the public route is independently authorized.
  if(!validToken(env))return html('尚未配置','<h1>Solar MCP 已部署</h1><p>管理员需要在 Worker Secrets 中设置访问口令后才能登录。</p>',503);
  if(path==='/authorize'){
