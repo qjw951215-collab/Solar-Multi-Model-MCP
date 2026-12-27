@@ -1,0 +1,30 @@
+# Jarvis / Siri 快捷指令（可选）
+
+仅部署者本人使用；无需改动现有 /mcp、OAuth、网页访问口令、API Key、加密密钥或数据库。默认关闭。不会申请计费、重试或回退至其他模型。
+
+## 启用
+
+1. 在原有 Worker 的 Settings → Variables and Secrets 中新增 Secret `SIRI_ACCESS_TOKEN`。
+2. 使用密码管理器生成独立随机 64 位十六进制口令（32 字节熵），与 MCP_ACCESS_TOKEN 及加密密钥不同。不要提交到仓库、聊天或共享快捷指令。不要替换已有 Secrets。
+3. 保存到本人的 iPhone；撤销时删除该 Secret，轮换只修改该 Secret 即可。
+
+## iPhone 快捷指令
+
+创建名为 Jarvis 的快捷指令：
+- 听写文本（中文），仅输入非敏感问题。
+- 获取 URL 内容：自己的 HTTPS Worker 地址 + `/api/siri`。方法 POST。
+- 请求头：Authorization = Bearer 加空格再接自己的 Siri 专用口令；Content-Type = application/json。
+- 请求体 JSON：mode 为 ask，model 为 gemini，prompt 为上一步的听写文本变量。
+- 获取字典值：reply。
+- 朗读文本：上一步的值。
+
+说“嘿 Siri，Jarvis”。运行前确认快捷指令网络访问授权。不要公开或共享内含口令的快捷指令。Siri 是快捷指令入口，不替换系统默认 AI。原有 MCP 客户端不变。
+
+其他请求：
+- `{"mode":"status"}` 仅查询路由配置状态，不消耗模型推理额度。
+- `{"mode":"cross_check","prompt":"非敏感问题"}` 通过真正的 MCP cross_check 并发选择两个不同提供商的就绪 stable 路由，分别朗读结果，不额外进行总结模型调用；部分失败会明确提示。
+- 单模型可把 model 改为已启用的 route_id。默认固定 gemini，不成功不切换。
+
+HTTP 成功返回 `{"ok":true,"reply":"..."}`，失败返回 `{"ok":false,"reply":"..."}` 与相应状态码；快捷指令的网络动作可能对非 2xx 直接报错。所有调用复用现有认证后内部 MCP 调用、日预算、冷却、免费确认与监控。监控只记录现有模型调用元数据，不记录听写问题或模型回答；第三方供应商数据政策另行适用。
+
+上线检查：先用无口令请求验证 401（未启用时 503），配置专用 Secret 后在 iPhone 运行 status 路径，确认不产生推理请求。再由本人主动发起一条非敏感问题测试。不要进行自动付费或重试。
