@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
-import {Miniflare} from 'miniflare-test';
+import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
 import {readFile} from 'node:fs/promises';
 import {createHash,randomBytes} from 'node:crypto';
 const origin='https://solar.example',owner='test-only-'+randomBytes(32).toString('hex');
 let mockCalls=0,mockStatus=429;
-const mf=new Miniflare({outboundService:async req=>{mockCalls++;const url=new URL(req.url);assert.equal(url.hostname,'generativelanguage.googleapis.com');assert.equal(req.method,'POST');return mockStatus===200?Response.json({candidates:[{content:{parts:[{text:'synthetic mock reply'}]}}]}):new Response('synthetic upstream response',{status:mockStatus})},modules:true,scriptPath:'.worker-build/index.js',compatibilityDate:'2026-05-15',compatibilityFlags:['nodejs_compat'],kvNamespaces:['OAUTH_KV'],d1Databases:['DB'],bindings:{MCP_ACCESS_TOKEN:owner,MCP_SETTINGS_ENCRYPTION_KEY:randomBytes(32).toString('hex')},serviceBindings:{ASSETS:async req=>{const path=new URL(req.url).pathname;return new Response(await readFile('dist'+(path==='/'?'/index.html':path)),{headers:{'Content-Type':path.endsWith('.html')?'text/html':'text/plain'}})}}});
+const mf=new Miniflare(convertV4MiniflareOptions({outboundService:async req=>{mockCalls++;const url=new URL(req.url);assert.equal(url.hostname,'generativelanguage.googleapis.com');assert.equal(req.method,'POST');return mockStatus===200?Response.json({candidates:[{content:{parts:[{text:'synthetic mock reply'}]}}]}):new Response('synthetic upstream response',{status:mockStatus})},modules:true,scriptPath:'.worker-build/index.js',compatibilityDate:'2026-05-15',compatibilityFlags:['nodejs_compat'],kvNamespaces:['OAUTH_KV'],d1Databases:['DB'],bindings:{MCP_ACCESS_TOKEN:owner,MCP_SETTINGS_ENCRYPTION_KEY:randomBytes(32).toString('hex')},serviceBindings:{ASSETS:async req=>{const path=new URL(req.url).pathname;return new Response(await readFile('dist'+(path==='/'?'/index.html':path)),{headers:{'Content-Type':path.endsWith('.html')?'text/html':'text/plain'}})}}}));
 const r=(path,opts={})=>mf.dispatchFetch(origin+path,{redirect:'manual',...opts});
 const post=(path,data,headers={})=>r(path,{method:'POST',body:new URLSearchParams(data),headers});
 const json=(path,data,headers={})=>r(path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(data)});
 try{
- const db=await mf.getD1Database('DB');const sql=(await readFile('drizzle/0000_mcp_invocation_monitor.sql','utf8')).replaceAll('--> statement-breakpoint','');for(const stmt of sql.split(';'))if(stmt.trim())await db.prepare(stmt).run();await db.prepare(await readFile('drizzle/0001_solar_provider_settings.sql','utf8')).run();await db.prepare(await readFile('drizzle/0002_route_health.sql','utf8')).run();for(const stmt of (await readFile('drizzle/0003_route_preferences.sql','utf8')).split(';'))if(stmt.trim())await db.prepare(stmt).run();
+ const db=await mf.getD1Database('DB');const sql=(await readFile('drizzle/0000_mcp_invocation_monitor.sql','utf8')).replaceAll('--> statement-breakpoint','');for(const stmt of sql.split(';'))if(stmt.trim())await db.prepare(stmt).run();await db.prepare(await readFile('drizzle/0001_solar_provider_settings.sql','utf8')).run();await db.prepare(await readFile('drizzle/0002_route_health.sql','utf8')).run();for(const migration of ['drizzle/0003_route_preferences.sql','drizzle/0004_daily_route_budgets.sql'])for(const stmt of (await readFile(migration,'utf8')).split(';'))if(stmt.trim())await db.prepare(stmt).run();
  assert.equal((await r('/health')).status,200);
  assert.equal((await r('/monitor')).headers.get('referrer-policy'),'same-origin');
  const blocked=await json('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'},{'x-solar-verified-owner':'solar-owner'});
@@ -78,6 +78,14 @@ try{
  assert.equal((await json('/api/settings',{legacy_tools:true},{cookie:sess,Origin:origin})).status,200);
  assert.equal((await(await json('/mcp',{jsonrpc:'2.0',id:11,method:'tools/list'},{Authorization:'Bearer '+tok.access_token})).json()).result.tools.length,8);
  assert.equal((await json('/api/settings',{legacy_tools:false},{cookie:sess,Origin:origin})).status,200);
+ const budget=(max_calls,max_tokens,headers={cookie:sess,Origin:origin})=>json('/api/budgets',{route_id:'gemini',max_calls,max_tokens},headers);
+ assert.equal((await budget(2,50000,{Origin:origin})).status,401);
+ assert.equal((await budget(2,50000,{cookie:sess,Origin:'https://bad.example'})).status,403);
+ assert.equal((await budget(0,50000)).status,400);
+ assert.equal((await budget(2,50000)).status,200);assert.equal((await modelStatus()).gemini.state,'budget_exhausted');
+ assert.equal((await(await mockAsk()).json()).result.isError,true);assert.equal(mockCalls,2);
+ assert.equal((await budget(20,50000)).status,200);assert.equal((await modelStatus()).gemini.ready,true);
+ assert.equal((await modelStatus()).gemini.budget.calls,2);
  const amdCreds={...creds,provider:'amd',key:'rc-synthetic-test-key-never-real'};
  assert.equal((await modelStatus()).deepseek.ready,false);
  assert.match((await post('/setup/save',amdCreds,{cookie:sess,Origin:origin})).headers.get('location'),/saved/);

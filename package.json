@@ -1,6 +1,6 @@
 {
   "name": "solar-multi-model-mcp",
-  "version": "2.2.0-dev",
+  "version": "2.2.0",
   "private": true,
   "type": "module",
   "description": "Bring-your-own-key free-tier multi-model MCP server and real-time solar dashboard",
@@ -23,8 +23,8 @@
     "react-dom": "19.2.6"
   },
   "devDependencies": {
-    "esbuild": "0.28.0",
-    "miniflare-test": "npm:miniflare@4.20260515.0",
+    "esbuild": "0.28.2",
+    "miniflare": "5.20261217.1",
     "wrangler": "4.177.0"
   }
 }

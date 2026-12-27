@@ -1,10 +1,10 @@
-# Cloudflare Workers 独立免费部署（v2.1）
+# Cloudflare Workers 独立免费部署
 
 推荐方案：自己的 GitHub + Cloudflare Workers Free，独立 HTTPS、OAuth MCP、太阳系监控与加密 API 管理。本项目不使用作者的私人 Sites、账号、密钥、数据库。可以只启用需要的模型；不能保证第三方永久免费或始终在线。
 
 ## 1. 创建自己的 Worker
 
-1. 在 GitHub fork [仓库](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP)，或从最新 [Release](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/tree/main) 获取源码并上传到自己的仓库。
+1. 在 GitHub fork [仓库](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP)，或从当前 [主分支](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/tree/main) 获取源码并上传到自己的仓库。
 2. 在 [Cloudflare 控制台](https://dash.cloudflare.com/) 核实计划为 Workers Free，进入 Workers & Pages → Create application → Git repository，选择自己的部署仓库并仅授权该仓库。
 3. 在构建配置中填入：
 
@@ -16,7 +16,7 @@
 | Build command | 留空（部署脚本负责构建） |
 | Deploy command | `npm run deploy:worker` |
 
-4. 部署脚本执行前端构建、Worker 发布和 D1 迁移。Wrangler 支持自动配置 D1/KV；核对绑定 `DB`（D1）、`OAUTH_KV`（KV）、`ASSETS`（静态资源），且资源全部属于自己。如果自动创建失败，在自己的 Cloudflare 账户创建 D1 `solar-mcp-monitor`、KV，并填入自己的资源 ID。绝不复制作者资源 ID。
+4. 部署脚本执行前端构建、D1 迁移和 Worker 发布。Wrangler 支持自动配置 D1/KV；核对绑定 `DB`（D1）、`OAUTH_KV`（KV）、`ASSETS`（静态资源），且资源全部属于自己。如果自动创建失败，在自己的 Cloudflare 账户创建 D1 `solar-mcp-monitor`、KV，并填入自己的资源 ID。绝不复制作者资源 ID。
 
 如用终端部署，需要 Node.js 24、自己的 Cloudflare CLI 授权；不要暴露 API token：
 ```bash
@@ -36,6 +36,7 @@ npm run deploy:worker
 - `drizzle/0001_solar_provider_settings.sql`：加密提供商配置。
 - `drizzle/0002_route_health.sql`：持久化路由冷却（升级现有实例先执行迁移）。
 - `drizzle/0003_route_preferences.sql`：逐模型启停与客户端兼容设置。
+- `drizzle/0004_daily_route_budgets.sql`：本地每日模型预算与计数，迁移会回填当天已派发历史。
 
 若自动迁移未执行，用自己的授权终端运行 `npx wrangler d1 migrations apply solar-mcp-monitor --remote`，或在自己的 D1 控制台执行尚未应用的 SQL。迁移不可指向另一实例；不要重建现有数据库。
 
@@ -58,7 +59,7 @@ npm run deploy:worker
 - `/mcp`：供客户端使用，OAuth 认证；网页登录 Cookie 不能调用 MCP。
 - `/health`：仅基础健康检查，不是模型可用性测试。
 
-可选提供商和具体免费条件见 [README](../README.md#api-配置)。新用户无需先在 Worker Secrets 中设置全部模型 API，网页管理支持直接安全录入；Cloudflare AI 还需要对应账户 ID。AMD 的 key 以 `rc-` 开头；AMD 固定 `DeepSeek-V4.1-Flash`、`Gemma-4-31B-IT`、`GLM-5.3-Flash`；GLM 4.7 Flash 改用 Cloudflare Workers Free，Z.ai 密钥仅备用，日额度按北京时间零时重置。NVIDIA NIM 独立账号 nvapi- 密钥可启用五个官方直连工具；须确认免费 Developer Program 及 [API Catalog 条款](https://build.nvidia.com/api-catalog-terms)，仅个人开发测试。AMD 新增 Qwen4、Qwen Flash、MiMo、Hy4.1、Muse 共享日免费点数并逐次核对目录和日点数硬限额；Google Helium/Hydrogen 和 Cloudflare Llama4/Granite 使用已有免费账户。豆包免费额度为一次性，累计 40 万硬限额保持不变。仅供本人非生产开发、学习、评估，不用于公开服务或第三方。提供商可短期记录内容，禁止提交个人或机密数据。详见 [AMD 条款](https://amd-aim.github.io/radeon-cloud-docs/api/terms/)。
+可选提供商、API Key 官方入口、具体免费条件及 36 条路线见 [模型目录](MODELS.md)。新用户无需先在 Worker Secrets 中设置全部 API；通过自己的网页安全录入即可。Cloudflare AI 需要自己账户 ID 及受限令牌，App 自动部署可使用自有账号内置 AI 绑定。选择合规免费模型后，在「模型」页逐个启停；确认免费不等于可用或已启用。
 
 网页不会回显密码或密钥。新密钥使用 AES-256-GCM，加独立随机 IV 与 provider ID AAD 存 D1。修改同时校验 owner session、同源 POST 和重新输入访问口令。空白保留现有密钥，停用不删除，恢复原配置需确认；原 Worker Secrets 本身不被修改。存储异常自动停用模型。不要用 OAuth token 管理密钥。Node/Docker 版通过本地 .env 管理，不提供上述云端网页密钥存储。
 
@@ -66,22 +67,22 @@ npm run deploy:worker
 
 按 [添加到 ChatGPT](CHATGPT.md) 配置自己的 HTTPS /mcp 地址及 OAuth。服务端支持 OAuth 2.1、PKCE、动态客户端注册和刷新令牌，绑定单一所有者；不信任客户端自称的身份头。
 
-先运行 `models_status`（仅配置、无模型推理）、`tools/list`（3 个核心工具）。仅在明确授权后发起非敏感短测试，并在 /monitor 核对模型、耗时、Token、费用和实际成功/失败。测试失败不要换付费 API 或自动重试。网络、免费额度和上游可用性均可能改变。
+先运行 `models_status({include_disabled:true})`（仅配置、无模型推理）、`tools/list`（3 个核心工具）。仅在明确授权后发起非敏感短测试，并在 /monitor 核对模型、耗时、Token、费用和实际成功/失败。测试失败不要换付费 API 或自动重试。网络、免费额度和上游可用性均可能改变。
 
 ## 5. 版本更新，而不是重新部署
 
-自己的 fork 同步最新 Release 对应代码至生产分支，由 Workers Builds 发布。保留 Worker 名称/URL、D1、KV、访问口令、加密主密钥、已有 API Keys；应用缺失迁移即可。检查 GitHub CI、Cloudflare 部署记录、/setup 和 /monitor 后再刷新 MCP 工具。不需要删除数据库或重新申请全部密钥；不要覆盖原来正常的设置。
+自己的 fork 同步当前已验证主分支代码至生产分支，由 Workers Builds 发布。保留 Worker 名称/URL、D1、KV、访问口令、加密主密钥、已有 API Keys；应用缺失迁移即可。检查 GitHub CI、Cloudflare 部署记录、/setup 和 /monitor 后再刷新 MCP 工具。不需要删除数据库或重新申请全部密钥；不要覆盖原来正常的设置。
 
 ## 6. 免费范围与安全限制
 
 Workers Free 请求与 D1 存储有平台限额；参见 [Workers limits](https://developers.cloudflare.com/workers/platform/limits/) 和 [D1 pricing](https://developers.cloudflare.com/d1/platform/pricing/)。只用现有免费账户保护，不绑定卡、不升级、不充值，不开启 AI Gateway 付费功能。单用户私有部署；不要共享口令、OAuth token 或模型 API Key。真实生成时第三方供应商可能保留数据；本 MCP 的监控仅记录元数据。
 
-English: Fork the project, deploy your own Workers Free instance with the Git integration, verify DB/OAUTH_KV/ASSETS and both migrations, configure separate owner token, encryption key and PUBLIC_ORIGIN. Save your own authorized free-tier provider keys using /setup. Use /monitor for metadata and /mcp with OAuth. Update in place while preserving keys and data. Actual upstream availability is not guaranteed.
+English: Fork the project, deploy your own Workers Free instance with the Git integration, verify DB/OAUTH_KV/ASSETS and all required migrations, configure separate owner token, encryption key and PUBLIC_ORIGIN. Save your own authorized free-tier provider keys using /setup. Use /monitor for metadata and /mcp with OAuth. Update in place while preserving keys and data. Actual upstream availability is not guaranteed.
 
 [AI 一键部署](AI-DEPLOY.md) · [添加 ChatGPT](CHATGPT.md) · [仓库首页](../README.md)
 
 ### 免费额度面板
 
-登录 /monitor 后顶部显示剩余免费额度。AMD 与 OpenRouter 只读官方额度接口每两分钟更新；点击刷新不产生模型调用。豆包展示已确认累计硬上限（真实余量需打开官方控制台），Cloudflare 是共享每日 Neurons 上限而非剩余 Token，Google、Groq 等用官方额度入口核对。/api/quotas 必须具备网站所有者登录会话，OAuth MCP 令牌不授权浏览额度面板；不返回 API 密钥或供应商原始响应。
+登录 /monitor 后进入「额度」查看免费用量。AMD 与 OpenRouter 通过只读官方额度接口定时更新；点击刷新不产生模型调用。豆包展示已确认累计硬上限（真实余量需打开官方控制台），Cloudflare 是共享每日 Neurons 上限而非剩余 Token，Google、Groq 等用官方额度入口核对。/api/quotas 必须具备网站所有者登录会话，OAuth MCP 令牌不授权浏览额度面板；不返回 API 密钥或供应商原始响应。
 
-默认仅启用 `MCP_ENABLED_TIERS=stable`、`MCP_LEGACY_PER_MODEL_TOOLS=false`；`models_status({include_disabled:true})` 查看完整 36 条路由。选择 `ask_model` 的 route_id 或使用 `cross_check`（2–3 家 stable 提供商）。兼容旧客户端才开启旧工具；不得将分级启用误认为已确认免费。升级 Worker 前应用 D1 迁移 0002；不运行真实冒烟，除非用户明确授权。
+默认仅启用 `MCP_ENABLED_TIERS=stable`、`MCP_LEGACY_PER_MODEL_TOOLS=false`；`models_status({include_disabled:true})` 查看完整 36 条路由。选择 `ask_model` 的 route_id 或使用 `cross_check`（2–3 家 stable 提供商）。兼容旧客户端才开启旧工具；不得将分级启用误认为已确认免费。升级 Worker 前应用所有缺失 D1 迁移；不运行真实冒烟，除非用户明确授权。

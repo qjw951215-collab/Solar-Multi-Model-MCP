@@ -1,4 +1,4 @@
-# 将 Solar MCP 添加到 ChatGPT（v2.2.0-dev 独立版）
+# 将 Solar MCP 添加到 ChatGPT（独立版）
 
 本仓库仅提供源码，**不是作者的共享 MCP 服务**。每人独立部署、使用自有密钥和访问口令。推荐 Cloudflare Workers HTTPS + OAuth，此版不依赖 ChatGPT Sites 托管。
 
@@ -23,11 +23,11 @@
 ## 3. 使用与验证
 
 ```text
-调用我已安装的 Solar MCP 的 models_status 查看当前模型配置，不发起生成请求。
+调用我已安装的 Solar MCP 的 models_status(include_disabled:true) 查看当前模型配置，不发起生成请求。
 ```
 
 ```text
-经我授权，明确启用 stable,flaky 后调用 ask_model（model: deepseek），仅用一句非敏感的个人开发测试问题，输出 MCP_OK，并报告模型与用量。不要自动回退或调用收费模型。
+经我授权，在「模型」页明确启用 DeepSeek 后调用 ask_model（model: deepseek），仅用一句非敏感的个人开发测试问题，输出 MCP_OK，并报告模型与用量。不要自动回退或调用收费模型。
 ```
 
 监控网页显示真实的外部模型调用，不是 ChatGPT 内部模型路由。网站仅保存最近 7 天调用元数据；上游供应商另有各自的数据政策。不要发送密钥、个人信息、机密数据。ChatGPT 消耗与外部 API 免费额度是不同的；不承诺零 ChatGPT 用量。
@@ -44,5 +44,3 @@ Node/Docker 仅提供 HTTP Bearer 与 stdio（见 README）；Cloudflare Worker 
 English: Deploy your own Cloudflare Worker and configure your own keys at /setup. In an eligible ChatGPT web account, open Plugins, add a custom MCP server with your own HTTPS /mcp endpoint and OAuth, complete owner authorization and discover the tools. Test models_status first. Do not share your private endpoint or credentials. Account eligibility and client support vary; use a compatible client if custom MCP is unavailable.
 
 [Cloudflare 教程](CLOUDFLARE.md) · [AI 一键部署](AI-DEPLOY.md) · [返回首页](../README.md)
-
-默认仅启用 `MCP_ENABLED_TIERS=stable`、`MCP_LEGACY_PER_MODEL_TOOLS=false`；`models_status({include_disabled:true})` 查看完整 36 条路由。选择 `ask_model` 的 route_id 或使用 `cross_check`（2–3 家 stable 提供商）。兼容旧客户端才开启旧工具；不得将分级启用误认为已确认免费。升级 Worker 前应用 D1 迁移 0002；不运行真实冒烟，除非用户明确授权。
