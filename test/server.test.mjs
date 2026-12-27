@@ -48,3 +48,11 @@ test('stdio forwards client list to same server',async t=>{
  child.stdin.end(JSON.stringify({jsonrpc:'2.0',id:18,method:'tools/list'})+'\n');
  const [code]=await once(child,'exit');assert.equal(code,0);assert.equal(JSON.parse(output).result.tools.length,39);
 });
+
+test('quota endpoint requires owner and returns only safe allowance metadata, never inference',async t=>{
+ let calls=0;const base=await fixture(t,{OPENROUTER_API_KEY:'test-synthetic-fake-key',OPENROUTER_EXPANDED_FREE_CONFIRMED:'true'},async(url,opts)=>{calls++;assert.equal(opts.method,'GET');return Response.json({data:{limit:0,limit_remaining:0,free_model_daily_requests:{used:2,limit:50,remaining:48},key:'test-synthetic-fake-key'}})});
+ assert.equal((await fetch(base+'/api/quotas',{headers:{'x-solar-verified-owner':'local-owner'}})).status,401);assert.equal(calls,0);
+ const login=await fetch(base+'/login',{method:'POST',body:new URLSearchParams({token}),redirect:'manual'});const cookie=login.headers.get('set-cookie').split(';')[0];
+ const r=await fetch(base+'/api/quotas',{headers:{cookie}});assert.equal(r.status,200);assert.match(r.headers.get('cache-control'),/no-store/);
+ const q=await r.json();assert.equal(q.providers.find(p=>p.id==='openrouter').remaining,48);assert.equal(calls,1);assert.ok(!JSON.stringify(q).includes('test-synthetic-fake-key'));
+});

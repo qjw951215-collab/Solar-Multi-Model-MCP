@@ -2,7 +2,7 @@ import {createServer} from 'node:http';
 import {timingSafeEqual,createHmac} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath,pathToFileURL} from 'node:url';
-import {monitoredMcp,monitorSnapshot} from './lib/mcp-monitor.mjs';
+import {monitoredMcp,monitorSnapshot,quotaSnapshot} from './lib/mcp-monitor.mjs';
 import {createDB} from './lib/sqlite.mjs';
 const localFile=(path)=>fileURLToPath(new URL(path,import.meta.url));
 function same(a,b){const x=Buffer.from(a||''),y=Buffer.from(b||'');return x.length===y.length&&timingSafeEqual(x,y)}
@@ -42,10 +42,10 @@ export function makeServer(config=process.env,{fetcher=fetch,DB:providedDB}={}){
      const result=await monitoredMcp(request,env,fetcher);
      return respond(result.status,Buffer.from(await result.arrayBuffer()),{'Content-Type':result.headers.get('content-type')||'application/json'});
    }
-   if(path==='/api/monitor'){
+   if(path==='/api/monitor'||path==='/api/quotas'){
      if(!browserAuth&&!bearerAuth)return respond(401,'Unauthorized');
      if(method!=='GET')return respond(405,'GET required');
-     const result=await monitorSnapshot(new Request('http://localhost/api/monitor',{headers:{'x-solar-verified-owner':'local-owner'}}),env);
+     const result=await (path==='/api/quotas'?quotaSnapshot:monitorSnapshot)(new Request('http://localhost'+path,{headers:{'x-solar-verified-owner':'local-owner'}}),env,fetcher);
      return respond(result.status,Buffer.from(await result.arrayBuffer()),{'Content-Type':'application/json'});
    }
    if(method!=='GET')return respond(405,'GET required');

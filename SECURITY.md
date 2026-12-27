@@ -17,3 +17,5 @@
 - AMD Token Factory：一人一密钥，仅本人个人评估、开发测试及学习使用；禁止公开网关、第三方或生产使用、个人或机密数据。服务端可短期记录提示及回答。固定官方接口及模型，无付费回退。详见 [API 使用条款](https://amd-aim.github.io/radeon-cloud-docs/api/terms/)。
 
 - NVIDIA NIM 官方直连仅使用独立的 NVIDIA_API_KEY 和 NVIDIA_DIRECT_FREE_CONFIRMED；选择固定官方免费原型端点，禁止生产/转售、敏感数据和自动付费回退。四个同名模型通过独立工具保留 OpenRouter 路线，NIM 失败不会触发 OpenRouter 请求。豆包额度为一次性试用，不自动重置。
+
+- /api/quotas is owner-only, private/no-store, and reads only fixed AMD and OpenRouter GET allowance endpoints. The response contains whitelisted numeric quota fields, configuration state and local 24h usage metadata, not provider response bodies, credentials, prompts or answers. Unknown remaining allowance is never estimated from local usage.

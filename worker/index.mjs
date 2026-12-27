@@ -1,5 +1,5 @@
 import {OAuthProvider,AuthorizationError} from '@cloudflare/workers-oauth-provider';
-import {monitoredMcp,monitorSnapshot} from '../lib/mcp-monitor.mjs';
+import {monitoredMcp,monitorSnapshot,quotaSnapshot} from '../lib/mcp-monitor.mjs';
 import {loadProviderSettings,publicProviderStatus,applyProviderChange} from './provider-settings.mjs';
 import {settingsBody} from './settings-page.mjs';
 const owner='solar-owner';
@@ -69,6 +69,7 @@ const defaultHandler={async fetch(req,env){
  }
  if(path==='/logout'&&m==='POST'&&sameOrigin(req))return respond(null,303,{Location:'/','Set-Cookie':sessionCookie+'=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0'});
  if(path==='/api/monitor'&&m==='GET'){if(!await session(req,env))return respond('Unauthorized',401);const state=await loadProviderSettings(env);return monitorSnapshot(withOwner(req),state.env)}
+ if(path==='/api/quotas'&&m==='GET'){if(!await session(req,env)||!sameOrigin(req))return respond('Unauthorized',401);const state=await loadProviderSettings(env);return quotaSnapshot(withOwner(req),state.env)}
  if(path==='/setup/save'&&m==='POST'){
   if(!await session(req,env))return respond('Unauthorized',401);
   if(req.headers.get('Origin')!==url.origin)return respond('Forbidden',403);

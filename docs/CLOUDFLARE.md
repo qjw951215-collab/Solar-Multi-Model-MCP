@@ -77,3 +77,7 @@ Workers Free 请求与 D1 存储有平台限额；参见 [Workers limits](https:
 English: Fork the project, deploy your own Workers Free instance with the Git integration, verify DB/OAUTH_KV/ASSETS and both migrations, configure separate owner token, encryption key and PUBLIC_ORIGIN. Save your own authorized free-tier provider keys using /setup. Use /monitor for metadata and /mcp with OAuth. Update in place while preserving keys and data. Actual upstream availability is not guaranteed.
 
 [AI 一键部署](AI-DEPLOY.md) · [添加 ChatGPT](CHATGPT.md) · [仓库首页](../README.md)
+
+### 免费额度面板
+
+登录 /monitor 后顶部显示剩余免费额度。AMD 与 OpenRouter 只读官方额度接口每两分钟更新；点击刷新不产生模型调用。豆包展示已确认累计硬上限（真实余量需打开官方控制台），Cloudflare 是共享每日 Neurons 上限而非剩余 Token，Google、Groq 等用官方额度入口核对。/api/quotas 必须具备网站所有者登录会话，OAuth MCP 令牌不授权浏览额度面板；不返回 API 密钥或供应商原始响应。

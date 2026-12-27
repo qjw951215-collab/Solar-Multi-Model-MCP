@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="760" height="990" viewBox="0 0 760 990" role="img" aria-label="Simplified Solar MCP interface preview">
-<defs><radialGradient id="bg"><stop stop-color="#1a2a43"/><stop offset="1" stop-color="#050912"/></radialGradient><radialGradient id="space"><stop stop-color="#182b47"/><stop offset="1" stop-color="#060b15"/></radialGradient><radialGradient id="sun"><stop stop-color="#fff4cd"/><stop offset=".65" stop-color="#ffc078"/><stop offset="1" stop-color="#d67542"/></radialGradient><filter id="glow"><feGaussianBlur stdDeviation="13"/></filter></defs><rect width="760" height="990" fill="url(#bg)"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="1195" viewBox="0 0 760 1195" role="img" aria-label="Simplified Solar MCP interface preview">
+<defs><radialGradient id="bg"><stop stop-color="#1a2a43"/><stop offset="1" stop-color="#050912"/></radialGradient><radialGradient id="space"><stop stop-color="#182b47"/><stop offset="1" stop-color="#060b15"/></radialGradient><radialGradient id="sun"><stop stop-color="#fff4cd"/><stop offset=".65" stop-color="#ffc078"/><stop offset="1" stop-color="#d67542"/></radialGradient><filter id="glow"><feGaussianBlur stdDeviation="13"/></filter></defs><rect width="760" height="1195" fill="url(#bg)"/>
 <text x="27" y="32" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#9ab1d0" text-anchor="start">SOLAR MCP</text>
 <text x="27" y="69" font-family="system-ui,sans-serif" font-size="33" font-weight="760" fill="#edf3ff" text-anchor="start">MODEL GALAXY</text>
 <rect x="604" y="30" width="58" height="35" rx="8" fill="#142239" stroke="#253751"/>
@@ -9,6 +9,21 @@
 <circle cx="32" cy="96" r="4" fill="#6de6b7"/>
 <text x="43" y="100" font-family="system-ui,sans-serif" font-size="13" font-weight="500" fill="#a1b3ce" text-anchor="start">Live connection</text>
 <text x="733" y="100" font-family="system-ui,sans-serif" font-size="13" font-weight="500" fill="#a1b3ce" text-anchor="end">Refresh</text>
+<g font-family="system-ui,sans-serif">
+<rect x="26" y="115" width="708" height="194" rx="18" fill="#0d182a" stroke="#253751"/>
+<text x="44" y="144" font-size="18" font-weight="700" fill="#edf3ff">Free allowance · example</text>
+<text x="710" y="143" text-anchor="end" font-size="12" fill="#9fc9f1">Refresh allowance</text>
+<rect x="44" y="155" width="330" height="85" rx="12" fill="#0a1424" stroke="#2b405a"/>
+<rect x="386" y="155" width="330" height="85" rx="12" fill="#0a1424" stroke="#2b405a"/>
+<text x="58" y="177" font-size="13" font-weight="650" fill="#edf3ff">AMD Radeon Cloud</text>
+<text x="58" y="205" font-size="23" font-weight="700" fill="#91eac0">4.75 / 5 points</text>
+<text x="58" y="225" font-size="11" fill="#9cb1ce">Daily points, not tokens or money</text>
+<text x="400" y="177" font-size="13" font-weight="650" fill="#edf3ff">OpenRouter</text>
+<text x="400" y="205" font-size="23" font-weight="700" fill="#91eac0">43 / 50 requests</text>
+<text x="400" y="225" font-size="11" fill="#9cb1ce">Daily free requests</text>
+<text x="44" y="264" font-size="13" fill="#c4d6ec">Doubao: 400,000 token cap · actual remaining unknown</text>
+<text x="44" y="285" font-size="11" fill="#91a6c2">Illustration only · read-only official quotas, no inference</text>
+</g><g transform="translate(0 205)">
 <rect x="26" y="115" width="708" height="625" rx="18" fill="#0d182a" stroke="#253751"/>
 <text x="44" y="145" font-family="system-ui,sans-serif" font-size="18" font-weight="700" fill="#edf3ff" text-anchor="start">Idle</text>
 <text x="44" y="166" font-family="system-ui,sans-serif" font-size="13" font-weight="500" fill="#8da3c0" text-anchor="start">Planets light up only for real model calls</text>
@@ -156,4 +171,4 @@
 <text x="44" y="946" font-family="system-ui,sans-serif" font-size="16" font-weight="700" fill="#edf3ff" text-anchor="start">ALL MODELS</text>
 <text x="716" y="946" font-family="system-ui,sans-serif" font-size="12" font-weight="500" fill="#a1b3ce" text-anchor="end">Expand</text>
 <text x="380" y="984" font-family="system-ui,sans-serif" font-size="10" font-weight="600" fill="#7890ae" text-anchor="middle">ILLUSTRATIVE UI PREVIEW · NO SIMULATED INVOCATIONS</text>
-</svg>
+</g></svg>

@@ -25,6 +25,7 @@ Bring your own API keys · Model Context Protocol · Free-tier safeguards · Rea
 - 8 家提供商可管理（智谱直连密钥保留备用）、36 个固定模型/提供商入口，39 个 MCP 工具（3 个状态工具）。
 - 官方直连优先；OpenRouter 固定免费模型，检查零美元限额、免费目录和端点健康。无付费回退、自动重试或联网搜索。
 - 精简太阳系视图，默认只展示活动模型及最近 3 条调用；可展开全部模型、全部记录、行星详情，查看耗时、Token、费用与最近 7 天历史。每 2.5 秒刷新。
+- 免费额度面板：AMD 实时日点数及已用 Token、OpenRouter 实时日请求余额；豆包 40 万累计硬上限（非剩余余额）、Cloudflare 10,000 Neurons 日上限；Google、Groq 等提供官方额度入口。未报告的余额显示未知，不拿本地统计冒充账户余额。每 2 分钟只读刷新，也可手动刷新，不发起推理。
 - 单用户独立实例；Worker D1 / 本机 SQLite 记录元数据，不记录问题、答案或密钥。Worker 网页提供独立加密密钥管理。
 - HTTP MCP 与 stdio 桥接，Node.js 24 / Docker 自托管。未附送任何密钥，也不承诺第三方永久免费。
 
@@ -35,7 +36,7 @@ Bring your own API keys · Model Context Protocol · Free-tier safeguards · Rea
 将下面的提示词复制给可操作部署平台的 AI，稍后按提示在自己的安全页面填入密钥：
 
 ```text
-请读取 https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/blob/main/docs/AI-DEPLOY.md 的最新版完整部署提示词，按其要求实际部署我的私人 Cloudflare Workers Free 版 Solar MCP，包含 OAuth MCP、太阳系监控和加密 API 管理。只用我自己的账户、API Key、数据库，不绑卡、不充值、不升级；完成测试后交付我自己的 /mcp、/monitor、/setup 地址。需要我验证或密钥录入时再让我操作，不泄露密钥，不用作者的私人服务。
+请读取 https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/blob/main/docs/AI-DEPLOY.md 的最新版完整部署提示词，按其要求实际部署我的私人 Cloudflare Workers Free 版 Solar MCP，包含 OAuth MCP、太阳系监控、免费额度面板和加密 API 管理。只用我自己的账户、API Key、数据库，不绑卡、不充值、不升级；完成测试后交付我自己的 /mcp、/monitor、/setup 地址。需要我验证或密钥录入时再让我操作，不泄露密钥，不用作者的私人服务。
 ```
 
 [完整中英文一键部署提示词与常用测试/升级提示词](docs/AI-DEPLOY.md)
@@ -140,13 +141,13 @@ npm test
 npm run test:worker
 ```
 
-v2.1 开发版含 97 项自动化测试与 Worker 集成测试；模拟测试不消耗模型额度，涵盖免费拦截、授权、SQLite/D1、监控、密钥隔离及 stdio。维护者已真实验证 AMD DeepSeek 返回 MCP_OK，单次测试报告 $0；其他账号和模型仍需自己验证。源代码：lib/gemini-mcp.mjs 适配模型，lib/mcp-monitor.mjs 记录元数据，server.mjs 鉴权和 HTTP，stdio.mjs 桥接，web/ 响应式 React/SVG 网页。密钥及数据库不提交。
+v2.1.0 含 102 项自动化测试与 Worker 集成测试；模拟测试不消耗模型额度，涵盖免费拦截、授权、SQLite/D1、监控、密钥隔离及 stdio。维护者已真实验证 AMD DeepSeek 返回 MCP_OK，单次测试报告 $0；其他账号和模型仍需自己验证。源代码：lib/gemini-mcp.mjs 适配模型，lib/mcp-monitor.mjs 记录元数据，server.mjs 鉴权和 HTTP，stdio.mjs 桥接，web/ 响应式 React/SVG 网页。密钥及数据库不提交。
 
 上游改价或下架时请重新核实再启用。欢迎 Star / Fork 和不含私人信息的兼容反馈。
 
 ## English
 
-**Solar Multi-Model MCP** is a bring-your-own-key MCP server with a solar-system visualization of real external model invocations. v2.1 recommends a private Cloudflare Worker with OAuth and encrypted write-only web key setup. Use your own Google AI Studio, Volcengine Ark, OpenRouter, NVIDIA NIM, Z.ai, Groq, AMD Radeon Cloud or Cloudflare Workers AI free-tier credentials. No billing enablement, paid fallback or auto-retries. There are 36 model/provider entry points (32 distinct models) and 39 tools; upstream availability and prices change, so no perpetual-free guarantee. It does not inspect GPT internal routing.
+**Solar Multi-Model MCP** is a bring-your-own-key MCP server with a solar-system visualization of real external model invocations. v2.1 recommends a private Cloudflare Worker with OAuth and encrypted write-only web key setup. Use your own Google AI Studio, Volcengine Ark, OpenRouter, NVIDIA NIM, Z.ai, Groq, AMD Radeon Cloud or Cloudflare Workers AI free-tier credentials. No billing enablement, paid fallback or auto-retries. There are 36 model/provider entry points (32 distinct models) and 39 tools; upstream availability and prices change, so no perpetual-free guarantee. The owner-only quota panel reads live AMD points and OpenRouter daily requests; other providers show verified limits or links instead of invented balances. It does not inspect GPT internal routing.
 
 Quick start: clone, copy .env.example to private .env, set a strong MCP_ACCESS_TOKEN and verified free-tier flags, run npm ci, npm run build, npm test and npm start. Dashboard: http://127.0.0.1:8787/monitor. MCP: http://127.0.0.1:8787/mcp with Bearer authentication. A stdio bridge, Docker Compose and OAuth-protected Cloudflare Workers deployment are included. Keep localhost by default; require authenticated HTTPS for remote hosting. Clients requiring OAuth need a supported authentication integration. Read [AI deployment prompt](docs/AI-DEPLOY.md) and [security](SECURITY.md). No prompts or answers in monitoring logs; Cloudflare web-managed API credentials are separately encrypted at rest in a dedicated D1 settings table and never returned to the browser or MCP clients.
 
