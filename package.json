@@ -4,13 +4,26 @@
   "private": true,
   "type": "module",
   "description": "Bring-your-own-key free-tier multi-model MCP server and real-time solar dashboard",
-  "engines": {"node": ">=22.13.0"},
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "scripts": {
     "build": "node build.mjs",
     "start": "node --env-file-if-exists=.env server.mjs",
     "test": "node --test lib/*.test.mjs test/*.test.mjs",
-    "mcp:stdio": "node --env-file-if-exists=.env stdio.mjs"
+    "mcp:stdio": "node --env-file-if-exists=.env stdio.mjs",
+    "build:worker": "npm run build && wrangler deploy --dry-run --outdir .worker-build",
+    "deploy:worker": "npm run build && wrangler deploy && wrangler d1 migrations apply solar-mcp-monitor --remote",
+    "test:worker": "npm run build:worker && node test/worker.integration.mjs"
   },
-  "dependencies": {"react":"19.2.6","react-dom":"19.2.6"},
-  "devDependencies": {"esbuild":"0.28.0"}
+  "dependencies": {
+    "@cloudflare/workers-oauth-provider": "1.5.0",
+    "react": "19.2.6",
+    "react-dom": "19.2.6"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.0",
+    "miniflare-test": "npm:miniflare@4.20260515.0",
+    "wrangler": "4.177.0"
+  }
 }

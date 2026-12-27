@@ -11,7 +11,7 @@ Bring your own API keys · Model Context Protocol · Free-tier safeguards · Rea
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Tests](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/actions/workflows/ci.yml/badge.svg)](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/actions/workflows/ci.yml)
 
-[AI 一键部署提示词](docs/AI-DEPLOY.md) · [添加到 ChatGPT](docs/CHATGPT.md) · [快速部署](#快速部署) · [安全说明](SECURITY.md) · [English](#english)
+[AI 一键部署提示词](docs/AI-DEPLOY.md) · [添加到 ChatGPT](docs/CHATGPT.md) · [Cloudflare 独立部署](docs/CLOUDFLARE.md) · [快速部署](#快速部署) · [安全说明](SECURITY.md) · [English](#english)
 
 </div>
 
@@ -62,6 +62,10 @@ docker compose ps
 
 默认只绑定本机；命名卷保存记录。远程部署须配置 HTTPS 私有反向代理，COOKIE_SECURE=true。Docker 配方已附，未宣称已在每种主机验证。
 
+### Cloudflare Workers 独立免费部署
+
+使用自有 Cloudflare 账号，结合 GitHub 自动部署、D1 持久数据库、KV OAuth 状态和私有密钥。提供独立 HTTPS 网站以及 OAuth 2.1 认证的 MCP 入口。详见 [完整部署指南](docs/CLOUDFLARE.md)。
+
 ## API 配置
 
 所有 API Key 自行申请；确认项默认 false。核实服务商免费账户及额度后才启用。
@@ -105,7 +109,7 @@ docker compose ps
 }
 ```
 
-保持 HTTP 服务运行，stdio 桥接同一实例，使网页同步记录。独立自托管版不实现 OAuth 服务器。若 ChatGPT 客户端要求 OAuth，可按照 [AI 部署提示词](docs/AI-DEPLOY.md) 的受支持私有 Sites 方案，或自行设置符合规范的认证网关。不要把无鉴权端点公开，不保证各套餐均支持自定义 MCP。
+保持 HTTP 服务运行，stdio 桥接同一实例，使网页同步记录。本地 Node/Docker 版仅支持 Bearer 和 stdio；Cloudflare Workers 独立版支持 OAuth 2.1。若 ChatGPT 客户端要求 OAuth，可按照 [AI 部署提示词](docs/AI-DEPLOY.md) 的受支持私有 Sites 方案，或自行设置符合规范的认证网关。不要把无鉴权端点公开，不保证各套餐均支持自定义 MCP。
 
 先调用 models_status（不访问外部 API）、gemini_status（不推理）、free_models_status（查询实际 OpenRouter 限额/目录，不推理）。需要独立分析时，经用户同意调用指定 *_ask，参数 {"prompt":"非敏感问题"}。
 
@@ -124,6 +128,6 @@ npm test
 
 **Solar Multi-Model MCP** is a bring-your-own-key MCP server with a solar-system visualization of real external model invocations. Use your own Google AI Studio, Volcengine Ark, OpenRouter, Z.ai, Groq or Cloudflare Workers AI free-tier credentials. No billing enablement, paid fallback or auto-retries. There are 21 model entry points and 24 tools; upstream availability and prices change, so no perpetual-free guarantee. It does not inspect GPT internal routing.
 
-Quick start: clone, copy .env.example to private .env, set a strong MCP_ACCESS_TOKEN and verified free-tier flags, run npm ci, npm run build, npm test and npm start. Dashboard: http://127.0.0.1:8787/monitor. MCP: http://127.0.0.1:8787/mcp with Bearer authentication. A stdio bridge and Docker Compose are included. Keep localhost by default; require authenticated HTTPS for remote hosting. Clients requiring OAuth need a supported authentication integration. Read [AI deployment prompt](docs/AI-DEPLOY.md) and [security](SECURITY.md). No prompts, answers or API keys in the monitor database.
+Quick start: clone, copy .env.example to private .env, set a strong MCP_ACCESS_TOKEN and verified free-tier flags, run npm ci, npm run build, npm test and npm start. Dashboard: http://127.0.0.1:8787/monitor. MCP: http://127.0.0.1:8787/mcp with Bearer authentication. A stdio bridge, Docker Compose and OAuth-protected Cloudflare Workers deployment are included. Keep localhost by default; require authenticated HTTPS for remote hosting. Clients requiring OAuth need a supported authentication integration. Read [AI deployment prompt](docs/AI-DEPLOY.md) and [security](SECURITY.md). No prompts, answers or API keys in the monitor database.
 
 **Keywords:** Model Context Protocol, MCP server, AI agent, multi-model AI assistant, free API, BYOK, Gemini, DeepSeek, NVIDIA Nemotron, OpenRouter, Groq, Zhipu GLM, Doubao, Volcengine Ark, Qwen, Gemma, GPT-OSS, LLM observability, solar dashboard, real-time monitoring, self-hosted, Docker, 多模型聚合, 免费大模型 API, AI 一键部署, MCP 实时监控, 太阳系可视化.

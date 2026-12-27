@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import {Miniflare} from 'miniflare-test';
+import {readFile} from 'node:fs/promises';
+import {createHash,randomBytes} from 'node:crypto';
+const origin='https://solar.example',owner='test-only-'+randomBytes(32).toString('hex');
+const mf=new Miniflare({modules:true,scriptPath:'.worker-build/index.js',compatibilityDate:'2026-05-15',compatibilityFlags:['nodejs_compat'],kvNamespaces:['OAUTH_KV'],d1Databases:['DB'],bindings:{MCP_ACCESS_TOKEN:owner},serviceBindings:{ASSETS:async req=>{const path=new URL(req.url).pathname;return new Response(await readFile('dist'+(path==='/'?'/index.html':path)),{headers:{'Content-Type':path.endsWith('.html')?'text/html':'text/plain'}})}}});
+const r=(path,opts={})=>mf.dispatchFetch(origin+path,{redirect:'manual',...opts});
+const post=(path,data,headers={})=>r(path,{method:'POST',body:new URLSearchParams(data),headers});
+const json=(path,data,headers={})=>r(path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(data)});
+try{
+ const db=await mf.getD1Database('DB');const sql=(await readFile('drizzle/0000_mcp_invocation_monitor.sql','utf8')).replaceAll('--> statement-breakpoint','');for(const stmt of sql.split(';'))if(stmt.trim())await db.prepare(stmt).run();
+ assert.equal((await r('/health')).status,200);
+ const blocked=await json('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'},{'x-solar-verified-owner':'solar-owner'});
+ assert.equal(blocked.status,401);assert.ok(blocked.headers.get('www-authenticate'));
+ assert.equal((await r('/api/monitor',{headers:{'x-solar-verified-owner':'solar-owner'}})).status,401);
+ assert.equal((await post('/login',{token:'wrong'})).status,401);
+ const login=await post('/login',{token:owner});assert.equal(login.status,303);
+ const sess=login.headers.get('set-cookie').split(';')[0];assert.ok(!sess.includes(owner));assert.equal((await r('/monitor',{headers:{cookie:sess}})).status,200);
+ const snap=await(await r('/api/monitor',{headers:{cookie:sess}})).json();assert.equal(snap.models.length,21);
+ assert.equal((await json('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'},{cookie:sess})).status,401);
+ const meta=await(await r('/.well-known/oauth-authorization-server')).json();assert.equal(meta.issuer,origin);assert.ok(meta.registration_endpoint);
+ const reg=await json('/oauth/register',{client_name:'Local test',redirect_uris:['https://client.example/callback'],token_endpoint_auth_method:'none',grant_types:['authorization_code','refresh_token'],response_types:['code']});assert.ok([200,201].includes(reg.status),await reg.clone().text());const client=await reg.json();
+ const verifier=randomBytes(32).toString('base64url'),challenge=createHash('sha256').update(verifier).digest('base64url');
+ const q=new URLSearchParams({response_type:'code',client_id:client.client_id,redirect_uri:'https://client.example/callback',code_challenge:challenge,code_challenge_method:'S256',scope:'mcp:invoke offline_access',state:'test-state',resource:origin+'/mcp'});
+ const page=await r('/authorize?'+q);assert.equal(page.status,200,await page.clone().text());
+ const body=await page.text(),handle=body.match(/name="handle" value="([^"]+)"/)?.[1];assert.ok(handle);
+ const cookie=page.headers.get('set-cookie').split(';')[0];assert.ok(cookie);
+ const forgery=await post('/authorize',{handle,token:owner,decision:'approve'});assert.notEqual(forgery.status,302);
+ const approved=await post('/authorize',{handle,token:owner,decision:'approve'},{cookie});assert.equal(approved.status,302,await approved.clone().text());const red=new URL(approved.headers.get('location'));assert.equal(red.hostname,'client.example');const code=red.searchParams.get('code');assert.ok(code);
+ const exchange=await post('/oauth/token',{grant_type:'authorization_code',client_id:client.client_id,code,code_verifier:verifier,redirect_uri:'https://client.example/callback',resource:origin+'/mcp'});assert.equal(exchange.status,200,await exchange.clone().text());
+ const tok=await exchange.json();const result=await json('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'},{Authorization:'Bearer '+tok.access_token});assert.equal(result.status,200,await result.clone().text());assert.equal((await result.json()).result.tools.length,24);
+ const blockedOrigin=await json('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'},{Authorization:'Bearer '+tok.access_token,Origin:'https://bad.example'});assert.equal(blockedOrigin.status,403);
+ const called=await json('/mcp',{jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'gemini_ask',arguments:{prompt:'Synthetic, no external request'}}},{Authorization:'Bearer '+tok.access_token});assert.ok((await called.json()).result.isError);
+ const data=await(await r('/api/monitor',{headers:{cookie:sess}})).json();assert.equal(data.stats.blocked,1);assert.equal(data.stats.calls,0);
+ console.log('Worker integration passed: owner login, D1, OAuth DCR/PKCE, CSRF, authenticated MCP, unauthorized denial, monitor, no external model calls.');
+}finally{await mf.dispose()}

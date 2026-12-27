@@ -9,3 +9,5 @@
 - 提交漏洞反馈不得包含真实密钥、日志或隐私；密钥泄漏时先撤销并轮换。
 
 - Cloudflare 仅限经核实的 Workers Free 账户，固定公开模型与每日共享额度；令牌限当前账户 Workers AI 权限，禁止付费网关、升级或过量重试。若之后升级套餐应先停用此确认变量。
+
+- Cloudflare Worker 适配器使用秘密访问口令、短时签名浏览器会话和官方 OAuth Provider（PKCE、客户端注册及单次 consent）。更换访问口令撤销旧会话和 OAuth 访问。仅 owner 能授权，监控需 cookie；不要在 URL 或公开仓库中存放口令。仅保留元数据。

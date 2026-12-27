@@ -14,7 +14,11 @@
 
 官方说明：[Model Context Protocol](https://learn.chatgpt.com/docs/extend/mcp) · [Sites](https://learn.chatgpt.com/docs/sites) · [Build plugins](https://learn.chatgpt.com/docs/build-plugins)。
 
-## 路径 B：自托管远程 MCP
+## 路径 B：独立 Cloudflare Workers MCP
+
+按 [Cloudflare 部署指南](CLOUDFLARE.md) 创建独立 HTTPS Worker。进入支持自定义 MCP 的 ChatGPT 客户端，添加自己的 /mcp 地址，选择 OAuth 认证。授权页核对客户端和回调域，用自己的访问口令批准。安装后先调用 models_status。原始私人 Sites 与独立版互不共享密钥或历史。
+
+## 路径 C：其他自托管远程 MCP
 
 部署 Node/Docker 实例后，使用平台支持、安全的 HTTPS 与 MCP 认证方式。ChatGPT 可连接远程 MCP；本仓库独立版支持 HTTP Bearer 和本地 stdio，不包含 OAuth 授权服务器。若 ChatGPT 的自定义 MCP 流程需要 OAuth，使用正确的 OAuth 网关或上面的私有 Sites 路径；不要对外开放无认证端点。如果 ChatGPT 账户支持自定义 MCP，按 [官方连接指引](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) 添加并测试。实际支持功能以客户端和账户为准。
 

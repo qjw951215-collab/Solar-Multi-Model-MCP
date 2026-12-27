@@ -1,0 +1,82 @@
+import {OAuthProvider,AuthorizationError} from '@cloudflare/workers-oauth-provider';
+import {monitoredMcp,monitorSnapshot} from '../lib/mcp-monitor.mjs';
+const owner='solar-owner';
+const scope='mcp:invoke';
+const enc=new TextEncoder();
+const security={'Cache-Control':'no-store, private','X-Frame-Options':'DENY','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"};
+const secure=(headers={})=>{const h=new Headers(headers);for(const [k,v] of Object.entries(security))h.set(k,v);return h};
+const respond=(body,status=200,headers={})=>new Response(body,{status,headers:secure(headers)});
+const html=(title,body,status=200,headers={})=>respond('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+title+'</title><style>body{font:16px system-ui;background:#07101e;color:#e9f2ff;max-width:520px;margin:48px auto;padding:20px}a{color:#aaddff}input,button{font:inherit;padding:12px;border-radius:10px;border:1px solid #46627f}input{width:100%;box-sizing:border-box;background:#122238;color:white;margin:12px 0}button{background:#b6dcff;color:#14273e;margin-right:8px;cursor:pointer}p{line-height:1.6}small{color:#b2c6df}</style>'+body,status,{...Object.fromEntries(new Headers(headers)), 'Content-Type':'text/html; charset=utf-8'});
+const escape=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const hex=b=>Array.from(new Uint8Array(b),v=>v.toString(16).padStart(2,'0')).join('');
+const validToken=env=>typeof env.MCP_ACCESS_TOKEN==='string'&&env.MCP_ACCESS_TOKEN.length>=32;
+async function same(a,b){const A=new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(String(a??'')))),B=new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(String(b??''))));return crypto.subtle.timingSafeEqual?crypto.subtle.timingSafeEqual(A,B):A.reduce((d,x,i)=>d|(x^B[i]),0)===0}
+async function mac(secret,message){const key=await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);return hex(await crypto.subtle.sign('HMAC',key,enc.encode(message)))}
+const sessionCookie='__Host-solar_session';
+async function session(req,env){if(!validToken(env))return false;const value=(req.headers.get('Cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(sessionCookie+'='))?.slice(sessionCookie.length+1);if(!value)return false;const [exp,sig]=value.split('.');if(!/^\d{10,13}$/.test(exp)||Number(exp)<=Date.now()||Number(exp)>Date.now()+86400000||!sig)return false;return same(sig,await mac(env.MCP_ACCESS_TOKEN,'session:'+exp))}
+async function setSession(env){const exp=String(Date.now()+86400000);return sessionCookie+'='+exp+'.'+await mac(env.MCP_ACCESS_TOKEN,'session:'+exp)+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=86400'}
+const loginPage=()=>html('Solar MCP 登录','<h1>🪐 Solar MCP</h1><p>这是你独立部署的私人 MCP。请输入自己的访问口令。</p><form method="post" action="/login"><input type="password" name="token" autocomplete="current-password" minlength="32" required placeholder="访问口令"><button>登录</button></form>');
+function sameOrigin(req){const origin=req.headers.get('Origin');return !origin||origin===new URL(req.url).origin}
+async function form(req){if(!req.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded'))throw Error('form required');const reader=req.body?.getReader();if(!reader)throw Error('body required');let total=0,str='';const decoder=new TextDecoder();for(;;){const {value,done}=await reader.read();if(done)break;total+=value.byteLength;if(total>8192){await reader.cancel();throw Error('body too large')}str+=decoder.decode(value,{stream:true})}str+=decoder.decode();return new URLSearchParams(str)}
+function withOwner(req){const headers=new Headers(req.headers);headers.delete('x-solar-verified-owner');headers.set('x-solar-verified-owner',owner);headers.delete('Authorization');headers.delete('Cookie');return new Request(req,{headers})}
+const apiHandler={async fetch(req,env,ctx){
+ if(!validToken(env))return respond('Not configured',503);
+ if(ctx.props?.userId!==owner||!ctx.auth?.scope?.includes(scope)||!await same(ctx.props?.version,await mac(env.MCP_ACCESS_TOKEN,'oauth-owner-v1')))return respond('Forbidden',403);
+ if(new URL(req.url).pathname!='/mcp')return respond('Not found',404);
+ if(!sameOrigin(req))return respond('Forbidden',403);
+ const method=req.method;
+ if(method!=='POST')return respond('POST required',405,{Allow:'POST'});
+ if(!req.headers.get('Content-Type')?.startsWith('application/json'))return respond('JSON required',415);
+ // Bound payload before cloned JSON parsing in the monitor.
+ if(Number(req.headers.get('Content-Length')||'0')>65000)return respond('Too large',413);
+ const reader=req.body?.getReader();if(!reader)return respond('Missing body',400);let total=0;const chunks=[];for(;;){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>65000){await reader.cancel();return respond('Too large',413)}chunks.push(value)}
+ const bytes=new Uint8Array(total);let off=0;for(const c of chunks){bytes.set(c,off);off+=c.byteLength}
+ return monitoredMcp(withOwner(new Request(req.url,{method:'POST',body:bytes,headers:req.headers})),env);
+}};
+const defaultHandler={async fetch(req,env){
+ const url=new URL(req.url),path=url.pathname,m=req.method;
+ if(path==='/health')return respond('OK',200,{'Content-Type':'text/plain'});
+ // Never honor a supplied identity header; the public route is independently authorized.
+ if(!validToken(env))return html('尚未配置','<h1>Solar MCP 已部署</h1><p>管理员需要在 Worker Secrets 中设置访问口令后才能登录。</p>',503);
+ if(path==='/authorize'){
+  const oauth=env.OAUTH_PROVIDER;
+  try{
+   if(m==='GET'){
+    const ar=await oauth.parseAuthRequest(req),details=await oauth.describeConsent(ar),consent=await oauth.beginConsent(ar);
+    const signedScopes=[scope,'offline_access'];
+    const h=secure(consent.headers);h.set('Content-Type','text/html; charset=utf-8');
+    return new Response('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Solar MCP 授权</title><style>body{font:16px system-ui;background:#07101e;color:#e9f2ff;max-width:480px;padding:20px;margin:40px auto}input,button{font:inherit;padding:12px;margin:10px 0;border-radius:9px}p{line-height:1.6}</style><h1>授权 Solar MCP</h1><p>客户端：<strong>'+escape(details.clientName)+'</strong>（注册名称不可作为身份保证）</p><p>发布域：'+escape(details.clientDomain||'未验证')+'</p><p>授权回调：<strong>'+escape(details.redirectHost)+'</strong></p><p>权限：'+escape(signedScopes.join('、'))+'，允许该客户端调用你配置的模型，使用你的免费额度。仅在你主动发起连接时批准。</p><form method="post" action="/authorize"><input type="hidden" name="handle" value="'+escape(consent.handle)+'"><input type="password" name="token" autocomplete="current-password" placeholder="独立版访问口令"><p><button name="decision" value="approve">允许</button> <button name="decision" value="deny">拒绝</button></p></form>',{headers:h});
+   }
+   if(m==='POST'&&sameOrigin(req)){
+    const f=await form(req),handle=String(f.get('handle')||'');
+    if(f.get('decision')==='deny'){const d=await oauth.denyConsent(req,handle);return new Response(null,{status:302,headers:secure(d.headers)})}
+    if(f.get('decision')!=='approve'||!await same(f.get('token'),env.MCP_ACCESS_TOKEN))return html('访问被拒绝','<p>口令错误。返回上一页或重新连接。</p>',401);
+    const approved=await oauth.approveConsent(req,handle,{scope:[scope,'offline_access']});
+    const {redirectTo}=await oauth.completeAuthorization({request:approved.request,userId:owner,metadata:{},scope:approved.request.scope,props:{userId:owner,version:await mac(env.MCP_ACCESS_TOKEN,'oauth-owner-v1')}});
+    const h=secure(approved.headers);h.set('Location',redirectTo);return new Response(null,{status:302,headers:h});
+   }
+   return respond('Method not allowed',405);
+  }catch(e){if(e instanceof AuthorizationError&&e.redirectTo)return respond(null,302,{Location:e.redirectTo});return html('授权失败','<p>授权请求无效或已过期，请重新连接。</p>',400);}
+ }
+ if(path==='/login'&&m==='POST'&&sameOrigin(req)){
+  try{const f=await form(req);if(!await same(f.get('token'),env.MCP_ACCESS_TOKEN))return html('登录失败','<p>访问口令错误。</p><a href="/">重试</a>',401);return respond(null,303,{Location:'/monitor','Set-Cookie':await setSession(env)})}catch{return respond('Invalid request',400)}
+ }
+ if(path==='/logout'&&m==='POST'&&sameOrigin(req))return respond(null,303,{Location:'/','Set-Cookie':sessionCookie+'=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0'});
+ if(path==='/api/monitor'&&m==='GET'){if(!await session(req,env))return respond('Unauthorized',401);return monitorSnapshot(withOwner(req),env)}
+ if(m!=='GET')return respond('Method not allowed',405);
+ if(path==='/'||path==='/monitor'||path==='/setup'){
+  if(!await session(req,env))return loginPage();
+  if(path==='/setup')return html('配置','<h1>模型配置</h1><p>仅通过 Cloudflare Dashboard → Worker → Settings → Variables and Secrets 配置 API Key、账户 ID 和已核实免费额度的确认变量。</p><p><a href="/monitor">返回监控</a></p><p>独立版 MCP 地址：<code>'+escape(url.origin+'/mcp')+'</code></p><form method="post" action="/logout"><button>退出登录</button></form>');
+  const a=await env.ASSETS.fetch(new Request(new URL('/index.html',url)));return new Response(a.body,{status:a.status,headers:secure(a.headers)});
+ }
+ if(['/app.js','/app.css','/app.js.LEGAL.txt'].includes(path)&&await session(req,env)){
+  const a=await env.ASSETS.fetch(req);return new Response(a.body,{status:a.status,headers:secure(a.headers)})
+ }
+ return respond('Not found',404);
+}};
+export default {fetch(req,env,ctx){
+ const url=new URL(req.url),origin=url.origin;
+ if(env.PUBLIC_ORIGIN&&env.PUBLIC_ORIGIN!==origin)return respond('Unknown host',421);
+ const oauth=new OAuthProvider({apiRoute:'/mcp',apiHandler,defaultHandler,authorizeEndpoint:'/authorize',tokenEndpoint:'/oauth/token',clientRegistrationEndpoint:'/oauth/register',scopesSupported:[scope,'offline_access'],requiredScopes:[scope],resourceMetadata:{resource:origin+'/mcp',authorization_servers:[origin]},accessTokenTTL:3600,refreshTokenTTL:2592000,clientRegistrationTTL:7776000,clientIdMetadataDocumentEnabled:false});
+ return oauth.fetch(req,env,ctx);
+}};

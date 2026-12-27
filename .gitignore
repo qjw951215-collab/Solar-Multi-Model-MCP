@@ -8,3 +8,8 @@ data/
 *.db*
 *.log
 .DS_Store
+
+.worker-build/
+.wrangler/
+.dev.vars
+.dev.vars.*

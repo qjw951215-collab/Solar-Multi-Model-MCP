@@ -1,0 +1,14 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "solar-multi-model-mcp",
+  "main": "worker/index.mjs",
+  "compatibility_date": "2026-12-24",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "keep_vars": true,
+  "assets": {"directory": "./dist", "binding": "ASSETS", "run_worker_first": true},
+  "d1_databases": [{"binding": "DB", "database_name": "solar-mcp-monitor", "migrations_dir": "./drizzle"}],
+  "kv_namespaces": [{"binding": "OAUTH_KV"}],
+  "observability": {"enabled": false}
+}
