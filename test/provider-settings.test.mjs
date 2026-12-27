@@ -12,20 +12,21 @@ function fixture(){
  return {sqlite,env};
 }
 const form=(provider,options={})=>new URLSearchParams({provider,action:'save',confirmed:'yes',key:fake,...options});
-test('all seven provider keys map to exactly their existing model groups; provider confirmations stay isolated',async()=>{
+test('all eight provider keys map to exactly their existing model groups; provider confirmations stay isolated',async()=>{
  const {sqlite,env}=fixture();
  try{
   for(const id of Object.keys(providerDefinitions)){
-   const opts=id==='cloudflare'?{account:'a'.repeat(32)}:id==='openrouter'?{nvidia:'yes'}:id==='amd'?{key:'rc-'+fake}:{};
+   const opts=id==='cloudflare'?{account:'a'.repeat(32)}:id==='openrouter'?{nvidia:'yes'}:id==='amd'?{key:'rc-'+fake}:id==='nim'?{key:'nvapi-'+fake}:{};
    assert.deepEqual(await applyProviderChange(env,form(id,opts)),{ok:true});
   }
   const state=await loadProviderSettings(env),status=modelsStatus(state.env),pub=publicProviderStatus(state);
-  assert.equal(pub.length,7);assert.equal(pub.flatMap(x=>x.models).length,22);assert.equal(pub.flatMap(x=>x.models).filter(m=>m.ready).length,22);
+  assert.equal(pub.length,8);assert.equal(pub.flatMap(x=>x.models).length,27);assert.equal(pub.flatMap(x=>x.models).filter(m=>m.ready).length,27);
   assert.ok(!JSON.stringify(pub).includes(fake));assert.equal(state.env.ARK_LIMIT_400000_CONFIRMED,'true');assert.equal(state.env.ARK_FREE_ONLY_CONFIRMED,'false');
   assert.equal(state.env.CLOUDFLARE_ACCOUNT_ID,'a'.repeat(32));assert.equal(status.doubao.ready,true);
   for(const row of sqlite.prepare('SELECT * FROM solar_provider_settings').all())assert.ok(!JSON.stringify(row).includes(fake));
   await applyProviderChange(env,form('openrouter',{key:'',nvidia:''}));const noNvidia=modelsStatus((await loadProviderSettings(env)).env);
-  assert.ok(noNvidia.deepseek.ready&&!noNvidia.nemotron_lightning.ready&&noNvidia.qwen_38.ready);
+  assert.ok(noNvidia.deepseek.ready&&!noNvidia.nemotron_lightning.ready&&noNvidia.qwen_38.ready&&noNvidia.nim_lightning.ready);
+  await applyProviderChange(env,form('nim',{action:'disable'}));assert.equal(modelsStatus((await loadProviderSettings(env)).env).nim_bolt.ready,false);
   await applyProviderChange(env,form('groq',{action:'disable',key:'do-not-use'}));const disabled=modelsStatus((await loadProviderSettings(env)).env);
   assert.equal(disabled.qwen_38.ready,false);assert.equal(disabled.gemini.ready,true);
  }finally{sqlite.close()}
@@ -47,7 +48,7 @@ test('original env remains unchanged and missing or wrong encryption key fails c
 test('invalid inputs, missing confirmations, malformed key or account cannot write provider settings',async()=>{
  const {sqlite,env}=fixture();
  try{
-  for(const input of [form('no-such-provider'),form('__proto__'),form('gemini',{confirmed:''}),form('gemini',{key:'too-short'}),form('amd',{key:fake}),form('cloudflare',{account:'invalid'}),form('gemini',{account:'a'.repeat(32)}),form('gemini',{action:'restore',restore:''})])assert.equal((await applyProviderChange(env,input)).ok,false);
+  for(const input of [form('no-such-provider'),form('__proto__'),form('gemini',{confirmed:''}),form('gemini',{key:'too-short'}),form('amd',{key:fake}),form('nim',{key:fake}),form('cloudflare',{account:'invalid'}),form('gemini',{account:'a'.repeat(32)}),form('gemini',{action:'restore',restore:''})])assert.equal((await applyProviderChange(env,input)).ok,false);
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM solar_provider_settings').get().n,0);
  }finally{sqlite.close()}
 });

@@ -15,14 +15,14 @@ async function fixture(t,vars={},fetcher=()=>{throw Error('unexpected external c
 }
 const rpc=(base,method,params={},headers=auth)=>fetch(base+'/mcp',{method:'POST',headers,body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});
 test('fail closed without strong access token',()=>assert.throws(()=>makeServer({MCP_ACCESS_TOKEN:'short'})));
-test('MCP Bearer authentication and forged identity rejection; 25 tools listed',async t=>{
+test('MCP Bearer authentication and forged identity rejection; 30 tools listed',async t=>{
  const base=await fixture(t);
  assert.equal((await rpc(base,'tools/list',{}, {'content-type':'application/json','x-solar-verified-owner':'local-owner'})).status,401);
  assert.equal((await rpc(base,'tools/list',{}, {...auth,origin:'https://evil.invalid'})).status,403);
- const r=await (await rpc(base,'tools/list')).json();assert.equal(r.result.tools.length,25);
+ const r=await (await rpc(base,'tools/list')).json();assert.equal(r.result.tools.length,30);
  assert.equal((await rpc(base,'initialize',{protocolVersion:'2025-11-25'})).status,200);
  assert.equal((await fetch(base+'/api/monitor')).status,401);
- const snap=await(await fetch(base+'/api/monitor',{headers:auth})).json();assert.equal(snap.models.length,22);assert.equal(snap.events.length,0);
+ const snap=await(await fetch(base+'/api/monitor',{headers:auth})).json();assert.equal(snap.models.length,27);assert.equal(snap.events.length,0);
 });
 test('web password login, cookie not allowed to dispatch MCP, assets protected',async t=>{
  const base=await fixture(t);
@@ -46,5 +46,5 @@ test('stdio forwards client list to same server',async t=>{
  const child=spawn(process.execPath,['stdio.mjs'],{env:{...process.env,MCP_ACCESS_TOKEN:token,MCP_URL:base+'/mcp'},stdio:['pipe','pipe','pipe']});
  let output='';child.stdout.on('data',v=>output+=v);
  child.stdin.end(JSON.stringify({jsonrpc:'2.0',id:18,method:'tools/list'})+'\n');
- const [code]=await once(child,'exit');assert.equal(code,0);assert.equal(JSON.parse(output).result.tools.length,25);
+ const [code]=await once(child,'exit');assert.equal(code,0);assert.equal(JSON.parse(output).result.tools.length,30);
 });

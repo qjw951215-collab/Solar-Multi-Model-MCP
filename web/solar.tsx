@@ -5,7 +5,7 @@ type Event={id:string;tool:string;model:string;provider:string;state:string;star
 type Stats={attempts:number;calls:number;success:number;errors:number;blocked:number;inputTokens:number;outputTokens:number;inputReported:number;outputReported:number;knownCostUSD:number|null;costReported:number};
 type Snapshot={models:Model[];events:Event[];latest:Event[];stats:Stats;serverTime:number;historyDays:number};
 const labels:Record<string,string>={checking:"检查额度",running:"调用中",success:"成功",error:"失败",blocked:"已拦截",interrupted:"中断"};
-const colors:Record<string,string>={"Google AI Studio":"#87bfff","火山方舟":"#ffa978","Z.ai":"#c5adff","Groq":"#68e2c4","Cloudflare Workers AI":"#fc9567","OpenRouter":"#abb5e9","AMD Radeon Cloud":"#ef7777"};
+const colors:Record<string,string>={"Google AI Studio":"#87bfff","火山方舟":"#ffa978","Z.ai":"#c5adff","Groq":"#68e2c4","Cloudflare Workers AI":"#fc9567","OpenRouter":"#abb5e9","AMD Radeon Cloud":"#ef7777","NVIDIA NIM":"#8bd460"};
 const fmt=(n?:number|null)=>n==null?"—":n.toLocaleString("zh-CN");
 const cost=(n?:number|null)=>n==null?"未报告":n===0?"$0":"$"+n.toFixed(8).replace(/0+$/,"");
 const duration=(n?:number|null)=>n==null?"—":n<1000?n+" ms":(n/1000).toFixed(2)+" s";

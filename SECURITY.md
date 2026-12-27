@@ -15,3 +15,5 @@
 - 网页 API 管理使用独立 MCP_SETTINGS_ENCRYPTION_KEY（32 字节随机密钥）、AES-256-GCM、12 字节随机 IV、provider ID AAD；D1 单独设置表仅保存密文。密钥不回显，不存于日志或监控；同时校验 owner session、同源 Origin、重新输入口令；OAuth token 不能修改。加密存储失效时模型停用。原始 Worker Secrets 不修改；恢复必须主动确认。直接提供商免费条件由所有者核实，OpenRouter 每次调用保留零价校验。
 
 - AMD Token Factory：一人一密钥，仅本人个人评估、开发测试及学习使用；禁止公开网关、第三方或生产使用、个人或机密数据。服务端可短期记录提示及回答。固定官方接口及模型，无付费回退。详见 [API 使用条款](https://amd-aim.github.io/radeon-cloud-docs/api/terms/)。
+
+- NVIDIA NIM 官方直连仅使用独立的 NVIDIA_API_KEY 和 NVIDIA_DIRECT_FREE_CONFIRMED；选择固定官方免费原型端点，禁止生产/转售、敏感数据和自动付费回退。四个同名模型通过独立工具保留 OpenRouter 路线，NIM 失败不会触发 OpenRouter 请求。豆包额度为一次性试用，不自动重置。

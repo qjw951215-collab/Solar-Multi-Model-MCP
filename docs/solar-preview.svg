@@ -133,7 +133,7 @@
 <circle cx="186.9" cy="556.5" r="10" fill="#abb5e9" fill-opacity=".35" stroke="#abb5e9" stroke-opacity=".7"/><circle cx="183.9" cy="553.5" r="3" fill="#abb5e9" opacity=".6"/>
 <circle cx="160.4" cy="406.3" r="10" fill="#abb5e9" fill-opacity=".35" stroke="#abb5e9" stroke-opacity=".7"/><circle cx="157.4" cy="403.3" r="3" fill="#abb5e9" opacity=".6"/>
 <circle cx="236.7" cy="274.2" r="10" fill="#abb5e9" fill-opacity=".35" stroke="#abb5e9" stroke-opacity=".7"/><circle cx="233.7" cy="271.2" r="3" fill="#abb5e9" opacity=".6"/>
-<text x="44" y="728" font-family="system-ui,sans-serif" font-size="12" font-weight="500" fill="#8099b8" text-anchor="start">22 models · 7 provider settings</text>
+<text x="44" y="728" font-family="system-ui,sans-serif" font-size="12" font-weight="500" fill="#8099b8" text-anchor="start">Example model orbits · illustration</text>
 <text x="380" y="728" font-family="system-ui,sans-serif" font-size="12" font-weight="500" fill="#8099b8" text-anchor="middle">Tap a planet</text>
 <text x="716" y="728" font-family="system-ui,sans-serif" font-size="12" font-weight="500" fill="#8099b8" text-anchor="end">Outer ring: OpenRouter</text>
 <rect x="26" y="751" width="171" height="76" rx="14" fill="#0d182a" stroke="#253751"/>
