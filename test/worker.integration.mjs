@@ -10,6 +10,10 @@ const mf=new Miniflare(convertV4MiniflareOptions({outboundService:async req=>{mo
  if(url.pathname==='/v1/models'){assert.equal(req.method,'GET');assert.equal(req.headers.get('Authorization'),null);return Response.json({data:[{id:model,pricing:{request:'0.000000'}}]})}
  assert.equal(req.method,'POST');assert.equal(url.pathname,'/v1/chat/completions');assert.equal(req.headers.get('Authorization'),'Bearer synthetic-orca-key-not-real');assert.equal(req.headers.get('X-OrcaRouter-Include-Cost'),'true');assert.equal((await req.json()).model,model);
  return orcaStatus===200?Response.json({model,choices:[{message:{content:'synthetic Orca reply'}}],usage:{prompt_tokens:3,completion_tokens:2,cost_usd:0}}):new Response('synthetic private reason',{status:orcaStatus});
+ }if(url.hostname==='integrate.api.nvidia.com'){
+ const model='moonshotai/kimi-k3.1-pro',body=await req.json();assert.equal(req.method,'POST');assert.equal(url.pathname,'/v1/chat/completions');assert.equal(body.model,model);assert.equal(body.reasoning_effort,'low');assert.equal(body.stream,true);assert.equal(req.headers.get('Authorization'),'Bearer nvapi-synthetic-key-not-real');
+ const frames=[{model,choices:[{index:0,delta:{reasoning_content:'private reasoning'}}]},{model,choices:[{index:0,delta:{content:'OK'},finish_reason:'stop'}]},{model,choices:[],usage:{prompt_tokens:3,completion_tokens:2}}];
+ return new Response(frames.map(f=>'data: '+JSON.stringify(f)+'\n\n').join('')+'data: [DONE]\n\n',{headers:{'Content-Type':'text/event-stream'}});
  }assert.equal(req.method,'POST');if(url.hostname==='api.cloudflare.com')return Response.json({success:true,result:{response:'synthetic Llama reply'}});if(url.hostname==='api.groq.com'){const body=await req.json();assert.equal(body.model,'openai/gpt-oss-20b');return Response.json({choices:[{message:{content:'synthetic GPT-OSS reply'}}]})}assert.equal(url.hostname,'generativelanguage.googleapis.com');return mockStatus===200?Response.json({candidates:[{content:{parts:[{text:'synthetic mock reply'}]}}]}):mockStatus===400?Response.json({error:{status:'FAILED_PRECONDITION',message:'User location is not supported for the API use.',details:[{secret:'synthetic-upstream-private'}]}},{status:400}):new Response('synthetic upstream response',{status:mockStatus})},modules:true,scriptPath:'.worker-build/index.js',compatibilityDate:'2026-05-15',compatibilityFlags:['nodejs_compat'],kvNamespaces:['OAUTH_KV'],d1Databases:['DB'],bindings:{MCP_ACCESS_TOKEN:owner,SIRI_ACCESS_TOKEN:siriToken,SIRI_CROSS_CHECK_TARGETS:"cf_llama_33,gpt_oss_20b",MCP_SETTINGS_ENCRYPTION_KEY:randomBytes(32).toString('hex')},serviceBindings:{ASSETS:async req=>{const path=new URL(req.url).pathname;return new Response(await readFile('dist'+(path==='/'?'/index.html':path)),{headers:{'Content-Type':path.endsWith('.html')?'text/html':'text/plain'}})}}}));
 const r=(path,opts={})=>mf.dispatchFetch(origin+path,{redirect:'manual',...opts});
 const post=(path,data,headers={})=>r(path,{method:'POST',body:new URLSearchParams(data),headers});
@@ -187,5 +191,13 @@ try{
  await db.prepare("UPDATE route_health SET cooldown_until=? WHERE route_id IN ('gpt_oss_20b','cf_llama_33','orca_deepseek')").bind(Date.now()+600000).run();
  const allUnavailable=await json('/api/siri',{mode:'voice',prompt:'Synthetic all unavailable'},siriAuth);
  assert.equal(allUnavailable.status,200);assert.deepEqual(await allUnavailable.json(),{ok:false,reply:'我暂时没能获得可靠答案，请稍后再问我。'});
+ const nimCreds={...creds,provider:'nim',key:'nvapi-synthetic-key-not-real'};
+ assert.match((await post('/setup/save',nimCreds,{cookie:sess,Origin:origin})).headers.get('location'),/saved/);
+ assert.equal((await updateRoute('nim_kimi_k31',true,true)).status,200);
+ const beforeNim=mockCalls;
+ const nimCall=await json('/mcp',{jsonrpc:'2.0',id:23,method:'tools/call',params:{name:'ask_model',arguments:{model:'nim_kimi_k31',prompt:'Synthetic worker stream'}}},{Authorization:'Bearer '+tok.access_token});
+ const nimResult=await nimCall.json();assert.equal(JSON.parse(nimResult.result.content[0].text).answer,'OK');assert.equal(mockCalls,beforeNim+1);
+ const nimStatus=await modelStatus();assert.equal(nimStatus.nim_kimi_k31.health.last_status,'ok');assert.equal(nimStatus.nim_kimi_k31.budget.tokens,5);
+ assert.ok(!JSON.stringify(nimResult).includes('private reasoning'));
  console.log('Worker integration passed: owner login, D1, OAuth DCR/PKCE, CSRF, authenticated MCP, unauthorized denial, monitor, provider settings encryption/auth/toggles/restore/corruption, no external model calls.');
 }finally{await mf.dispose()}
