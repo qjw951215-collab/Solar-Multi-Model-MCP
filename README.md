@@ -19,6 +19,18 @@ Bring your own API keys · Model Context Protocol · Free-tier safeguards · Rea
 
 > 效果示意图。首次使用没有调用记录，不生成虚假数据。监控的是本 MCP 的外部模型调用，不是 GPT 内部模型路由。
 
+## iOS 客户端怎么登录？先找到自己的 MCP 地址
+
+[下载、签名安装、登录和自动部署完整中文教程](docs/IOS-USER-GUIDE.md)。
+
+如果已有自己的 Solar MCP 服务器，在 Cloudflare Workers 控制台复制自己 Worker 的 HTTPS 地址，末尾加上 `/mcp`。也可以将自己原监控网页末尾的 `/monitor` 改成 `/mcp`。
+
+```text
+https://<你的 Worker 名称>.<你的 Workers 子域>.workers.dev/mcp
+```
+
+在 App 中输入实际地址和部署时设置的 MCP 访问口令。**还没有服务器的用户请先使用 App 的自动部署功能**，完成后直接从「服务器」页复制专属 MCP 地址。不使用作者的服务器或密钥。
+
 ## 功能 / Features
 
 用自己的 API Key，将 Gemini、DeepSeek、NVIDIA Nemotron、Groq、智谱、豆包、Gemma、Qwen、GPT-OSS 等接入同一个 MCP，选择模型进行独立分析和交叉验证。
