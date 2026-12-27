@@ -1,6 +1,6 @@
 # 模型目录与 API 配置 / Model catalog
 
-37 条固定 route_id（包含多个提供商的独立路线），不意味着全部已启用或永久免费。默认 MCP_ENABLED_TIERS=stable，MCP_LEGACY_PER_MODEL_TOOLS=false；分级不等于实时可用。
+42 条固定 route_id（包含多个提供商的独立路线），不意味着全部已启用或永久免费。默认 MCP_ENABLED_TIERS=stable，MCP_LEGACY_PER_MODEL_TOOLS=false；分级不等于实时可用。
 
 - **stable（5）**：默认主力候选，仍需自有密钥和免费确认。
 - **flaky（20）**：共享额度或易限流，需要明确启用。
@@ -60,6 +60,11 @@
 | cf_llama4 | cloudflare | @cf/meta/llama-4-scout-17b-16e-instruct | experimental |
 | gemini_helium | gemini | gemini-helium | experimental |
 | gemini_hydrogen | gemini | gemini-4-hydrogen | experimental |
+| nim_kimi_k31 | nvidia | moonshotai/kimi-k3.1-pro | experimental |
+| nim_minimax_m31 | nvidia | minimaxai/minimax-m3.1-flash | experimental |
+| nim_step5 | nvidia | stepfun-ai/step-5-preview | experimental |
+| nim_inkling_small | nvidia | thinkingmachines/inkling-2-small | experimental |
+| nim_inkling_mini | nvidia | thinkingmachines/inkling-2-mini | experimental |
 | nim_nano_omni | nvidia | nvidia/nemotron-3-nano-omni-30b-a3b-reasoning | experimental |
 | nim_super_vl | nvidia | nvidia/nemotron-3.5-super-vl-120b-a12b | experimental |
 | nim_ultra | nvidia | nvidia/nemotron-3-ultra-550b-a55b | experimental |
