@@ -6,14 +6,14 @@
 import { modelsStatus, extraFreeModels, validAMDKey, validNVIDIAKey } from '../lib/gemini-mcp.mjs';
 const enc=new TextEncoder(), dec=new TextDecoder();
 const defs={
- gemini:{label:'Google AI Studio',key:'GEMINI_API_KEY',flags:['GEMINI_FREE_TIER_CONFIRMED'],models:['gemini','gemma_26'],rule:'确认密钥来自 Google AI Studio 免费项目，未启用计费。',url:'https://aistudio.google.com/api-keys'},
+ gemini:{label:'Google AI Studio',key:'GEMINI_API_KEY',flags:['GEMINI_FREE_TIER_CONFIRMED'],models:['gemini','gemma_26','gemini_helium','gemini_hydrogen'],rule:'确认密钥来自 Google AI Studio 免费项目，未启用计费。',url:'https://aistudio.google.com/api-keys'},
  nim:{label:'NVIDIA NIM 官方直连',key:'NVIDIA_API_KEY',flags:['NVIDIA_DIRECT_FREE_CONFIRMED'],models:['nim_bolt','nim_ultra','nim_lightning','nim_super_vl','nim_nano_omni'],rule:'确认已加入免费的 NVIDIA Developer Program，使用官方 API Catalog 免费原型端点。仅本人非生产开发、学习和评估，不共享，不提交个人或机密信息；服务可能限流或下架，不启用付费。',url:'https://build.nvidia.com/nvidia/nemotron-3.5-bolt-e4b'},
  ark:{label:'火山方舟 / 豆包',key:'ARK_API_KEY',flags:['ARK_FREE_ONLY_CONFIRMED','ARK_LIMIT_400000_CONFIRMED'],models:['doubao'],rule:'确认 Coze-2.2-Turbo 已设累计 400,000 Token 硬上限且仍在一次性免费推理额度内（非每日重置）；不充值，不开启联网。',url:'https://console.volcengine.com/ark'},
  openrouter:{label:'OpenRouter',key:'OPENROUTER_API_KEY',flags:['OPENROUTER_EXPANDED_FREE_CONFIRMED','NVIDIA_TRIAL_TERMS_CONFIRMED'],models:['nemotron_ultra','nemotron_lightning','nemotron_super_vl','glm_53','intellect_4','particle_1','flint_11','liquid_lfm3','nemotron_nano_omni'],rule:'确认该密钥消费上限为 0 USD，不允许付费回退。调用时仍会实时核查零费用端点。',url:'https://openrouter.ai/settings/keys'},
- amd:{label:'AMD Radeon Cloud',key:'AMD_API_KEY',flags:['AMD_FREE_TIER_CONFIRMED'],models:['deepseek','gemma_4','amd_glm_53_flash'],rule:'确认 Token Factory 免费日额度及 API 使用条款。仅本人非生产学习、开发测试；不可共享、转售或公开网关，禁止提交个人、机密等敏感信息。AMD 可短期记录请求与回答。',url:'https://developer.amd.com.cn/radeon/tokenfactory'},
+ amd:{label:'AMD Radeon Cloud',key:'AMD_API_KEY',flags:['AMD_FREE_TIER_CONFIRMED'],models:['deepseek','gemma_4','amd_glm_53_flash','amd_qwen4','amd_qwen_flash','amd_mimo','amd_hy','amd_muse'],rule:'确认 Token Factory 免费日额度及 API 使用条款。仅本人非生产学习、开发测试；不可共享、转售或公开网关，禁止提交个人、机密等敏感信息。AMD 可短期记录请求与回答。',url:'https://developer.amd.com.cn/radeon/tokenfactory'},
  groq:{label:'Groq',key:'GROQ_API_KEY',flags:['GROQ_FREE_TIER_CONFIRMED'],models:['qwen_38','gpt_oss_120b','gpt_oss_20b'],rule:'确认 Groq 账户仍为 Free 计划，无付费升级。',url:'https://console.groq.com/keys'},
  zai:{label:'智谱 Z.ai（备用）',key:'ZAI_API_KEY',flags:['ZAI_FREE_TIER_CONFIRMED'],models:[],rule:'原智谱接口持续限流，当前没有模型使用此密钥。保留原配置，GLM 4.7 Flash 已改用 Cloudflare 免费层。',url:'https://z.ai/manage-apikey/apikey-list'},
- cloudflare:{label:'Cloudflare Workers AI',key:'CLOUDFLARE_API_TOKEN',account:'CLOUDFLARE_ACCOUNT_ID',flags:['CLOUDFLARE_FREE_TIER_CONFIRMED'],models:['cf_llama_33','cf_mistral_small','cf_qwen_coder','glm_47_flash'],rule:'确认 Workers Free 计划及 AI 读取/编辑专用令牌，不使用付费套餐。',url:'https://dash.cloudflare.com'}
+ cloudflare:{label:'Cloudflare Workers AI',key:'CLOUDFLARE_API_TOKEN',account:'CLOUDFLARE_ACCOUNT_ID',flags:['CLOUDFLARE_FREE_TIER_CONFIRMED'],models:['cf_llama_33','cf_mistral_small','cf_qwen_coder','glm_47_flash','cf_llama4','cf_granite'],rule:'确认 Workers Free 计划及 AI 读取/编辑专用令牌，不使用付费套餐。',url:'https://dash.cloudflare.com'}
 };
 export const providerDefinitions=Object.freeze(defs);
 const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);

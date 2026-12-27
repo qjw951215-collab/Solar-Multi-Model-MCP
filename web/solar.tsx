@@ -20,7 +20,7 @@ export default function Solar(){
  const models=data?.models??[],stats=data?.stats,events=data?.events??[],now=data?.serverTime??0;
  const latest=useMemo(()=>new Map((data?.latest??[]).filter(e=>data?.models.some(m=>m.tool+"_ask"===e.tool&&m.model===e.model&&m.provider===e.provider)).map(e=>[e.tool.replace(/_ask$/,""),e])),[data]);
  const activeModels=models.filter(m=>active(latest.get(m.tool))),current=models.find(m=>m.tool===selected),detail=latest.get(selected);
- const positions=useMemo(()=>{const direct=models.filter(m=>m.group==="direct"),router=models.filter(m=>m.group==="router");return [direct.slice(0,Math.ceil(direct.length/2)),direct.slice(Math.ceil(direct.length/2)),router].flatMap((g,k)=>g.map((m,i)=>{const a=-Math.PI/2+(i+(k===1?.5:0))*Math.PI*2/Math.max(1,g.length),r=[102,174,255][k];return {...m,x:320+Math.cos(a)*r,y:305+Math.sin(a)*r,rad:k===2?10:14}}))},[models]);
+ const positions=useMemo(()=>{const direct=models.filter(m=>m.group==="direct"),router=models.filter(m=>m.group==="router");return [direct.slice(0,Math.ceil(direct.length/2)),direct.slice(Math.ceil(direct.length/2)),router].flatMap((g,k)=>g.map((m,i)=>{const a=-Math.PI/2+(i+(k===1?.5:0))*Math.PI*2/Math.max(1,g.length),r=[102,174,255][k];return {...m,x:320+Math.cos(a)*r,y:305+Math.sin(a)*r,rad:k===2?10:direct.length>20?10:14}}))},[models]);
  const lit=(m:Model)=>{const e=latest.get(m.tool);return online&&!!e&&e.dispatched===1&&(active(e)||now-e.updated_at<15000)};
  const choose=(id:string)=>setSelected(v=>v===id?"":id);
  const filtered=events.filter(e=>(!selected||e.tool===selected+"_ask")&&(filter==="all"||e.state===filter));

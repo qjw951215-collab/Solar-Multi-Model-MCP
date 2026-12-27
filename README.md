@@ -22,7 +22,7 @@ Bring your own API keys · Model Context Protocol · Free-tier safeguards · Rea
 ## 功能 / Features
 
 用自己的 API Key，将 Gemini、DeepSeek、NVIDIA Nemotron、Groq、智谱、豆包、Gemma、Qwen、GPT-OSS 等接入同一个 MCP，选择模型进行独立分析和交叉验证。
-- 8 家提供商可管理（智谱直连密钥保留备用）、27 个固定模型/提供商入口，30 个 MCP 工具（3 个状态工具）。
+- 8 家提供商可管理（智谱直连密钥保留备用）、36 个固定模型/提供商入口，39 个 MCP 工具（3 个状态工具）。
 - 官方直连优先；OpenRouter 固定免费模型，检查零美元限额、免费目录和端点健康。无付费回退、自动重试或联网搜索。
 - 精简太阳系视图，默认只展示活动模型及最近 3 条调用；可展开全部模型、全部记录、行星详情，查看耗时、Token、费用与最近 7 天历史。每 2.5 秒刷新。
 - 单用户独立实例；Worker D1 / 本机 SQLite 记录元数据，不记录问题、答案或密钥。Worker 网页提供独立加密密钥管理。
@@ -92,12 +92,12 @@ docker compose ps
 ### 模型入口
 | 路径 | 模型 / 工具 |
 |---|---|
-| Google | Gemini 3.5 Flash-Lite (gemini_ask)、Gemma 4 26B (gemma_26_ask) |
+| Google | Gemini 3.5 Flash-Lite (gemini_ask)、Gemma 4 26B (gemma_26_ask)、Gemini Helium (gemini_helium_ask)、Gemini Hydrogen (gemini_hydrogen_ask) |
 | 火山方舟 | Coze 2.2 Turbo 豆包系列 (doubao_ask) |
 | Z.ai | 原直连密钥保留备用，当前无模型使用 |
 | Groq | Qwen 3.8 27B (qwen_38_ask)、GPT-OSS 120B (gpt_oss_120b_ask)、GPT-OSS 20B (gpt_oss_20b_ask) |
-| Cloudflare Workers AI | Llama 3.3 70B (cf_llama_33_ask)、Mistral Small 3.1 24B (cf_mistral_small_ask)、Qwen 2.5 Coder 32B (cf_qwen_coder_ask)、GLM 4.7 Flash (glm_47_flash_ask) |
-| AMD Radeon Cloud | DeepSeek V4.1 Flash (deepseek_ask)、Gemma 4 31B (gemma_4_ask)、GLM 5.3 Flash (amd_glm_53_flash_ask) |
+| Cloudflare Workers AI | Llama 3.3 70B (cf_llama_33_ask)、Mistral Small 3.1 24B (cf_mistral_small_ask)、Qwen 2.5 Coder 32B (cf_qwen_coder_ask)、GLM 4.7 Flash (glm_47_flash_ask)、Llama 4 Scout (cf_llama4_ask)、IBM Granite 4.0 H Micro (cf_granite_ask) |
+| AMD Radeon Cloud | DeepSeek V4.1 Flash (deepseek_ask)、Gemma 4 31B (gemma_4_ask)、GLM 5.3 Flash (amd_glm_53_flash_ask)、Qwen4 35B (amd_qwen4_ask)、Qwen3.8 Flash Next (amd_qwen_flash_ask)、MiMo V2.6 Flash (amd_mimo_ask)、Hy4.1 Flash (amd_hy_ask)、Muse Glimmer 1.5 30B (amd_muse_ask) |
 | NVIDIA NIM 官方直连 | Bolt E4B (nim_bolt_ask)、Ultra (nim_ultra_ask)、Lightning (nim_lightning_ask)、Super VL (nim_super_vl_ask)、Nano Omni (nim_nano_omni_ask) |
 | OpenRouter | Nemotron Ultra (nemotron_ultra_ask)、Lightning (nemotron_lightning_ask)、Super VL (nemotron_super_vl_ask)、Nano Omni (nemotron_nano_omni_ask)、GLM 5.3 (glm_53_ask)、INTELLECT-4 (intellect_4_ask)、Particle-1 (particle_1_ask)、Flint 1.1 (flint_11_ask)、LFM3 (liquid_lfm3_ask) |
 
@@ -106,6 +106,8 @@ AMD [Token Factory 条款](https://amd-aim.github.io/radeon-cloud-docs/api/terms
 GLM 5.3 Flash 是独立轻快版本，非 GLM 5.3 完整模型；后者目前仍仅允许经过 OpenRouter 零价检查的固定端点。NVIDIA NIM 官方新版提供 5 个独立免费开发入口，Bolt E4B 是新增模型；Ultra、Lightning、Super VL、Nano Omni 是已有模型的直接替代线路，保留原 OpenRouter 工具且不自动切换。NVIDIA [开发者计划](https://developer.nvidia.com/nim) 允许会员在开发测试中使用官方免费端点，并不保证每款模型永久可用或不限流；[条款](https://build.nvidia.com/api-catalog-terms)。
 
 豆包方舟[免费推理额度](https://docs.volcengine.com/docs/ark/free-inference-quota?lang=zh)是一次性试用，不是每日重置；[扣子 API](https://docs.coze.cn/developer_guides_coze_api_overview)个人免费版也只有累计 500 次。保留原账户的真实免费额度保护，不购买、不共享调用数据换额度，不重置累计上限。
+
+新增 9 个模型复用已有三个免费账户：[AMD Token Factory](https://amd-aim.github.io/radeon-cloud-docs/models/overview/) 共享每日免费点数，新入口每次请求先核对官方模型目录明确 free=true；[Google AI Studio 免费层](https://aistudio.google.com/docs/pricing)提供 Helium、Hydrogen，严禁开启收费工具；[Cloudflare Workers Free](https://developers.cloudflare.com/workers-ai/platform/pricing/)共享每日 10,000 Neurons。不同入口不会增加账户的免费额度。
 
 入口不代表始终可用。上游下架、限流或非免费均直接停止，AMD Token Factory 模型属实验性，可能下架或限流。模型接口仅接收文本。
 
@@ -138,13 +140,13 @@ npm test
 npm run test:worker
 ```
 
-v2.1 开发版含 83 项自动化测试与 Worker 集成测试；模拟测试不消耗模型额度，涵盖免费拦截、授权、SQLite/D1、监控、密钥隔离及 stdio。维护者已真实验证 AMD DeepSeek 返回 MCP_OK，单次测试报告 $0；其他账号和模型仍需自己验证。源代码：lib/gemini-mcp.mjs 适配模型，lib/mcp-monitor.mjs 记录元数据，server.mjs 鉴权和 HTTP，stdio.mjs 桥接，web/ 响应式 React/SVG 网页。密钥及数据库不提交。
+v2.1 开发版含 94 项自动化测试与 Worker 集成测试；模拟测试不消耗模型额度，涵盖免费拦截、授权、SQLite/D1、监控、密钥隔离及 stdio。维护者已真实验证 AMD DeepSeek 返回 MCP_OK，单次测试报告 $0；其他账号和模型仍需自己验证。源代码：lib/gemini-mcp.mjs 适配模型，lib/mcp-monitor.mjs 记录元数据，server.mjs 鉴权和 HTTP，stdio.mjs 桥接，web/ 响应式 React/SVG 网页。密钥及数据库不提交。
 
 上游改价或下架时请重新核实再启用。欢迎 Star / Fork 和不含私人信息的兼容反馈。
 
 ## English
 
-**Solar Multi-Model MCP** is a bring-your-own-key MCP server with a solar-system visualization of real external model invocations. v2.1 recommends a private Cloudflare Worker with OAuth and encrypted write-only web key setup. Use your own Google AI Studio, Volcengine Ark, OpenRouter, NVIDIA NIM, Z.ai, Groq, AMD Radeon Cloud or Cloudflare Workers AI free-tier credentials. No billing enablement, paid fallback or auto-retries. There are 27 model/provider entry points (23 distinct models) and 30 tools; upstream availability and prices change, so no perpetual-free guarantee. It does not inspect GPT internal routing.
+**Solar Multi-Model MCP** is a bring-your-own-key MCP server with a solar-system visualization of real external model invocations. v2.1 recommends a private Cloudflare Worker with OAuth and encrypted write-only web key setup. Use your own Google AI Studio, Volcengine Ark, OpenRouter, NVIDIA NIM, Z.ai, Groq, AMD Radeon Cloud or Cloudflare Workers AI free-tier credentials. No billing enablement, paid fallback or auto-retries. There are 36 model/provider entry points (32 distinct models) and 39 tools; upstream availability and prices change, so no perpetual-free guarantee. It does not inspect GPT internal routing.
 
 Quick start: clone, copy .env.example to private .env, set a strong MCP_ACCESS_TOKEN and verified free-tier flags, run npm ci, npm run build, npm test and npm start. Dashboard: http://127.0.0.1:8787/monitor. MCP: http://127.0.0.1:8787/mcp with Bearer authentication. A stdio bridge, Docker Compose and OAuth-protected Cloudflare Workers deployment are included. Keep localhost by default; require authenticated HTTPS for remote hosting. Clients requiring OAuth need a supported authentication integration. Read [AI deployment prompt](docs/AI-DEPLOY.md) and [security](SECURITY.md). No prompts or answers in monitoring logs; Cloudflare web-managed API credentials are separately encrypted at rest in a dedicated D1 settings table and never returned to the browser or MCP clients.
 
