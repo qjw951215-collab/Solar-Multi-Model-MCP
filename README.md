@@ -9,13 +9,17 @@ Bring your own API keys · Cloudflare Workers Free · Self-hosted MCP · Native 
 
 **Own your AI gateway. Connect 36 model/provider routes with BYOK, free-tier safeguards and real-time usage monitoring.**
 
+## [⬇️ 直接下载 iPhone IPA / Download IPA](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/download/v2.1.0/SolarMCP-iOS-beta-unsigned.ipa)
+
+**v2.1.0 · iOS 16+ · 无签名测试版（需自行签名）**
+
 [![Node.js](https://img.shields.io/badge/Node.js-24-339933?logo=node.js)](https://nodejs.org/)
 [![MCP](https://img.shields.io/badge/MCP-Model%20Context%20Protocol-171c2c)](https://modelcontextprotocol.io/)
 [![Docker](https://img.shields.io/badge/Docker-Compose-2496ed?logo=docker)](https://www.docker.com/)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Tests](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/actions/workflows/ci.yml/badge.svg)](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/actions/workflows/ci.yml)
 
-[最新稳定版](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/latest) · [iOS 测试 IPA 直接下载](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/download/v2.1.0/SolarMCP-iOS-beta-unsigned.ipa) · [iOS 原生客户端测试版使用教程](docs/IOS-USER-GUIDE.md) · [三平台 AI 一键部署](docs/AI-PROMPTS.md) · [添加到 ChatGPT](docs/CHATGPT.md) · [豆包电脑版安装教程与 AI 一键提示词](docs/DOUBAO-DESKTOP.md) · [Cloudflare 独立部署](docs/CLOUDFLARE.md) · [快速部署](#快速部署) · [安全说明](SECURITY.md) · [English](#english)
+[iOS 使用教程](docs/IOS-USER-GUIDE.md) · [AI 一键部署](docs/AI-PROMPTS.md) · [MCP 接入 GPT](docs/CHATGPT.md) · [Cloudflare 部署](docs/CLOUDFLARE.md) · [English](#english)
 
 </div>
 
