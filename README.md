@@ -11,7 +11,7 @@ Bring your own API keys · Model Context Protocol · Free-tier safeguards · Rea
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Tests](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/actions/workflows/ci.yml/badge.svg)](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/actions/workflows/ci.yml)
 
-[最新稳定版](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/latest) · [AI 一键部署提示词](docs/AI-DEPLOY.md) · [添加到 ChatGPT](docs/CHATGPT.md) · [豆包电脑版安装教程与 AI 一键提示词](docs/DOUBAO-DESKTOP.md) · [Cloudflare 独立部署](docs/CLOUDFLARE.md) · [快速部署](#快速部署) · [安全说明](SECURITY.md) · [English](#english)
+[最新稳定版](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/latest) · [iOS 原生客户端测试版使用教程](docs/IOS-USER-GUIDE.md) · [AI 一键部署提示词](docs/AI-DEPLOY.md) · [添加到 ChatGPT](docs/CHATGPT.md) · [豆包电脑版安装教程与 AI 一键提示词](docs/DOUBAO-DESKTOP.md) · [Cloudflare 独立部署](docs/CLOUDFLARE.md) · [快速部署](#快速部署) · [安全说明](SECURITY.md) · [English](#english)
 
 </div>
 
