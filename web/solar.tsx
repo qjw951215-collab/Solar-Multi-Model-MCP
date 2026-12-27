@@ -2,8 +2,9 @@
 import {useEffect,useState,useMemo,useCallback,useRef} from "react";
 import {clientLabels,displayClient} from "../lib/client-display.mjs";
 import {routes} from "../lib/config-schema.mjs";
+import {orbitPrimary,orbitVisible} from "../lib/orbit-primary.mjs";
 type Budget={utcDay:string;maxCalls:number;maxTokens:number;calls:number;tokens:number;callsRemaining:number;tokensRemaining:number;exhausted:boolean;warning:boolean};
-type Model={tool:string;model:string;label:string;short:string;provider:string;group:string;configured:boolean;keyConfigured?:boolean;ownerEnabled?:boolean;enabledByTier?:boolean;tierOptIn?:boolean;tier?:string;state?:string;health?:{cooldown_seconds:number};budget?:Budget};
+type Model={tool:string;model:string;label:string;short:string;provider:string;group:string;configured:boolean;keyConfigured?:boolean;ownerEnabled?:boolean;enabledByTier?:boolean;tierOptIn?:boolean;tier?:string;state?:string;health?:{cooldown_seconds:number;last_status?:string|null;consecutive_failures?:number};budget?:Budget};
 type Event={client_family?:string;id:string;tool:string;model:string;provider:string;state:string;started_at:number;updated_at:number;dispatched:number;duration_ms:number|null;input_tokens:number|null;output_tokens:number|null;cost_usd:number|null;error_code:string|null};
 type Stats={attempts:number;calls:number;success:number;errors:number;blocked:number;inputTokens:number;outputTokens:number;inputReported:number;outputReported:number;knownCostUSD:number|null;costReported:number};
 type Quota={id:string;provider:string;url:string;note:string;state:string;unit?:string;limit?:number;used?:number;remaining?:number;usedTokens?:number|null;reset?:string;zeroDollarLimit?:boolean;local24h?:{calls:number;inputTokens:number|null;outputTokens:number|null}|null};
@@ -70,11 +71,11 @@ function ModelDetail({m,e,onClose,onHistory,onRefresh,onToggle,pending}:{m:Model
  {error&&<p className="alert" role="alert">{error}</p>}</section>}
  <div className="detail-actions"><button className="text-button" onClick={onHistory}>查看调用记录 ›</button>{m.ownerEnabled!==undefined&&<button className="text-button" disabled={pending} onClick={onToggle}>{m.ownerEnabled?"关闭模型":"启用模型"}</button>}</div></div>;
 }
-function Sky({models,latest,online,selected,choose,recentRoute,center}:{models:Model[];latest:Map<string,Event>;online:boolean;selected:string;choose:(id:string)=>void;recentRoute:string;center:string}){
+function Sky({models,primaryIds,latest,online,selected,choose,recentRoute,center}:{models:Model[];primaryIds:Set<string>;latest:Map<string,Event>;online:boolean;selected:string;choose:(id:string)=>void;recentRoute:string;center:string}){
  const lit=(m:Model)=>{const e=latest.get(m.tool);return online&&!!e&&e.dispatched===1&&active(e)};
  // Primary planets keep recognizable orbits; other genuine activity gets an outer slot.
  const slots=[[-90,214,163],[-5,226,147],[48,185,143],[132,185,143],[185,226,147],[-45,237,177],[-135,237,177],[90,230,177]];
- const positions=models.map((m,i)=>{const [deg,rx,ry]=slots[i],a=deg*Math.PI/180;return {...m,x:320+Math.cos(a)*rx,y:239+Math.sin(a)*ry,rad:tierOf(m)==="stable"?16:12}});
+ const positions=models.map((m,i)=>{const [deg,rx,ry]=slots[i],a=deg*Math.PI/180;return {...m,x:320+Math.cos(a)*rx,y:239+Math.sin(a)*ry,rad:primaryIds.has(m.tool)?16:12}});
  const live=positions.filter(lit),previous=live.length===0?positions.find(m=>m.tool===recentRoute):undefined;
  const tunnel=(m:typeof positions[number],mode:"live"|"recent")=>{
   const color=colors[m.provider]??"#92c8ff",returning=mode==="recent";
@@ -123,7 +124,8 @@ export default function Solar(){
  const models=data?.models??[],stats=data?.stats,events=data?.events??[],now=data?.serverTime??0;
  const latest=useMemo(()=>new Map((data?.latest??[]).filter(e=>data?.models.some(m=>m.tool+"_ask"===e.tool&&m.model===e.model&&m.provider===e.provider)).map(e=>[e.tool.replace(/_ask$/,""),e])),[data]);
  const activeModels=models.filter(m=>active(latest.get(m.tool))),current=models.find(m=>m.tool===selected),detail=latest.get(selected);
- const primary=models.filter(m=>tierOf(m)==="stable");
+ const primary:Model[]=orbitPrimary(models,latest);
+ const primaryIds=new Set(primary.map(m=>m.tool));
  const lastCompleted=events.filter(e=>e.dispatched===1&&(e.state==="success"||e.state==="error")).sort((a,b)=>b.updated_at-a.updated_at)[0];
  const lastModel=models.find(m=>lastCompleted&&m.tool+"_ask"===lastCompleted.tool&&m.model===lastCompleted.model&&m.provider===lastCompleted.provider);
  const realActive=activeModels.filter(m=>latest.get(m.tool)?.dispatched===1);
@@ -131,8 +133,7 @@ export default function Solar(){
  const center=displayClient(online&&!paused?realActive.map(m=>latest.get(m.tool)?.client_family??"other"):[],recent?lastCompleted?.client_family??"other":null,data?.lastClient??null,centerMode);
  const centerLabel=(clientLabels as Record<string,string>)[center.family]??"Solar";
  const centerCaption=center.source==="manual"?"手动标记":center.source==="active"?"当前调用客户端":center.source==="recent"?"最近调用客户端":center.source==="last"?"最近连接客户端":"等待识别客户端";
- const extras=[...activeModels.filter(m=>tierOf(m)!=="stable"),...(recent&&lastModel&&tierOf(lastModel)!=="stable"&&!activeModels.some(m=>m.tool===lastModel.tool)?[lastModel]:[])];
- const skyModels=[...primary,...extras].slice(0,8);
+ const skyModels:Model[]=orbitVisible(primary,activeModels,recent?lastModel:null);
  const choose=(id:string)=>setSelected(v=>v===id?"":id);
  useEffect(()=>{if(tab!=="overview"||!selected)return;const close=(e:KeyboardEvent)=>{if(e.key==="Escape")setSelected("")};window.addEventListener("keydown",close);return()=>window.removeEventListener("keydown",close)},[selected,tab]);
  const navigate=(next:Tab)=>{setTab(next);setSelected("");if(next==="history"){setHistoryModel("");setFilter("all")}window.scrollTo({top:0,behavior:"instant"})};
@@ -168,9 +169,9 @@ export default function Solar(){
  <div className="signal"><span><i className={online&&!paused?"green":""}/>{connText}</span><div><button onClick={()=>setPaused(v=>!v)}>{paused?"继续":"暂停"}</button><button onClick={()=>void refresh()}>刷新</button></div></div>
  {error&&<p className="alert" role="alert">{error}，保留上次数据。</p>}
  {tab==="overview"&&<>
- <section className="hero surface"><div className="orbit-head"><div><p className="eyebrow">LIVE ORBIT</p><h2>{realActive.length?realActive.length+" 个模型调用中":recent?"响应返回":activeModels.length?"正在检查免费条件":data?"星系空闲":"连接中"}</h2><p>{activeModels.length?activeModels.slice(0,3).map(m=>m.short).join(" · "):recent?lastModel?.short+" · "+stateLabel(lastCompleted):"真实外部调用才会点亮行星"}</p></div><button onClick={()=>navigate("models")} className="text-button">{models.length||"—"} 个模型 ›</button></div>
- <Sky models={skyModels} latest={latest} online={online&&!paused} selected={selected} choose={choose} recentRoute={recent?lastModel?.tool??"":""} center={centerLabel}/>
- <div className="orbit-caption"><span>{primary.length} 个主力 · {realActive.length} 个实时调用</span><span>{centerLabel} · {centerCaption}</span></div>
+ <section className="hero surface"><div className="orbit-head"><div><p className="eyebrow">LIVE ORBIT</p><h2>{realActive.length?realActive.length+" 个模型调用中":recent?"响应返回":activeModels.length?"正在检查免费条件":data?"星系空闲":"连接中"}</h2><p>{activeModels.length?activeModels.slice(0,3).map(m=>m.short).join(" · "):recent?lastModel?.short+" · "+stateLabel(lastCompleted):"按可用性展示常用模型 · 真实调用才点亮"}</p></div><button onClick={()=>navigate("models")} className="text-button">{models.length||"—"} 个模型 ›</button></div>
+ <Sky models={skyModels} primaryIds={primaryIds} latest={latest} online={online&&!paused} selected={selected} choose={choose} recentRoute={recent?lastModel?.tool??"":""} center={centerLabel}/>
+ <div className="orbit-caption"><span>{primary.length} 个常用 · {realActive.length} 个实时调用</span><span>{centerLabel} · {centerCaption}</span></div>
  <div className="connection-note">{realActive.length&&online&&!paused?<><i className="line-live"/>实时传送：{realActive.map(m=>m.short).join(" · ")}</>:recent&&lastModel?<><i className="line-live"/>已完成返回：{lastModel.short} · {stateLabel(lastCompleted)}</>:<>当前无调用 · 等待真实请求</>}</div>
  </section>
  {current&&<div className="sheet-layer"><button className="sheet-backdrop" aria-label="关闭行星详情" onClick={()=>setSelected("")}/><div className="detail-sheet" role="dialog" aria-label="行星模型详情" aria-modal="true"><div className="sheet-grabber"/><ModelDetail key={current.tool} m={current} e={detail} onClose={()=>setSelected("")} onHistory={()=>showHistoryFor(current.tool)} onRefresh={refresh} onToggle={()=>void toggleModel(current)} pending={!!pending}/></div></div>}
