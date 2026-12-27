@@ -12,15 +12,15 @@ function fixture(){
  return {sqlite,env};
 }
 const form=(provider,options={})=>new URLSearchParams({provider,action:'save',confirmed:'yes',key:fake,...options});
-test('all six provider keys map to exactly their existing model groups; provider confirmations stay isolated',async()=>{
+test('all seven provider keys map to exactly their existing model groups; provider confirmations stay isolated',async()=>{
  const {sqlite,env}=fixture();
  try{
   for(const id of Object.keys(providerDefinitions)){
-   const opts=id==='cloudflare'?{account:'a'.repeat(32)}:id==='openrouter'?{nvidia:'yes'}:{};
+   const opts=id==='cloudflare'?{account:'a'.repeat(32)}:id==='openrouter'?{nvidia:'yes'}:id==='amd'?{key:'rc-'+fake}:{};
    assert.deepEqual(await applyProviderChange(env,form(id,opts)),{ok:true});
   }
   const state=await loadProviderSettings(env),status=modelsStatus(state.env),pub=publicProviderStatus(state);
-  assert.equal(pub.length,6);assert.equal(pub.flatMap(x=>x.models).length,21);assert.equal(pub.flatMap(x=>x.models).filter(m=>m.ready).length,21);
+  assert.equal(pub.length,7);assert.equal(pub.flatMap(x=>x.models).length,21);assert.equal(pub.flatMap(x=>x.models).filter(m=>m.ready).length,21);
   assert.ok(!JSON.stringify(pub).includes(fake));assert.equal(state.env.ARK_LIMIT_400000_CONFIRMED,'true');assert.equal(state.env.ARK_FREE_ONLY_CONFIRMED,'false');
   assert.equal(state.env.CLOUDFLARE_ACCOUNT_ID,'a'.repeat(32));assert.equal(status.doubao.ready,true);
   for(const row of sqlite.prepare('SELECT * FROM solar_provider_settings').all())assert.ok(!JSON.stringify(row).includes(fake));
@@ -47,7 +47,7 @@ test('original env remains unchanged and missing or wrong encryption key fails c
 test('invalid inputs, missing confirmations, malformed key or account cannot write provider settings',async()=>{
  const {sqlite,env}=fixture();
  try{
-  for(const input of [form('no-such-provider'),form('__proto__'),form('gemini',{confirmed:''}),form('gemini',{key:'too-short'}),form('cloudflare',{account:'invalid'}),form('gemini',{account:'a'.repeat(32)}),form('gemini',{action:'restore',restore:''})])assert.equal((await applyProviderChange(env,input)).ok,false);
+  for(const input of [form('no-such-provider'),form('__proto__'),form('gemini',{confirmed:''}),form('gemini',{key:'too-short'}),form('amd',{key:fake}),form('cloudflare',{account:'invalid'}),form('gemini',{account:'a'.repeat(32)}),form('gemini',{action:'restore',restore:''})])assert.equal((await applyProviderChange(env,input)).ok,false);
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM solar_provider_settings').get().n,0);
  }finally{sqlite.close()}
 });

@@ -38,7 +38,7 @@ try{
  const data=await(await r('/api/monitor',{headers:{cookie:sess}})).json();assert.equal(data.stats.blocked,1);assert.equal(data.stats.calls,0);
  // Dashboard credentials stay write-only. Owner password and exact same-origin
  // are required even when the browser has a valid monitor session.
- const settings=await r('/setup',{headers:{cookie:sess}});assert.equal(settings.status,200);const setupText=await settings.text();assert.match(setupText,/API 密钥管理/);assert.match(setupText,/Google AI Studio/);assert.match(setupText,/Cloudflare Workers AI/);assert.ok(!setupText.includes(owner));
+ const settings=await r('/setup',{headers:{cookie:sess}});assert.equal(settings.status,200);const setupText=await settings.text();assert.match(setupText,/API 密钥管理/);assert.match(setupText,/Google AI Studio/);assert.match(setupText,/Cloudflare Workers AI/);assert.match(setupText,/AMD Radeon Cloud/);assert.ok(!setupText.includes(owner));
  const creds={provider:'gemini',action:'save',key:'synthetic-test-key-never-real',confirmed:'yes',token:owner};
  assert.equal((await post('/setup/save',creds,{Origin:origin})).status,401);
  assert.equal((await post('/setup/save',creds,{cookie:sess,Origin:'https://bad.example'})).status,403);
@@ -51,6 +51,16 @@ try{
  const stored=await db.prepare('SELECT iv,ciphertext FROM solar_provider_settings WHERE provider=?').bind('gemini').first();assert.ok(stored.iv.length>12&&stored.ciphertext.length>30);assert.ok(!JSON.stringify(stored).includes(creds.key));assert.ok(!JSON.stringify(stored).includes(owner));
  const modelStatus=async()=>JSON.parse((await(await json('/mcp',{jsonrpc:'2.0',id:7,method:'tools/call',params:{name:'models_status',arguments:{}}},{Authorization:'Bearer '+tok.access_token})).json()).result.content[0].text);
  assert.equal((await modelStatus()).gemini.ready,true);
+ const amdCreds={...creds,provider:'amd',key:'rc-synthetic-test-key-never-real'};
+ assert.equal((await modelStatus()).deepseek.ready,false);
+ assert.match((await post('/setup/save',amdCreds,{cookie:sess,Origin:origin})).headers.get('location'),/saved/);
+ assert.equal((await modelStatus()).deepseek.ready,true);
+ const amdStatus=await(await r('/api/monitor',{headers:{cookie:sess}})).json();
+ assert.equal(amdStatus.models.find(m=>m.tool==='deepseek').provider,'AMD Radeon Cloud');
+ assert.ok(!(await(await r('/setup',{headers:{cookie:sess}})).text()).includes(amdCreds.key));
+ assert.match((await post('/setup/save',{provider:'amd',action:'disable',token:owner},{cookie:sess,Origin:origin})).headers.get('location'),/saved/);
+ assert.equal((await modelStatus()).deepseek.ready,false);
+
  const rendered=await(await r('/setup',{headers:{cookie:sess}})).text();assert.ok(!rendered.includes(creds.key));assert.ok(!rendered.includes(stored.ciphertext));assert.match(rendered,/网页加密配置/);
  const after=await(await r('/api/monitor',{headers:{cookie:sess}})).json();assert.equal(after.models.find(x=>x.tool==='gemini').configured,true);
  // An OAuth bearer cannot edit settings even with the correct password.

@@ -47,6 +47,6 @@ export function settingsBody(providers,state,message=''){
  <header><div><small>SOLAR MCP · 私人管理</small><h1>API 密钥管理</h1></div><a class="topnav" href="/monitor">返回监控</a></header>
  ${message?'<p class="'+(message==='saved'?'success':'alert')+'">'+esc(message==='saved'?'操作已保存。模型配置已更新。':reasons[message]||'操作未完成，请重试。')+'</p>':''}
  ${state.error?'<p class="alert">加密存储异常，所有模型已安全停用。请检查 Worker 密钥和数据库。</p>':''}
- <section class="hero"><div class="row"><div><strong>6</strong><small>提供商</small></div><div><strong>${active}/6</strong><small>已启用</small></div><div><strong>${models}/21</strong><small>模型可调用配置</small></div></div><p>每家提供商共享一套 API Key。密钥只写不读，网页不会回显；新密钥在服务器端加密保存。每次修改都需要你的访问口令。免费条件需由所有者核实；模型上游不可用时不会转为收费模型。</p></section>
+ <section class="hero"><div class="row"><div><strong>${providers.length}</strong><small>提供商</small></div><div><strong>${active}/${providers.length}</strong><small>已启用</small></div><div><strong>${models}/${providers.reduce((n,p)=>n+p.models.length,0)}</strong><small>模型可调用配置</small></div></div><p>每家提供商共享一套 API Key。密钥只写不读，网页不会回显；新密钥在服务器端加密保存。每次修改都需要你的访问口令。免费条件需由所有者核实；模型上游不可用时不会转为收费模型。</p></section>
  ${cards}<p class="foot">MCP 与监控地址保持不变。不要将密钥或口令粘贴至对话、截图或公共仓库。恢复功能仅用于本站，原 Cloudflare Worker Secrets 不会被修改。</p><form method="post" action="/logout"><button class="logout">退出登录</button></form>`;
 }
