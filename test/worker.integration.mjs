@@ -17,7 +17,9 @@ try{
  assert.equal((await post('/login',{token:'wrong'})).status,401);
  assert.equal((await post('/login',{token:owner},{Origin:'https://bad.example'})).status,405);
  const login=await post('/login',{token:owner},{Origin:origin});assert.equal(login.status,303);
- const sess=login.headers.get('set-cookie').split(';')[0];assert.ok(!sess.includes(owner));assert.equal((await r('/monitor',{headers:{cookie:sess}})).status,200);
+ assert.match(login.headers.get('set-cookie'),/Max-Age=86400/);
+ const remembered=await post('/login',{token:owner,remember:'yes'},{Origin:origin});assert.equal(remembered.status,303);assert.match(remembered.headers.get('set-cookie'),/Max-Age=2592000/);
+ const sess=remembered.headers.get('set-cookie').split(';')[0];assert.ok(!sess.includes(owner));assert.equal((await r('/monitor',{headers:{cookie:sess}})).status,200);
  const snap=await(await r('/api/monitor',{headers:{cookie:sess}})).json();assert.equal(snap.models.length,21);
  assert.equal((await json('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'},{cookie:sess})).status,401);
  const meta=await(await r('/.well-known/oauth-authorization-server')).json();assert.equal(meta.issuer,origin);assert.ok(meta.registration_endpoint);
