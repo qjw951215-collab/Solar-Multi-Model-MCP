@@ -108,8 +108,7 @@ async function siri(req,env){
     try{return JSON.parse(data.result.content[0].text)}catch{return null}
    };
    const statuses=await call('models_status',{include_disabled:false},2500);
-   let selected=statuses?siriVoiceCandidates(statuses):[];
-   if(args.targets)selected=selected.filter(id=>args.targets.includes(id));
+   const selected=statuses?siriVoiceCandidates(statuses,args.targets):[];
    const result=await siriVoiceReply(args.prompt,selected,async(model,prompt,timeout)=>(await call('ask_model',{model,prompt},timeout))?.answer);
    return siriJson({ok:result.answered,reply:result.reply});
   }
