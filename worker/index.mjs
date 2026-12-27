@@ -1,3 +1,4 @@
+import {clientFamily} from '../lib/client-display.mjs';
 import {OAuthProvider,AuthorizationError} from '@cloudflare/workers-oauth-provider';
 import {monitoredMcp,monitorSnapshot,quotaSnapshot} from '../lib/mcp-monitor.mjs';
 import {loadProviderSettings,publicProviderStatus,applyProviderChange} from './provider-settings.mjs';
@@ -40,7 +41,11 @@ const apiHandler={async fetch(req,env,ctx){
  const reader=req.body?.getReader();if(!reader)return respond('Missing body',400);let total=0;const chunks=[];for(;;){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>65000){await reader.cancel();return respond('Too large',413)}chunks.push(value)}
  const bytes=new Uint8Array(total);let off=0;for(const c of chunks){bytes.set(c,off);off+=c.byteLength}
  const state=await loadProviderSettings(env);
- return monitoredMcp(withOwner(new Request(req.url,{method:'POST',body:bytes,headers:req.headers})),state.env);
+ // OAuth registration name is cosmetic, never an identity/security claim.
+ let family="other";
+ try{const registered=await env.OAUTH_PROVIDER.lookupClient(ctx.auth.clientId);family=clientFamily(registered?.clientName)}catch{}
+ if(family==="other")family=clientFamily(req.headers.get("User-Agent"));
+ return monitoredMcp(withOwner(new Request(req.url,{method:'POST',body:bytes,headers:req.headers})),state.env,fetch,undefined,family);
 }};
 const defaultHandler={async fetch(req,env){
  const url=new URL(req.url),path=url.pathname,m=req.method;

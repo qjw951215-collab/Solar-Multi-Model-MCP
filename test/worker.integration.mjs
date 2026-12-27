@@ -9,7 +9,7 @@ const r=(path,opts={})=>mf.dispatchFetch(origin+path,{redirect:'manual',...opts}
 const post=(path,data,headers={})=>r(path,{method:'POST',body:new URLSearchParams(data),headers});
 const json=(path,data,headers={})=>r(path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(data)});
 try{
- const db=await mf.getD1Database('DB');const sql=(await readFile('drizzle/0000_mcp_invocation_monitor.sql','utf8')).replaceAll('--> statement-breakpoint','');for(const stmt of sql.split(';'))if(stmt.trim())await db.prepare(stmt).run();await db.prepare(await readFile('drizzle/0001_solar_provider_settings.sql','utf8')).run();await db.prepare(await readFile('drizzle/0002_route_health.sql','utf8')).run();for(const migration of ['drizzle/0003_route_preferences.sql','drizzle/0004_daily_route_budgets.sql'])for(const stmt of (await readFile(migration,'utf8')).split(';'))if(stmt.trim())await db.prepare(stmt).run();
+ const db=await mf.getD1Database('DB');const sql=(await readFile('drizzle/0000_mcp_invocation_monitor.sql','utf8')).replaceAll('--> statement-breakpoint','');for(const stmt of sql.split(';'))if(stmt.trim())await db.prepare(stmt).run();await db.prepare(await readFile('drizzle/0001_solar_provider_settings.sql','utf8')).run();await db.prepare(await readFile('drizzle/0002_route_health.sql','utf8')).run();for(const migration of ['drizzle/0003_route_preferences.sql','drizzle/0004_daily_route_budgets.sql','drizzle/0005_client_display.sql'])for(const stmt of (await readFile(migration,'utf8')).split(';'))if(stmt.trim())await db.prepare(stmt).run();
  assert.equal((await r('/health')).status,200);
  assert.equal((await r('/monitor')).headers.get('referrer-policy'),'same-origin');
  const blocked=await json('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'},{'x-solar-verified-owner':'solar-owner'});
@@ -26,7 +26,7 @@ try{
  const quotas=await(await r('/api/quotas',{headers:{cookie:sess}})).json();assert.equal(quotas.providers.length,8);assert.equal(quotas.providers.find(p=>p.id==='amd').state,'unconfigured');assert.equal((await r('/api/quotas',{headers:{cookie:sess,Origin:'https://bad.example'}})).status,401);
  assert.equal((await json('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'},{cookie:sess})).status,401);
  const meta=await(await r('/.well-known/oauth-authorization-server')).json();assert.equal(meta.issuer,origin);assert.ok(meta.registration_endpoint);
- const reg=await json('/oauth/register',{client_name:'Local test',redirect_uris:['https://client.example/callback'],token_endpoint_auth_method:'none',grant_types:['authorization_code','refresh_token'],response_types:['code']});assert.ok([200,201].includes(reg.status),await reg.clone().text());const client=await reg.json();
+ const reg=await json('/oauth/register',{client_name:'Gemini CLI',redirect_uris:['https://client.example/callback'],token_endpoint_auth_method:'none',grant_types:['authorization_code','refresh_token'],response_types:['code']});assert.ok([200,201].includes(reg.status),await reg.clone().text());const client=await reg.json();
  const verifier=randomBytes(32).toString('base64url'),challenge=createHash('sha256').update(verifier).digest('base64url');
  const q=new URLSearchParams({response_type:'code',client_id:client.client_id,redirect_uri:'https://client.example/callback',code_challenge:challenge,code_challenge_method:'S256',scope:'mcp:invoke offline_access',state:'test-state',resource:origin+'/mcp'});
  const page=await r('/authorize?'+q);assert.equal(page.status,200,await page.clone().text());
@@ -38,7 +38,7 @@ try{
  const tok=await exchange.json();assert.equal((await r('/api/quotas',{headers:{Authorization:'Bearer '+tok.access_token}})).status,401);const result=await json('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'},{Authorization:'Bearer '+tok.access_token});assert.equal(result.status,200,await result.clone().text());assert.equal((await result.json()).result.tools.length,3);
  const blockedOrigin=await json('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'},{Authorization:'Bearer '+tok.access_token,Origin:'https://bad.example'});assert.equal(blockedOrigin.status,403);
  const called=await json('/mcp',{jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'ask_model',arguments:{model:'gemini',prompt:'Synthetic, no external request'}}},{Authorization:'Bearer '+tok.access_token});assert.ok((await called.json()).result.isError);
- const data=await(await r('/api/monitor',{headers:{cookie:sess}})).json();assert.equal(data.stats.blocked,1);assert.equal(data.stats.calls,0);
+ const data=await(await r('/api/monitor',{headers:{cookie:sess}})).json();assert.equal(data.stats.blocked,1);assert.equal(data.stats.calls,0);assert.equal(data.lastClient,'gemini');assert.equal(data.events[0].client_family,'gemini');
  // Dashboard credentials stay write-only. Owner password and exact same-origin
  // are required even when the browser has a valid monitor session.
  const settings=await r('/setup',{headers:{cookie:sess}});assert.equal(settings.status,200);const setupText=await settings.text();assert.match(setupText,/API 密钥管理/);assert.match(setupText,/Google AI Studio/);assert.match(setupText,/Cloudflare Workers AI/);assert.match(setupText,/AMD Radeon Cloud/);assert.match(setupText,/NVIDIA NIM 官方直连/);assert.ok(!setupText.includes(owner));

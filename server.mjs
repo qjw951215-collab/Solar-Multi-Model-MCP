@@ -1,3 +1,4 @@
+import {clientFamily,safeClientFamily} from './lib/client-display.mjs';
 import {createServer} from 'node:http';
 import {timingSafeEqual,createHmac} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
@@ -42,7 +43,7 @@ export function makeServer(config=process.env,{fetcher=fetch,DB:providedDB}={}){
      if(method!=='POST')return respond(405,'POST required',{Allow:'POST'});
      if(!String(req.headers['content-type']||'').startsWith('application/json'))return respond(415,'JSON required');
      const request=new Request('http://localhost/mcp',{method:'POST',headers:{'content-type':'application/json','x-solar-verified-owner':'local-owner'},body:await bodyOf(req)});
-     const result=await monitoredMcp(request,env,fetcher);
+     const result=await monitoredMcp(request,env,fetcher,undefined,safeClientFamily(req.headers['x-solar-client-family'])!=='other'?safeClientFamily(req.headers['x-solar-client-family']):clientFamily(req.headers['user-agent']));
      return respond(result.status,Buffer.from(await result.arrayBuffer()),{'Content-Type':result.headers.get('content-type')||'application/json'});
    }
    if((path==='/api/routes'||path==='/api/settings'||path==='/api/budgets')&&method==='POST'){

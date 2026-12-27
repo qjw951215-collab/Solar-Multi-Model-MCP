@@ -1,13 +1,14 @@
 "use client";
 import {useEffect,useState,useMemo,useCallback,useRef} from "react";
+import {clientLabels,displayClient} from "../lib/client-display.mjs";
 import {routes} from "../lib/config-schema.mjs";
 type Budget={utcDay:string;maxCalls:number;maxTokens:number;calls:number;tokens:number;callsRemaining:number;tokensRemaining:number;exhausted:boolean;warning:boolean};
 type Model={tool:string;model:string;label:string;short:string;provider:string;group:string;configured:boolean;keyConfigured?:boolean;ownerEnabled?:boolean;enabledByTier?:boolean;tierOptIn?:boolean;tier?:string;state?:string;health?:{cooldown_seconds:number};budget?:Budget};
-type Event={id:string;tool:string;model:string;provider:string;state:string;started_at:number;updated_at:number;dispatched:number;duration_ms:number|null;input_tokens:number|null;output_tokens:number|null;cost_usd:number|null;error_code:string|null};
+type Event={client_family?:string;id:string;tool:string;model:string;provider:string;state:string;started_at:number;updated_at:number;dispatched:number;duration_ms:number|null;input_tokens:number|null;output_tokens:number|null;cost_usd:number|null;error_code:string|null};
 type Stats={attempts:number;calls:number;success:number;errors:number;blocked:number;inputTokens:number;outputTokens:number;inputReported:number;outputReported:number;knownCostUSD:number|null;costReported:number};
 type Quota={id:string;provider:string;url:string;note:string;state:string;unit?:string;limit?:number;used?:number;remaining?:number;usedTokens?:number|null;reset?:string;zeroDollarLimit?:boolean;local24h?:{calls:number;inputTokens:number|null;outputTokens:number|null}|null};
 type QuotaData={providers:Quota[];serverTime:number};
-type Snapshot={models:Model[];events:Event[];latest:Event[];stats:Stats;serverTime:number;historyDays:number;settings?:{legacyTools:boolean}};
+type Snapshot={lastClient?:string|null;models:Model[];events:Event[];latest:Event[];stats:Stats;serverTime:number;historyDays:number;settings?:{legacyTools:boolean}};
 type Tab="overview"|"models"|"quota"|"history"|"settings";
 const tabs:{id:Tab;label:string}[]=[{id:"overview",label:"星系"},{id:"models",label:"模型"},{id:"quota",label:"额度"},{id:"history",label:"记录"}];
 const labels:Record<string,string>={checking:"检查额度",running:"调用中",success:"成功",error:"失败",blocked:"已拦截",interrupted:"中断"};
@@ -69,7 +70,7 @@ function ModelDetail({m,e,onClose,onHistory,onRefresh,onToggle,pending}:{m:Model
  {error&&<p className="alert" role="alert">{error}</p>}</section>}
  <div className="detail-actions"><button className="text-button" onClick={onHistory}>查看调用记录 ›</button>{m.ownerEnabled!==undefined&&<button className="text-button" disabled={pending} onClick={onToggle}>{m.ownerEnabled?"关闭模型":"启用模型"}</button>}</div></div>;
 }
-function Sky({models,latest,online,selected,choose,recentRoute}:{models:Model[];latest:Map<string,Event>;online:boolean;selected:string;choose:(id:string)=>void;recentRoute:string}){
+function Sky({models,latest,online,selected,choose,recentRoute,center}:{models:Model[];latest:Map<string,Event>;online:boolean;selected:string;choose:(id:string)=>void;recentRoute:string;center:string}){
  const lit=(m:Model)=>{const e=latest.get(m.tool);return online&&!!e&&e.dispatched===1&&active(e)};
  // Primary planets keep recognizable orbits; other genuine activity gets an outer slot.
  const slots=[[-90,214,163],[-5,226,147],[48,185,143],[132,185,143],[185,226,147],[-45,237,177],[-135,237,177],[90,230,177]];
@@ -97,12 +98,14 @@ function Sky({models,latest,online,selected,choose,recentRoute}:{models:Model[];
  {[{rx:111,ry:85},{rx:185,ry:143},{rx:226,ry:163},{rx:247,ry:181}].map((o,i)=><ellipse key={i} cx="320" cy="239" rx={o.rx} ry={o.ry} fill="none" stroke="var(--orbit)" strokeOpacity={i===0?".2":".48"} strokeDasharray={i===3?"2 8":undefined}/>)}
  {previous&&tunnel(previous,"recent")}
  {live.map(m=>tunnel(m,"live"))}
- <circle cx="320" cy="239" r="85" fill="url(#sun-glow)"/><circle cx="320" cy="239" r="49" fill="#ffb975" opacity=".12"/><circle cx="320" cy="239" r="38" fill="url(#sun)" style={{filter:"drop-shadow(0 0 18px #f7ad63)"}}/><text x="320" y="239" textAnchor="middle" fill="#401f0b" fontSize="21" fontWeight="800">GPT</text><text x="320" y="256" textAnchor="middle" fill="#582b16" fontSize="10" fontWeight="600">MCP</text>
+ <circle cx="320" cy="239" r="85" fill="url(#sun-glow)"/><circle cx="320" cy="239" r="49" fill="#ffb975" opacity=".12"/><circle cx="320" cy="239" r="38" fill="url(#sun)" style={{filter:"drop-shadow(0 0 18px #f7ad63)"}}/><text x="320" y="239" textAnchor="middle" fill="#401f0b" fontSize={center.length>6?13:center.length>4?16:21} fontWeight="800">{center}</text><text x="320" y="256" textAnchor="middle" fill="#582b16" fontSize="10" fontWeight="600">MCP</text>
  {positions.map(m=>{const e=latest.get(m.tool),color=colors[m.provider]??"#a5b5f3",idx=Object.keys(colors).indexOf(m.provider),glow=lit(m),chosen=selected===m.tool;return <g key={m.tool} className="planet" role="button" tabIndex={0} aria-label={m.label+" "+modelState(m,e)} aria-pressed={chosen} onClick={()=>choose(m.tool)} onKeyDown={ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();choose(m.tool)}}}><circle cx={m.x} cy={m.y} r="30" fill="transparent"/>{(glow||chosen||active(e))&&<circle cx={m.x} cy={m.y} r={m.rad+7} stroke={e?.state==="error"?"#ffaaaa":color} strokeWidth="2" fill="none" className={glow?"planet-pulse":""}/>}<circle cx={m.x} cy={m.y} r={m.rad} stroke={chosen?"white":color} strokeWidth={glow?2:1} fill={idx>=0?"url(#planet"+idx+")":color} opacity={glow||chosen||m.configured?1:.52}/>{m.provider==="Cloudflare Workers AI"&&<ellipse cx={m.x} cy={m.y} rx={m.rad+7} ry="5" fill="none" stroke={color} strokeOpacity=".6" transform={"rotate(-25 "+m.x+" "+m.y+")"}/>}<text x={m.x} y={m.y+m.rad+21} textAnchor="middle" fontSize={models.length>6?"14":"17"} fill="var(--planet-text)" className="planet-label">{m.short}</text></g>})}
  </svg>;
 }
 export default function Solar(){
  const [data,setData]=useState<Snapshot|null>(null),[online,setOnline]=useState(false),[paused,setPaused]=useState(false),[error,setError]=useState(""),[selected,setSelected]=useState(""),[tab,setTab]=useState<Tab>("overview"),[filter,setFilter]=useState("all"),[historyModel,setHistoryModel]=useState(""),[search,setSearch]=useState(""),[expanded,setExpanded]=useState<Record<string,boolean>>({stable:true}),[pending,setPending]=useState(""),[toggleError,setToggleError]=useState(""),[copyState,setCopyState]=useState(""),[settingsPending,setSettingsPending]=useState(false),[settingsError,setSettingsError]=useState("");
+ const [centerMode,setCenterMode]=useState(()=>{try{const v=localStorage.getItem("solar-center-mode")??"auto";return v==="auto"||Object.hasOwn(clientLabels,v)&&!["other","multi"].includes(v)?v:"auto"}catch{return "auto"}});
+ const selectCenter=(v:string)=>{setCenterMode(v);try{localStorage.setItem("solar-center-mode",v)}catch{}};
  const inFlight=useRef<Promise<Snapshot|null>|null>(null);
  const refresh=useCallback(async()=>{
   if(inFlight.current)return inFlight.current;
@@ -125,6 +128,9 @@ export default function Solar(){
  const lastModel=models.find(m=>lastCompleted&&m.tool+"_ask"===lastCompleted.tool&&m.model===lastCompleted.model&&m.provider===lastCompleted.provider);
  const realActive=activeModels.filter(m=>latest.get(m.tool)?.dispatched===1);
  const recent=!!lastCompleted&&online&&!paused&&now-lastCompleted.updated_at>=0&&now-lastCompleted.updated_at<9000;
+ const center=displayClient(online&&!paused?realActive.map(m=>latest.get(m.tool)?.client_family??"other"):[],recent?lastCompleted?.client_family??"other":null,data?.lastClient??null,centerMode);
+ const centerLabel=(clientLabels as Record<string,string>)[center.family]??"Solar";
+ const centerCaption=center.source==="manual"?"手动标记":center.source==="active"?"当前调用客户端":center.source==="recent"?"最近调用客户端":center.source==="last"?"最近连接客户端":"等待识别客户端";
  const extras=[...activeModels.filter(m=>tierOf(m)!=="stable"),...(recent&&lastModel&&tierOf(lastModel)!=="stable"&&!activeModels.some(m=>m.tool===lastModel.tool)?[lastModel]:[])];
  const skyModels=[...primary,...extras].slice(0,8);
  const choose=(id:string)=>setSelected(v=>v===id?"":id);
@@ -163,8 +169,8 @@ export default function Solar(){
  {error&&<p className="alert" role="alert">{error}，保留上次数据。</p>}
  {tab==="overview"&&<>
  <section className="hero surface"><div className="orbit-head"><div><p className="eyebrow">LIVE ORBIT</p><h2>{realActive.length?realActive.length+" 个模型调用中":recent?"响应返回":activeModels.length?"正在检查免费条件":data?"星系空闲":"连接中"}</h2><p>{activeModels.length?activeModels.slice(0,3).map(m=>m.short).join(" · "):recent?lastModel?.short+" · "+stateLabel(lastCompleted):"真实外部调用才会点亮行星"}</p></div><button onClick={()=>navigate("models")} className="text-button">{models.length||"—"} 个模型 ›</button></div>
- <Sky models={skyModels} latest={latest} online={online&&!paused} selected={selected} choose={choose} recentRoute={recent?lastModel?.tool??"":""}/>
- <div className="orbit-caption"><span>{primary.length} 个主力 · {realActive.length} 个实时调用</span><span>仅外部 MCP</span></div>
+ <Sky models={skyModels} latest={latest} online={online&&!paused} selected={selected} choose={choose} recentRoute={recent?lastModel?.tool??"":""} center={centerLabel}/>
+ <div className="orbit-caption"><span>{primary.length} 个主力 · {realActive.length} 个实时调用</span><span>{centerLabel} · {centerCaption}</span></div>
  <div className="connection-note">{realActive.length&&online&&!paused?<><i className="line-live"/>实时传送：{realActive.map(m=>m.short).join(" · ")}</>:recent&&lastModel?<><i className="line-live"/>已完成返回：{lastModel.short} · {stateLabel(lastCompleted)}</>:<>当前无调用 · 等待真实请求</>}</div>
  </section>
  {current&&<div className="sheet-layer"><button className="sheet-backdrop" aria-label="关闭行星详情" onClick={()=>setSelected("")}/><div className="detail-sheet" role="dialog" aria-label="行星模型详情" aria-modal="true"><div className="sheet-grabber"/><ModelDetail key={current.tool} m={current} e={detail} onClose={()=>setSelected("")} onHistory={()=>showHistoryFor(current.tool)} onRefresh={refresh} onToggle={()=>void toggleModel(current)} pending={!!pending}/></div></div>}
@@ -179,6 +185,7 @@ export default function Solar(){
  <div className="section-head"><div><h2>管理中心</h2><p>连接、API 和客户端兼容</p></div></div>
  <div className="surface settings-card"><h3>MCP 连接地址</h3><p>在支持 MCP 的客户端使用自己的地址。Cloudflare 使用 OAuth，本地 Node 使用 Bearer。</p><code>{location.origin}/mcp</code><button onClick={()=>void copyEndpoint()}>{copyState||"复制地址"}</button></div>
  <div className="surface settings-card"><h3>API 密钥管理</h3><p>管理各提供商的安全密钥、免费确认与启停。密钥不展示、不发送给客户端。</p><a href="/setup" className="action-link">打开 API 管理 ›</a></div>
+ <div className="surface settings-card"><h3>星系中心</h3><p>自动识别实际连接的客户端，无法识别时显示 Solar MCP。可手动设置此浏览器的展示名称，不会切换模型或改变调用权限。</p><label>中心显示 <select className="search" aria-label="中心显示" value={centerMode} onChange={e=>selectCenter(e.target.value)}><option value="auto">自动识别（推荐）</option>{Object.entries(clientLabels).filter(([id])=>!["other","multi"].includes(id)).map(([id,label])=><option value={id} key={id}>{label}</option>)}</select></label><small>客户端名称由连接元数据报告，并非其内部模型版本或身份认证。</small></div>
  <div className="surface settings-card"><h3>客户端兼容</h3><div className="settings-row"><div><b>旧版独立模型工具</b><small>默认仅 3 个核心工具。开启后，旧客户端可使用当前已启用模型的 *_ask 入口。</small></div>{data?.settings&&<button className={"model-switch "+(data.settings.legacyTools?"on":"")} role="switch" aria-checked={data.settings.legacyTools} aria-label="旧版独立模型工具" disabled={settingsPending} onClick={()=>void toggleLegacy()}><span/></button>}</div>{settingsError&&<p role="alert" className="alert">{settingsError}</p>}<p>修改兼容设置或模型开关后，客户端可能需要刷新工具列表。不会启用收费模型。</p></div>
  <div className="surface settings-card"><h3>安全与会话</h3><p>仅监控此 MCP；提示词、回答及明文 API 密钥不会写入调用日志。关闭模型不会清除密钥、记录或冷却状态。</p><form method="post" action="/logout"><button type="submit">退出登录</button></form></div>
  </section>}

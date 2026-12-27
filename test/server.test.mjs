@@ -78,3 +78,18 @@ test('private web per-model preferences require authenticated same-origin writes
  assert.equal((await(await rpc(base,'tools/list')).json()).result.tools.length,3);
  assert.equal(network,0);
 });
+
+test("local authenticated handshake and model calls report only allowlisted display families",async t=>{
+ const base=await fixture(t,{GEMINI_API_KEY:"mock-client-key-00000",GEMINI_FREE_TIER_CONFIRMED:"true"},async()=>Response.json({candidates:[{content:{parts:[{text:"OK"}]}}]}));
+ await rpc(base,"initialize",{protocolVersion:"2025-11-25",clientInfo:{name:"Gemini CLI",version:"never-store-this"}});
+ await rpc(base,"tools/list");
+ let data=await(await fetch(base+"/api/monitor",{headers:auth})).json();
+ assert.equal(data.lastClient,"gemini");
+ await rpc(base,"tools/call",{name:"ask_model",arguments:{model:"gemini",prompt:"not-stored"}},{...auth,"user-agent":"Claude Code"});
+ data=await(await fetch(base+"/api/monitor",{headers:auth})).json();
+ assert.equal(data.lastClient,"claude");assert.equal(data.events[0].client_family,"claude");
+ assert.ok(!JSON.stringify(data).includes("never-store-this"));
+ await rpc(base,"initialize",{protocolVersion:"2025-11-25",clientInfo:{name:"unknown-secret-identity"}});
+ data=await(await fetch(base+"/api/monitor",{headers:auth})).json();assert.equal(data.lastClient,"other");
+ assert.ok(!JSON.stringify(data).includes("unknown-secret-identity"));
+});
