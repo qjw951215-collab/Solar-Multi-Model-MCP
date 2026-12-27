@@ -1,6 +1,8 @@
 # Solar MCP iOS 原生客户端使用教程（中文）
 
-> **当前为 iOS 测试版，不是 App Store 发行版。** 适用 iOS 16 及以上。已有独立版 Solar v2.1.0 的用户不用重新部署。所有新用户使用自己的 Cloudflare 账户、自己的 API Key；作者没有提供公用服务器或密钥。
+> 当前下载为 v2.1.0 Developer Preview（需自行签名），内嵌部署包为旧版。连接三工具新版源码服务器时，旧客户端需明确设置 `MCP_LEGACY_PER_MODEL_TOOLS=true`，按需设置分级（默认 stable）；推荐先部署最新版服务器，再连接 App。
+
+> **当前为 iOS Developer Preview（需自行签名），不是 App Store 发行版。** 适用 iOS 16 及以上。已有独立版 Solar v2.1.0 的用户不用重新部署。所有新用户使用自己的 Cloudflare 账户、自己的 API Key；作者没有提供公用服务器或密钥。
 
 ## 先看这里：MCP 地址和口令是什么？
 
@@ -30,7 +32,7 @@
 - **[直接下载 Solar MCP iOS 未签名测试 IPA（免登录）](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/download/v2.1.0/SolarMCP-iOS-beta-unsigned.ipa)**。下载原始 IPA 文件，不需要解压 GitHub Actions ZIP。[SHA256 校验文件](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/download/v2.1.0/SolarMCP-iOS-beta-unsigned.ipa.sha256)。
 - 用自己的合法签名证书、可用的签名安装工具或 Xcode 签名并安装到 iPhone。该 IPA 本身未签名，不能直接当 App Store 应用安装；并不附送证书。已持有证书的用户无需另买证书。
 - [原生 iOS 源码与构建说明](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/tree/ios-auto-deploy/ios) · [iPhone 17 Pro 深浅色真实模拟器截图](ios-appearance-preview.jpg)
-- IPA 与 SHA256 已附在仓库唯一公开发行版 v2.1.0（服务端稳定版）下，明确标注 iOS 测试版。旧 Actions 临时构建链接可能 404，不再作为下载入口。
+- IPA 与 SHA256 已附在仓库唯一公开发行版 v2.1.0（服务端稳定版）下，明确标注 iOS Developer Preview（需自行签名）。旧 Actions 临时构建链接可能 404，不再作为下载入口。
 
 ## 2. 已经部署了 Solar MCP（推荐直接登录）
 

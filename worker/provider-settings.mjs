@@ -3,7 +3,7 @@
  * neither browser reads nor MCP responses expose credentials. Worker secrets remain
  * the fallback for providers without overrides. Never allow arbitrary env assignment.
  */
-import { modelsStatus, extraFreeModels, validAMDKey, validNVIDIAKey } from '../lib/gemini-mcp.mjs';
+import { modelsStatus, extraFreeModels, validAMDKey, validNVIDIAKey } from '../lib/config-schema.mjs';
 const enc=new TextEncoder(), dec=new TextDecoder();
 const defs={
  gemini:{label:'Google AI Studio',key:'GEMINI_API_KEY',flags:['GEMINI_FREE_TIER_CONFIRMED'],models:['gemini','gemma_26','gemini_helium','gemini_hydrogen'],rule:'确认密钥来自 Google AI Studio 免费项目，未启用计费。',url:'https://aistudio.google.com/api-keys'},

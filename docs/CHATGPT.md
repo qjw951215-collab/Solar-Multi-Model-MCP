@@ -1,4 +1,4 @@
-# 将 Solar MCP 添加到 ChatGPT（v2.1 独立版）
+# 将 Solar MCP 添加到 ChatGPT（v2.2.0-dev 独立版）
 
 本仓库仅提供源码，**不是作者的共享 MCP 服务**。每人独立部署、使用自有密钥和访问口令。推荐 Cloudflare Workers HTTPS + OAuth，此版不依赖 ChatGPT Sites 托管。
 
@@ -16,7 +16,7 @@
 2. 名称填 `Solar 多模型助手`，描述可写「私人多模型 MCP，按授权调用本人免费 API」。
 3. 填自己的 HTTPS MCP 地址：`https://<你的-worker-domain>/mcp`，认证方式选 OAuth。不要选无认证，也不要把口令放在 URL。
 4. 阅读风险提示，创建插件，启动授权；核对客户端和回调域，输入自己的 MCP 访问口令，同意后点击页面「返回客户端」。授权持久化使用 OAuth 的 refresh token，不需将口令交给聊天内容。
-5. 检查发现的工具应为 39 个（36 个模型/提供商入口与 3 个状态工具）。创建、安装或连接后开启新对话，以 @ 选取自己的 Solar 插件；先运行状态检查。
+5. 检查发现的工具默认为 3 个核心工具（ask_model、cross_check、models_status）。创建、安装或连接后开启新对话，以 @ 选取自己的 Solar 插件；先运行状态检查。
 
 官方文档指出完整自定义 MCP 接入适用于符合条件的 Business/Enterprise/Edu 网页端及相关授权角色。个人账户可能有不同阶段的插件创建能力；以实际界面为准。移动端不能直接新建自定义 MCP；已有插件能否在移动端调用取决于账号/客户端支持。没有相关权限时不要绕过限制，可用兼容 OAuth/HTTP/stdio 的其他 MCP 客户端。不要将个人服务发布到公共插件目录或向其他人开放私有 API。
 
@@ -27,7 +27,7 @@
 ```
 
 ```text
-经我授权，调用 deepseek_ask，仅用一句非敏感的个人开发测试问题，输出 MCP_OK，并报告模型与用量。不要自动回退或调用收费模型。
+经我授权，明确启用 stable,flaky 后调用 ask_model（model: deepseek），仅用一句非敏感的个人开发测试问题，输出 MCP_OK，并报告模型与用量。不要自动回退或调用收费模型。
 ```
 
 监控网页显示真实的外部模型调用，不是 ChatGPT 内部模型路由。网站仅保存最近 7 天调用元数据；上游供应商另有各自的数据政策。不要发送密钥、个人信息、机密数据。ChatGPT 消耗与外部 API 免费额度是不同的；不承诺零 ChatGPT 用量。
@@ -44,3 +44,5 @@ Node/Docker 仅提供 HTTP Bearer 与 stdio（见 README）；Cloudflare Worker 
 English: Deploy your own Cloudflare Worker and configure your own keys at /setup. In an eligible ChatGPT web account, open Plugins, add a custom MCP server with your own HTTPS /mcp endpoint and OAuth, complete owner authorization and discover the tools. Test models_status first. Do not share your private endpoint or credentials. Account eligibility and client support vary; use a compatible client if custom MCP is unavailable.
 
 [Cloudflare 教程](CLOUDFLARE.md) · [AI 一键部署](AI-DEPLOY.md) · [返回首页](../README.md)
+
+默认仅启用 `MCP_ENABLED_TIERS=stable`、`MCP_LEGACY_PER_MODEL_TOOLS=false`；`models_status({include_disabled:true})` 查看完整 36 条路由。选择 `ask_model` 的 route_id 或使用 `cross_check`（2–3 家 stable 提供商）。兼容旧客户端才开启旧工具；不得将分级启用误认为已确认免费。升级 Worker 前应用 D1 迁移 0002；不运行真实冒烟，除非用户明确授权。

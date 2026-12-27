@@ -4,7 +4,7 @@
 
 ## 1. 创建自己的 Worker
 
-1. 在 GitHub fork [仓库](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP)，或从最新 [Release](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/latest) 获取源码并上传到自己的仓库。
+1. 在 GitHub fork [仓库](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP)，或从最新 [Release](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/tree/main) 获取源码并上传到自己的仓库。
 2. 在 [Cloudflare 控制台](https://dash.cloudflare.com/) 核实计划为 Workers Free，进入 Workers & Pages → Create application → Git repository，选择自己的部署仓库并仅授权该仓库。
 3. 在构建配置中填入：
 
@@ -34,6 +34,7 @@ npm run deploy:worker
 必须核实 D1 迁移均已应用：
 - `drizzle/0000_mcp_invocation_monitor.sql`：调用监控数据。
 - `drizzle/0001_solar_provider_settings.sql`：加密提供商配置。
+- `drizzle/0002_route_health.sql`：持久化路由冷却（升级现有实例先执行迁移）。
 
 若自动迁移未执行，用自己的授权终端运行 `npx wrangler d1 migrations apply solar-mcp-monitor --remote`，或在自己的 D1 控制台执行尚未应用的 SQL。迁移不可指向另一实例；不要重建现有数据库。
 
@@ -64,7 +65,7 @@ npm run deploy:worker
 
 按 [添加到 ChatGPT](CHATGPT.md) 配置自己的 HTTPS /mcp 地址及 OAuth。服务端支持 OAuth 2.1、PKCE、动态客户端注册和刷新令牌，绑定单一所有者；不信任客户端自称的身份头。
 
-先运行 `models_status`（仅配置、无模型推理）、`tools/list`（39 个工具）和 `free_models_status`（OpenRouter 当前目录/限额）。仅在明确授权后发起非敏感短测试，并在 /monitor 核对模型、耗时、Token、费用和实际成功/失败。测试失败不要换付费 API 或自动重试。网络、免费额度和上游可用性均可能改变。
+先运行 `models_status`（仅配置、无模型推理）、`tools/list`（3 个核心工具）。仅在明确授权后发起非敏感短测试，并在 /monitor 核对模型、耗时、Token、费用和实际成功/失败。测试失败不要换付费 API 或自动重试。网络、免费额度和上游可用性均可能改变。
 
 ## 5. 版本更新，而不是重新部署
 
@@ -81,3 +82,5 @@ English: Fork the project, deploy your own Workers Free instance with the Git in
 ### 免费额度面板
 
 登录 /monitor 后顶部显示剩余免费额度。AMD 与 OpenRouter 只读官方额度接口每两分钟更新；点击刷新不产生模型调用。豆包展示已确认累计硬上限（真实余量需打开官方控制台），Cloudflare 是共享每日 Neurons 上限而非剩余 Token，Google、Groq 等用官方额度入口核对。/api/quotas 必须具备网站所有者登录会话，OAuth MCP 令牌不授权浏览额度面板；不返回 API 密钥或供应商原始响应。
+
+默认仅启用 `MCP_ENABLED_TIERS=stable`、`MCP_LEGACY_PER_MODEL_TOOLS=false`；`models_status({include_disabled:true})` 查看完整 36 条路由。选择 `ask_model` 的 route_id 或使用 `cross_check`（2–3 家 stable 提供商）。兼容旧客户端才开启旧工具；不得将分级启用误认为已确认免费。升级 Worker 前应用 D1 迁移 0002；不运行真实冒烟，除非用户明确授权。

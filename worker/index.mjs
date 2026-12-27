@@ -1,6 +1,7 @@
 import {OAuthProvider,AuthorizationError} from '@cloudflare/workers-oauth-provider';
 import {monitoredMcp,monitorSnapshot,quotaSnapshot} from '../lib/mcp-monitor.mjs';
 import {loadProviderSettings,publicProviderStatus,applyProviderChange} from './provider-settings.mjs';
+import {validAccessToken} from '../lib/config-schema.mjs';
 import {settingsBody} from './settings-page.mjs';
 const owner='solar-owner';
 const scope='mcp:invoke';
@@ -11,7 +12,7 @@ const respond=(body,status=200,headers={})=>new Response(body,{status,headers:se
 const html=(title,body,status=200,headers={})=>respond('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+title+'</title><style>body{font:16px system-ui;background:#07101e;color:#e9f2ff;max-width:520px;margin:48px auto;padding:20px}a{color:#aaddff}input,button{font:inherit;padding:12px;border-radius:10px;border:1px solid #46627f}input:not([type=checkbox]){width:100%;box-sizing:border-box;background:#122238;color:white;margin:12px 0}label{display:block;margin-bottom:12px}input[type=checkbox]{accent-color:#b6dcff}button{background:#b6dcff;color:#14273e;margin-right:8px;cursor:pointer}p{line-height:1.6}small{color:#b2c6df}</style>'+body,status,{...Object.fromEntries(new Headers(headers)), 'Content-Type':'text/html; charset=utf-8'});
 const escape=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const hex=b=>Array.from(new Uint8Array(b),v=>v.toString(16).padStart(2,'0')).join('');
-const validToken=env=>typeof env.MCP_ACCESS_TOKEN==='string'&&env.MCP_ACCESS_TOKEN.length>=32;
+const validToken=validAccessToken;
 async function same(a,b){const A=new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(String(a??'')))),B=new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(String(b??''))));return crypto.subtle.timingSafeEqual?crypto.subtle.timingSafeEqual(A,B):A.reduce((d,x,i)=>d|(x^B[i]),0)===0}
 async function mac(secret,message){const key=await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);return hex(await crypto.subtle.sign('HMAC',key,enc.encode(message)))}
 const sessionCookie='__Host-solar_session';

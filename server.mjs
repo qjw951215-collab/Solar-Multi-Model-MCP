@@ -3,18 +3,19 @@ import {timingSafeEqual,createHmac} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {monitoredMcp,monitorSnapshot,quotaSnapshot} from './lib/mcp-monitor.mjs';
+import {validAccessToken} from './lib/config-schema.mjs';
 import {createDB} from './lib/sqlite.mjs';
 const localFile=(path)=>fileURLToPath(new URL(path,import.meta.url));
 function same(a,b){const x=Buffer.from(a||''),y=Buffer.from(b||'');return x.length===y.length&&timingSafeEqual(x,y)}
 const headers={"Cache-Control":"no-store, private","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","X-Frame-Options":"DENY","Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"};
 function html(title,body){return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+title+'</title><style>body{font:16px system-ui;background:#07101e;color:#e9f2ff;max-width:760px;margin:48px auto;padding:18px}a{color:#aaddff}input,button{padding:12px;border-radius:9px;font:inherit}input{width:min(90%,460px)}pre{white-space:pre-wrap;background:#16253b;padding:18px;border-radius:9px}</style>'+body}
 const login=html('Solar MCP 登录','<h1>🪐 Solar MCP</h1><p>输入你自己部署时生成的访问密钥。它不是模型 API Key。</p><form method="post" action="/login"><input type="password" name="token" autocomplete="current-password" required placeholder="MCP_ACCESS_TOKEN"><button type="submit">登录</button></form>');
-const setup=html('模型配置','<h1>Solar MCP · 模型配置</h1><p><a href="/monitor">返回太阳系监控</a></p><p>在你自己的服务器 .env 或 Secret 管理器中设置 API Key。网页不会显示、接收或存储模型密钥。</p><pre>GEMINI_API_KEY / GEMINI_FREE_TIER_CONFIRMED\nARK_API_KEY / ARK_FREE_ONLY_CONFIRMED\nOPENROUTER_API_KEY / OPENROUTER_EXPANDED_FREE_CONFIRMED\nAMD_API_KEY / AMD_FREE_TIER_CONFIRMED\nNVIDIA_TRIAL_TERMS_CONFIRMED\nNVIDIA_API_KEY / NVIDIA_DIRECT_FREE_CONFIRMED\nZAI_API_KEY / ZAI_FREE_TIER_CONFIRMED\nGROQ_API_KEY / GROQ_FREE_TIER_CONFIRMED\nCLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN / CLOUDFLARE_FREE_TIER_CONFIRMED</pre><p>确认各提供商免费额度后再启用；重启服务。OpenRouter 必须使用 0 美元限额。调用 models_status 查看配置，free_models_status 检查免费目录。</p><form method="post" action="/logout"><button>退出登录</button></form>');
+const setup=html('模型配置','<h1>Solar MCP · 模型配置</h1><p><a href="/monitor">返回太阳系监控</a></p><p>在你自己的服务器 .env 或 Secret 管理器中设置 API Key。网页不会显示、接收或存储模型密钥。</p><pre>GEMINI_API_KEY / GEMINI_FREE_TIER_CONFIRMED\nARK_API_KEY / ARK_FREE_ONLY_CONFIRMED\nOPENROUTER_API_KEY / OPENROUTER_EXPANDED_FREE_CONFIRMED\nAMD_API_KEY / AMD_FREE_TIER_CONFIRMED\nNVIDIA_TRIAL_TERMS_CONFIRMED\nNVIDIA_API_KEY / NVIDIA_DIRECT_FREE_CONFIRMED\nZAI_API_KEY / ZAI_FREE_TIER_CONFIRMED\nGROQ_API_KEY / GROQ_FREE_TIER_CONFIRMED\nCLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN / CLOUDFLARE_FREE_TIER_CONFIRMED</pre><p>确认各提供商免费额度后再启用；重启服务。OpenRouter 必须使用 0 美元限额。调用 models_status 查看配置，默认只启用 stable 路由；设置 MCP_ENABLED_TIERS=all 才允许所有分级。</p><form method="post" action="/logout"><button>退出登录</button></form>');
 const assets={'/app.js':['dist/app.js','text/javascript; charset=utf-8'],'/app.css':['dist/app.css','text/css; charset=utf-8']};
 async function bodyOf(req,limit=65536){let size=0;const chunks=[];for await(const c of req){size+=c.length;if(size>limit)throw Error('body too large');chunks.push(c)}return Buffer.concat(chunks)}
 export function makeServer(config=process.env,{fetcher=fetch,DB:providedDB}={}){
  const token=config.MCP_ACCESS_TOKEN?.trim();
- if(!token||token.length<32)throw Error('Set your own MCP_ACCESS_TOKEN (at least 32 random characters).');
+ if(!validAccessToken(config))throw Error('Set your own MCP_ACCESS_TOKEN (at least 32 random characters).');
  const owned=providedDB?null:createDB(config.DB_PATH),env={...config,DB:providedDB??owned.DB};
  // This cookie is a derived credential, not the access token or API key. No client identity header is trusted.
  const cookie=createHmac('sha256',token).update('solar-mcp-web-session-v1').digest('hex');

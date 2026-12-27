@@ -1,9 +1,9 @@
 <div align="center">
 
 # 🪐 Solar Multi-Model MCP
-**v2.1 独立版 · 多模型 MCP 聚合助手 · 太阳系实时调用监控**
+**v2.2.0-dev 源码 · 稳定性重构 · 多模型 MCP 聚合助手 · 太阳系实时调用监控**
 
-Bring your own API keys · Cloudflare Workers Free · Self-hosted MCP · Native iOS beta · Real-time quota dashboard
+Bring your own API keys · Cloudflare Workers Free · Self-hosted MCP · Native iOS Developer Preview · Real-time quota dashboard
 
 **一个私人 AI 星系，统一管理 36 个模型入口；免费额度优先，自己的服务器与密钥，手机也能使用。**
 
@@ -11,7 +11,7 @@ Bring your own API keys · Cloudflare Workers Free · Self-hosted MCP · Native 
 
 ## [⬇️ 直接下载 iPhone IPA / Download IPA](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/download/v2.1.0/SolarMCP-iOS-beta-unsigned.ipa)
 
-**v2.1.0 · iOS 16+ · 无签名测试版（需自行签名）**
+**v2.1.0 · iOS 16+ · Developer Preview（需自行签名）**
 
 [![Node.js](https://img.shields.io/badge/Node.js-24-339933?logo=node.js)](https://nodejs.org/)
 [![MCP](https://img.shields.io/badge/MCP-Model%20Context%20Protocol-171c2c)](https://modelcontextprotocol.io/)
@@ -27,11 +27,11 @@ Bring your own API keys · Cloudflare Workers Free · Self-hosted MCP · Native 
 
 > 网页监控效果示意图。首次使用没有调用记录，不生成虚假数据。监控的是本 MCP 的外部模型调用，不是 GPT 内部模型路由。
 
-### 原生 iPhone 客户端 · Native iOS beta
+### 原生 iPhone 客户端 · Native iOS Developer Preview
 
 ![iPhone 17 Pro 实际模拟器截图：原生会话和太阳系监控的浅色、深色模式](docs/ios-appearance-preview.jpg)
 
-以上为 iPhone 17 Pro / iOS 26.5 实际模拟器截图，模型为无网络调用的预览样例；iOS 16+ 无签名测试包需自行签名，暂无真机及全新账户真实部署验证。36 个模型入口，六款 Cloudflare Workers Free 可在 App 新部署后自动绑定；其他模型须使用自己的合规免费密钥。
+以上为 iPhone 17 Pro / iOS 26.5 实际模拟器截图，模型为无网络调用的预览样例；iOS 16+ Developer Preview 无签名测试包需自行签名，暂无真机及全新账户真实部署验证。36 个模型入口，六款 Cloudflare Workers Free 可在 App 新部署后自动绑定；其他模型须使用自己的合规免费密钥。
 
 ## 🚀 三平台一键部署（不会搭服务器也可以）
 
@@ -62,12 +62,44 @@ https://<你的 Worker 名称>.<你的 Workers 子域>.workers.dev/mcp
 ## 功能 / Features
 
 用自己的 API Key，将 Gemini、DeepSeek、NVIDIA Nemotron、Groq、智谱、豆包、Gemma、Qwen、GPT-OSS 等接入同一个 MCP，选择模型进行独立分析和交叉验证。
-- 8 家提供商可管理（智谱直连密钥保留备用）、36 个固定模型/提供商入口，39 个 MCP 工具（3 个状态工具）。
+- 8 家提供商可管理（智谱直连密钥保留备用）、36 个固定模型/提供商路由，默认仅 3 个核心工具、5 条 stable 候选路由（仍须免费确认）。
 - 官方直连优先；OpenRouter 固定免费模型，检查零美元限额、免费目录和端点健康。无付费回退、自动重试或联网搜索。
 - 精简太阳系视图，默认只展示活动模型及最近 3 条调用；可展开全部模型、全部记录、行星详情，查看耗时、Token、费用与最近 7 天历史。每 2.5 秒刷新。
 - 免费额度面板：AMD 实时日点数及已用 Token、OpenRouter 实时日请求余额；豆包 40 万累计硬上限（非剩余余额）、Cloudflare 10,000 Neurons 日上限；Google、Groq 等提供官方额度入口。未报告的余额显示未知，不拿本地统计冒充账户余额。每 2 分钟只读刷新，也可手动刷新，不发起推理。
 - 单用户独立实例；Worker D1 / 本机 SQLite 记录元数据，不记录问题、答案或密钥。Worker 网页提供独立加密密钥管理。
 - HTTP MCP 与 stdio 桥接，Node.js 24 / Docker 自托管。未附送任何密钥，也不承诺第三方永久免费。
+
+## 首装推荐：3 个核心工具 + stable
+
+默认 `MCP_ENABLED_TIERS=stable`，`MCP_LEGACY_PER_MODEL_TOOLS=false`。36 条路由仍保留，只有以下 5 条 stable 候选可调用；并不表示已配置或保证长期免费：
+
+| route_id | 提供商 | 模型 |
+|---|---|---|
+| gemini | gemini | Gemini Flash-Lite |
+| nim_bolt | nvidia | NVIDIA NIM Bolt E4B（需开发者账号验证） |
+| qwen_38 | groq | Qwen 3.8 |
+| gpt_oss_20b | groq | GPT-OSS 20B |
+| cf_llama_33 | cloudflare | Llama 3.3 70B |
+
+- `models_status({include_disabled:true})`：查看全部路由、tier、免费确认、冷却及配额说明，不发起推理或额外上游探针。
+- `ask_model({model:"gemini",provider:"gemini",prompt:"非敏感测试问题"})`：单次指定路由；model 可用 route_id 或无歧义的官方模型 ID，provider 使用 provider_id。
+- `cross_check({prompt:"非敏感问题",targets:["gemini","qwen_38"],max_models:2})`：并发仅 2–3 家各不相同且可用的 stable 提供商，不足两家则拒绝，绝不重试或回退。
+
+如需其他模型，明确将 `MCP_ENABLED_TIERS` 改为 `stable,flaky` 或 `all`（无效值拒绝全部路由）；flaky 包含共享点数/易限流路由，experimental 包含一次性或实验入口。修改 Node .env 后重启，Worker 在 Settings → Variables 中设置同名变量。网页对未允许路由显示 disabled_by_tier 对应的「分级未启用」。其他路由不会因 tier 启用而自动授权付费。旧客户端需要 `MCP_LEGACY_PER_MODEL_TOOLS=true`，旧 36 个 *_ask 按启用分级曝光；历史两种状态方法也可兼容直接调用。设为 all 且打开兼容开关时工具列表为 39 项（3+36）。
+
+**iOS Developer Preview**：上方 IPA 是已发布 v2.1.0 的无签名预览，尚非新版三工具客户端。连接新版服务器时若需旧模型调用，请开启上述兼容开关，只启用自己允许的 tier。App 内嵌部署包仍是 v2.1.0；建议按本 README 用最新版源码部署服务器，再用预览 App 连接。
+
+### 自动冷却与手动冒烟
+
+SQLite 与 D1 共用 route_health，仅保存路由 ID、失败次数、HTTP 状态和时间。429 冷却 10 分钟；401/403 冷却 6 小时；404 冷却 24 小时；5xx/网络错误连续三次冷却 30 分钟。成功清零，冷却期完全拦截，不自动探针或重试。D1 原有实例升级前应用 `drizzle/0002_route_health.sql`（SQLite 启动自动迁移）。数据库不可用时拒绝新的推理，以免绕过冷却。
+
+可选真实冒烟（仅维护者手工执行，使用自身已确认免费额度）：
+
+```bash
+npm run smoke:live -- --confirm-live
+```
+
+脚本仅调用已配置、允许且不在冷却中的 stable 路由，每条一次，输出上限 8 tokens；报告状态、延迟，不输出答案、提示词或密钥。不进入 CI。
 
 ## 快速部署
 
@@ -134,7 +166,7 @@ docker compose ps
 
 直接 API 的免费确认依赖自己的账户真实免费保护，不是实时账单核验。上游价格和配额可能变化，不能确认则禁用。ChatGPT 客户端使用额度是独立问题。
 
-### 模型入口
+### 模型入口（括号内为旧工具名称；新版使用去掉 _ask 的 route_id）
 | 路径 | 模型 / 工具 |
 |---|---|
 | Google | Gemini 3.5 Flash-Lite (gemini_ask)、Gemma 4 26B (gemma_26_ask)、Gemini Helium (gemini_helium_ask)、Gemini Hydrogen (gemini_hydrogen_ask) |
@@ -175,7 +207,7 @@ GLM 5.3 Flash 是独立轻快版本，非 GLM 5.3 完整模型；后者目前仍
 
 保持 HTTP 服务运行，stdio 桥接同一实例，使网页同步记录。本地 Node/Docker 版仅支持 Bearer 和 stdio；Cloudflare Workers 独立版支持 OAuth 2.1；若 ChatGPT 账号有自定义 MCP 权限，直接通过 [ChatGPT 连接教程](docs/CHATGPT.md) 使用自己的 HTTPS /mcp 端点。不要把无鉴权端点公开，不保证各套餐均支持自定义 MCP。
 
-先调用 models_status（不访问外部 API）、gemini_status（不推理）、free_models_status（查询实际 OpenRouter 限额/目录，不推理）。需要独立分析时，经用户同意调用指定 *_ask，参数 {"prompt":"非敏感问题"}。
+先调用 `models_status`（不访问外部 API），然后经用户同意使用 `ask_model` / `cross_check`。
 
 ## 测试与维护
 
@@ -185,13 +217,13 @@ npm test
 npm run test:worker
 ```
 
-v2.1.0 含 102 项自动化测试与 Worker 集成测试；模拟测试不消耗模型额度，涵盖免费拦截、授权、SQLite/D1、监控、密钥隔离及 stdio。维护者已真实验证 AMD DeepSeek 返回 MCP_OK，单次测试报告 $0；其他账号和模型仍需自己验证。源代码：lib/gemini-mcp.mjs 适配模型，lib/mcp-monitor.mjs 记录元数据，server.mjs 鉴权和 HTTP，stdio.mjs 桥接，web/ 响应式 React/SVG 网页。密钥及数据库不提交。
+当前源码（2.2.0-dev）含 114 项路由分级、参数校验、熔断和安全回归自动化测试与 Worker 集成测试；模拟测试不消耗模型额度，涵盖免费拦截、授权、SQLite/D1、监控、密钥隔离及 stdio。维护者已真实验证 AMD DeepSeek 返回 MCP_OK，单次测试报告 $0；其他账号和模型仍需自己验证。源代码：lib/gemini-mcp.mjs 适配模型，lib/mcp-monitor.mjs 记录元数据，server.mjs 鉴权和 HTTP，stdio.mjs 桥接，web/ 响应式 React/SVG 网页。密钥及数据库不提交。
 
 上游改价或下架时请重新核实再启用。欢迎 Star / Fork 和不含私人信息的兼容反馈。
 
 ## English
 
-**Solar Multi-Model MCP** is a bring-your-own-key MCP server with a solar-system visualization of real external model invocations. v2.1 recommends a private Cloudflare Worker with OAuth and encrypted write-only web key setup. Use your own Google AI Studio, Volcengine Ark, OpenRouter, NVIDIA NIM, Z.ai, Groq, AMD Radeon Cloud or Cloudflare Workers AI free-tier credentials. No billing enablement, paid fallback or auto-retries. There are 36 model/provider entry points (32 distinct models) and 39 tools; upstream availability and prices change, so no perpetual-free guarantee. The owner-only quota panel reads live AMD points and OpenRouter daily requests; other providers show verified limits or links instead of invented balances. It does not inspect GPT internal routing.
+**Solar Multi-Model MCP** is a bring-your-own-key MCP server with a solar-system visualization of real external model invocations. Current source recommends a private Cloudflare Worker with OAuth and encrypted write-only web key setup. Use your own Google AI Studio, Volcengine Ark, OpenRouter, NVIDIA NIM, Z.ai, Groq, AMD Radeon Cloud or Cloudflare Workers AI free-tier credentials. No billing enablement, paid fallback or auto-retries. There are 36 model/provider entry points (32 distinct models) and 3 default tools; upstream availability and prices change, so no perpetual-free guarantee. The owner-only quota panel reads live AMD points and OpenRouter daily requests; other providers show verified limits or links instead of invented balances. It does not inspect GPT internal routing.
 
 Quick start: clone, copy .env.example to private .env, set a strong MCP_ACCESS_TOKEN and verified free-tier flags, run npm ci, npm run build, npm test and npm start. Dashboard: http://127.0.0.1:8787/monitor. MCP: http://127.0.0.1:8787/mcp with Bearer authentication. A stdio bridge, Docker Compose and OAuth-protected Cloudflare Workers deployment are included. Keep localhost by default; require authenticated HTTPS for remote hosting. Clients requiring OAuth need a supported authentication integration. Read [AI deployment prompt](docs/AI-DEPLOY.md) and [security](SECURITY.md). No prompts or answers in monitoring logs; Cloudflare web-managed API credentials are separately encrypted at rest in a dedicated D1 settings table and never returned to the browser or MCP clients.
 

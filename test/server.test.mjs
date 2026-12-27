@@ -15,11 +15,11 @@ async function fixture(t,vars={},fetcher=()=>{throw Error('unexpected external c
 }
 const rpc=(base,method,params={},headers=auth)=>fetch(base+'/mcp',{method:'POST',headers,body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});
 test('fail closed without strong access token',()=>assert.throws(()=>makeServer({MCP_ACCESS_TOKEN:'short'})));
-test('MCP Bearer authentication and forged identity rejection; 39 tools listed',async t=>{
+test('MCP Bearer authentication and forged identity rejection; 3 tools listed',async t=>{
  const base=await fixture(t);
  assert.equal((await rpc(base,'tools/list',{}, {'content-type':'application/json','x-solar-verified-owner':'local-owner'})).status,401);
  assert.equal((await rpc(base,'tools/list',{}, {...auth,origin:'https://evil.invalid'})).status,403);
- const r=await (await rpc(base,'tools/list')).json();assert.equal(r.result.tools.length,39);
+ const r=await (await rpc(base,'tools/list')).json();assert.equal(r.result.tools.length,3);
  assert.equal((await rpc(base,'initialize',{protocolVersion:'2025-11-25'})).status,200);
  assert.equal((await fetch(base+'/api/monitor')).status,401);
  const snap=await(await fetch(base+'/api/monitor',{headers:auth})).json();assert.equal(snap.models.length,36);assert.equal(snap.events.length,0);
@@ -37,8 +37,8 @@ test('web password login, cookie not allowed to dispatch MCP, assets protected',
 });
 test('disabled call recorded without outbound network; mock authorized call records one real dispatch',async t=>{
  const base=await fixture(t,{GEMINI_API_KEY:'mock-fake-key-00000',GEMINI_FREE_TIER_CONFIRMED:'true'},async()=>Response.json({candidates:[{content:{parts:[{text:'TEST_ONLY'}]}}],usageMetadata:{promptTokenCount:8,candidatesTokenCount:4}}));
- const blocked=await(await rpc(base,'tools/call',{name:'doubao_ask',arguments:{prompt:'synthetic'}})).json();assert.equal(blocked.result.isError,true);
- const good=await(await rpc(base,'tools/call',{name:'gemini_ask',arguments:{prompt:'synthetic'}})).json();assert.equal(good.result.isError,undefined);
+ const blocked=await(await rpc(base,'tools/call',{name:'ask_model',arguments:{model:'doubao',prompt:'synthetic'}})).json();assert.equal(blocked.result.isError,true);
+ const good=await(await rpc(base,'tools/call',{name:'ask_model',arguments:{model:'gemini',prompt:'synthetic'}})).json();assert.equal(good.result.isError,undefined);
  const d=await(await fetch(base+'/api/monitor',{headers:auth})).json();assert.equal(d.stats.calls,1);assert.equal(d.stats.blocked,1);assert.equal(d.stats.inputTokens,8);assert.ok(!JSON.stringify(d).includes('TEST_ONLY'));assert.ok(!JSON.stringify(d).includes('synthetic'));
 });
 test('stdio forwards client list to same server',async t=>{
@@ -46,7 +46,7 @@ test('stdio forwards client list to same server',async t=>{
  const child=spawn(process.execPath,['stdio.mjs'],{env:{...process.env,MCP_ACCESS_TOKEN:token,MCP_URL:base+'/mcp'},stdio:['pipe','pipe','pipe']});
  let output='';child.stdout.on('data',v=>output+=v);
  child.stdin.end(JSON.stringify({jsonrpc:'2.0',id:18,method:'tools/list'})+'\n');
- const [code]=await once(child,'exit');assert.equal(code,0);assert.equal(JSON.parse(output).result.tools.length,39);
+ const [code]=await once(child,'exit');assert.equal(code,0);assert.equal(JSON.parse(output).result.tools.length,3);
 });
 
 test('quota endpoint requires owner and returns only safe allowance metadata, never inference',async t=>{
