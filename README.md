@@ -23,9 +23,9 @@ Bring your own API keys · Cloudflare Workers Free · Self-hosted MCP · Native 
 
 </div>
 
-![太阳系监控界面效果图](docs/solar-preview.svg)
+![精简太阳系监控界面实测预览](docs/web-panel-preview.jpg)
 
-> 网页监控效果示意图。首次使用没有调用记录，不生成虚假数据。监控的是本 MCP 的外部模型调用，不是 GPT 内部模型路由。
+> 新版网页为 390px 手机视口实际浏览器截图，使用合成测试数据，不含任何用户真实调用记录；正式网页首次使用没有调用记录，不生成虚假数据。监控的是本 MCP 的外部模型调用，不是 GPT 内部模型路由。
 
 ### 原生 iPhone 客户端 · Native iOS Developer Preview
 
@@ -64,7 +64,7 @@ https://<你的 Worker 名称>.<你的 Workers 子域>.workers.dev/mcp
 用自己的 API Key，将 Gemini、DeepSeek、NVIDIA Nemotron、Groq、智谱、豆包、Gemma、Qwen、GPT-OSS 等接入同一个 MCP，选择模型进行独立分析和交叉验证。
 - 8 家提供商可管理（智谱直连密钥保留备用）、36 个固定模型/提供商路由，默认仅 3 个核心工具、5 条 stable 候选路由（仍须免费确认）。
 - 官方直连优先；OpenRouter 固定免费模型，检查零美元限额、免费目录和端点健康。无付费回退、自动重试或联网搜索。
-- 精简太阳系视图，默认只展示活动模型及最近 3 条调用；可展开全部模型、全部记录、行星详情，查看耗时、Token、费用与最近 7 天历史。每 2.5 秒刷新。
+- 精简太阳系视图，默认显示 5 个主力模型及实时活动，概要只展示最新一条调用；其他模型和记录在独立标签页，查看耗时、Token、费用与最近 7 天历史。每 2.5 秒刷新。
 - 免费额度面板：AMD 实时日点数及已用 Token、OpenRouter 实时日请求余额；豆包 40 万累计硬上限（非剩余余额）、Cloudflare 10,000 Neurons 日上限；Google、Groq 等提供官方额度入口。未报告的余额显示未知，不拿本地统计冒充账户余额。每 2 分钟只读刷新，也可手动刷新，不发起推理。
 - 单用户独立实例；Worker D1 / 本机 SQLite 记录元数据，不记录问题、答案或密钥。Worker 网页提供独立加密密钥管理。
 - HTTP MCP 与 stdio 桥接，Node.js 24 / Docker 自托管。未附送任何密钥，也不承诺第三方永久免费。
@@ -88,6 +88,9 @@ https://<你的 Worker 名称>.<你的 Workers 子域>.workers.dev/mcp
 如需其他模型，明确将 `MCP_ENABLED_TIERS` 改为 `stable,flaky` 或 `all`（无效值拒绝全部路由）；flaky 包含共享点数/易限流路由，experimental 包含一次性或实验入口。修改 Node .env 后重启，Worker 在 Settings → Variables 中设置同名变量。网页对未允许路由显示 disabled_by_tier 对应的「分级未启用」。其他路由不会因 tier 启用而自动授权付费。旧客户端需要 `MCP_LEGACY_PER_MODEL_TOOLS=true`，旧 36 个 *_ask 按启用分级曝光；历史两种状态方法也可兼容直接调用。设为 all 且打开兼容开关时工具列表为 39 项（3+36）。
 
 **iOS Developer Preview**：上方 IPA 是已发布 v2.1.0 的无签名预览，尚非新版三工具客户端。连接新版服务器时若需旧模型调用，请开启上述兼容开关，只启用自己允许的 tier。App 内嵌部署包仍是 v2.1.0；建议按本 README 用最新版源码部署服务器，再用预览 App 连接。
+
+### Web 管理面板
+首页以 GPT/MCP 为太阳，仅显示主力行星、真实活动模型和上一实际调用模型（最多 8 颗）；实时调用亮起动态实线，空闲时显示清晰标注的历史虚线（非 GPT 内部路由），额度、模型和记录分开查看。模型页可搜索，并逐个启停；关闭模型不删除密钥、历史或冷却状态。启用默认分级之外的单个模型需要确认，**仅该路由**被明确加入允许范围，其他同级模型仍保持原状态。任何模型仍须通过原有 Key、免费条件及冷却检查。管理中心提供专属 MCP 地址复制、API 密钥管理入口、旧版工具兼容开关和退出登录。Cloudflare 的密钥继续加密保存在 D1；本地版从自己的 .env 管理密钥。网页操作需登录和同源校验，路由及兼容开关保存在 SQLite/D1，重启不丢失。升级 Worker 时先应用 `drizzle/0003_route_preferences.sql`。
 
 ### 自动冷却与手动冒烟
 
@@ -217,7 +220,7 @@ npm test
 npm run test:worker
 ```
 
-当前源码（2.2.0-dev）含 115 项路由分级、参数校验、熔断和安全回归自动化测试与 Worker 集成测试；模拟测试不消耗模型额度，涵盖免费拦截、授权、SQLite/D1、监控、密钥隔离及 stdio。维护者已真实验证 AMD DeepSeek 返回 MCP_OK，单次测试报告 $0；其他账号和模型仍需自己验证。源代码：lib/gemini-mcp.mjs 适配模型，lib/mcp-monitor.mjs 记录元数据，server.mjs 鉴权和 HTTP，stdio.mjs 桥接，web/ 响应式 React/SVG 网页。密钥及数据库不提交。
+当前源码（2.2.0-dev）含 116 项路由分级、参数校验、熔断和安全回归自动化测试与 Worker 集成测试；模拟测试不消耗模型额度，涵盖免费拦截、授权、SQLite/D1、监控、密钥隔离及 stdio。维护者已真实验证 AMD DeepSeek 返回 MCP_OK，单次测试报告 $0；其他账号和模型仍需自己验证。源代码：lib/gemini-mcp.mjs 适配模型，lib/mcp-monitor.mjs 记录元数据，server.mjs 鉴权和 HTTP，stdio.mjs 桥接，web/ 响应式 React/SVG 网页。密钥及数据库不提交。
 
 上游改价或下架时请重新核实再启用。欢迎 Star / Fork 和不含私人信息的兼容反馈。
 

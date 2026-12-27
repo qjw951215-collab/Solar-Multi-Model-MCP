@@ -20,7 +20,7 @@ export function settingsBody(providers,state,message=''){
     '<label>重新验证访问口令<input name="token" type="password" autocomplete="current-password" minlength="32" required placeholder="输入独立站访问口令"></label>'+
     '<div class="buttons"><button name="action" value="save">保存并启用</button><button class="secondary" name="action" value="disable">停用提供商</button></div>'+restore+'</form>':
     '<p class="rule">管理员尚未启用网页加密存储，现有密钥无法在这里修改。</p>';
-  return '<details class="card"><summary><span class="provider"><strong>'+esc(p.label)+'</strong><small>'+p.models.length+' 款模型 · '+esc(p.source)+'</small></span><span class="badge '+(p.enabled?'on':'off')+'">'+status+'</span><span class="chevron">›</span></summary><div class="inside"><div class="models">'+detail+'</div><small>仅表示配置及启用状态，不代表上游实时可用。实际调用结果见监控。</small>'+form+'<p class="providerLink"><a href="'+esc(p.url)+'" rel="noreferrer" target="_blank">前往官方密钥管理 ↗</a></p></div></details>';
+  return '<details class="card"><summary><span class="provider"><strong>'+esc(p.label)+'</strong><small>'+p.models.length+' 款模型 · '+esc(p.source)+'</small></span><span class="badge '+(p.enabled?'on':'off')+'">'+status+'</span><span class="chevron">›</span></summary><div class="inside"><div class="models">'+detail+'</div><small>这里只显示提供商免费条件的配置；实际路由是否启用、是否冷却，请在监控的「模型」页查看。</small>'+form+'<p class="providerLink"><a href="'+esc(p.url)+'" rel="noreferrer" target="_blank">前往官方密钥管理 ↗</a></p></div></details>';
  }).join('');
  const active=providers.filter(p=>p.enabled).length;
  const models=providers.reduce((n,p)=>n+p.models.filter(m=>m.ready).length,0);
@@ -42,11 +42,12 @@ export function settingsBody(providers,state,message=''){
  .edit .check{display:flex;align-items:flex-start;gap:8px;line-height:1.55}.check input{margin-top:4px;width:17px;height:17px;flex-shrink:0}.rule{font-size:13px;color:#a9bfd7;line-height:1.55}
  .buttons{display:flex;gap:8px}.buttons button{flex:1;margin:0;min-height:44px}.secondary{background:#203349;color:#b9d9f4;border-color:#38526c}.restore{border-top:1px dashed #38526c;margin-top:16px;padding-top:12px}.restore button{width:100%}
  .providerLink{margin:16px 0 0;font-size:13px}.foot{font-size:13px;color:#96afcb;padding:12px 0}.logout{background:transparent;color:#9db8d7;border-color:#34516e}
+ @media(prefers-color-scheme:light){body{background:#f2f5fa;color:#172638}.topnav,a{color:#205e9c}.hero,.card{background:#fff;border-color:#dce5ee}.row div,.inside{border-color:#e7edf3}.row strong,h1+small{color:#172638}.hero p,.provider small,.edit label,.rule,.foot{color:#526579}.model{background:#e8eef6;color:#263d56}.edit label input:not([type=checkbox]){background:#f4f7fb;color:#172638;border-color:#bbcbdc}.secondary,.logout{background:#e8eef6;color:#205e9c;border-color:#c5d2e0}.chevron{color:#526579}.badge.off{background:#e3eaf2;color:#526579}}
  @media(max-width:370px){body{padding:14px 10px}h1{font-size:22px}summary{padding:12px;gap:6px}.provider strong{font-size:15px}}
  </style>
  <header><div><small>SOLAR MCP · 私人管理</small><h1>API 密钥管理</h1></div><a class="topnav" href="/monitor">返回监控</a></header>
  ${message?'<p class="'+(message==='saved'?'success':'alert')+'">'+esc(message==='saved'?'操作已保存。模型配置已更新。':reasons[message]||'操作未完成，请重试。')+'</p>':''}
  ${state.error?'<p class="alert">加密存储异常，所有模型已安全停用。请检查 Worker 密钥和数据库。</p>':''}
- <section class="hero"><div class="row"><div><strong>${providers.length}</strong><small>提供商</small></div><div><strong>${active}/${providers.length}</strong><small>已启用</small></div><div><strong>${models}/${providers.reduce((n,p)=>n+p.models.length,0)}</strong><small>模型可调用配置</small></div></div><p>每家提供商共享一套 API Key。密钥只写不读，网页不会回显；新密钥在服务器端加密保存。每次修改都需要你的访问口令。免费条件需由所有者核实；模型上游不可用时不会转为收费模型。</p></section>
+ <section class="hero"><div class="row"><div><strong>${providers.length}</strong><small>提供商</small></div><div><strong>${active}/${providers.length}</strong><small>已启用</small></div><div><strong>${models}/${providers.reduce((n,p)=>n+p.models.length,0)}</strong><small>已确认免费配置</small></div></div><p>每家提供商共享一套 API Key。单个模型启停请返回监控「模型」页。密钥只写不读，网页不会回显；新密钥在服务器端加密保存。每次修改都需要你的访问口令。免费条件需由所有者核实；模型上游不可用时不会转为收费模型。</p></section>
  ${cards}<p class="foot">MCP 与监控地址保持不变。不要将密钥或口令粘贴至对话、截图或公共仓库。恢复功能仅用于本站，原 Cloudflare Worker Secrets 不会被修改。</p><form method="post" action="/logout"><button class="logout">退出登录</button></form>`;
 }

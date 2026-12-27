@@ -2,6 +2,7 @@
 import {existsSync} from "node:fs";
 import {createDB} from "../lib/sqlite.mjs";
 import {routeStatuses,validAccessToken} from "../lib/config-schema.mjs";
+import {loadRoutePreferences} from "../lib/route-preferences.mjs";
 import {readRouteHealth} from "../lib/route-health.mjs";
 import {monitoredMcp} from "../lib/mcp-monitor.mjs";
 if(existsSync(".env"))process.loadEnvFile(".env");
@@ -16,7 +17,7 @@ if(!validAccessToken(process.env)){
 const {DB,close}=createDB(process.env.DB_PATH);
 const env={...process.env,DB,INTERNAL_SMOKE_MAX_TOKENS:8};
 try{
- const status=routeStatuses(env,await readRouteHealth(DB));
+ const status=routeStatuses(await loadRoutePreferences(env),await readRouteHealth(DB));
  const stable=Object.values(status).filter(r=>r.tier==="stable"&&r.ready);
  console.log("Eligible stable routes:",stable.length,"(one request per route, max output 8 tokens)");
  if(!stable.length)console.log("No configured enabled stable routes outside cooldown.");

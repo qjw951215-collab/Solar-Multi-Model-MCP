@@ -1,83 +1,155 @@
 "use client";
 import {useEffect,useState,useMemo,useCallback} from "react";
-type Model={tool:string;model:string;label:string;short:string;provider:string;group:string;configured:boolean;tier?:string;state?:string;health?:{cooldown_seconds:number}};
+import {routes} from "../lib/config-schema.mjs";
+type Model={tool:string;model:string;label:string;short:string;provider:string;group:string;configured:boolean;keyConfigured?:boolean;ownerEnabled?:boolean;enabledByTier?:boolean;tierOptIn?:boolean;tier?:string;state?:string;health?:{cooldown_seconds:number}};
 type Event={id:string;tool:string;model:string;provider:string;state:string;started_at:number;updated_at:number;dispatched:number;duration_ms:number|null;input_tokens:number|null;output_tokens:number|null;cost_usd:number|null;error_code:string|null};
 type Stats={attempts:number;calls:number;success:number;errors:number;blocked:number;inputTokens:number;outputTokens:number;inputReported:number;outputReported:number;knownCostUSD:number|null;costReported:number};
 type Quota={id:string;provider:string;url:string;note:string;state:string;unit?:string;limit?:number;used?:number;remaining?:number;usedTokens?:number|null;reset?:string;zeroDollarLimit?:boolean;local24h?:{calls:number;inputTokens:number|null;outputTokens:number|null}|null};
 type QuotaData={providers:Quota[];serverTime:number};
-type Snapshot={models:Model[];events:Event[];latest:Event[];stats:Stats;serverTime:number;historyDays:number};
+type Snapshot={models:Model[];events:Event[];latest:Event[];stats:Stats;serverTime:number;historyDays:number;settings?:{legacyTools:boolean}};
+type Tab="overview"|"models"|"quota"|"history"|"settings";
+const tabs:{id:Tab;label:string}[]=[{id:"overview",label:"星系"},{id:"models",label:"模型"},{id:"quota",label:"额度"},{id:"history",label:"记录"}];
 const labels:Record<string,string>={checking:"检查额度",running:"调用中",success:"成功",error:"失败",blocked:"已拦截",interrupted:"中断"};
 const colors:Record<string,string>={"Google AI Studio":"#87bfff","火山方舟":"#ffa978","Z.ai":"#c5adff","Groq":"#68e2c4","Cloudflare Workers AI":"#fc9567","OpenRouter":"#abb5e9","AMD Radeon Cloud":"#ef7777","NVIDIA NIM":"#8bd460"};
+const tiers=[{id:"stable",label:"主力模型",desc:"优先使用的稳定免费路由"},{id:"flaky",label:"备用模型",desc:"可能限流或共享免费额度"},{id:"experimental",label:"实验模型",desc:"试用、实验或可用性不稳定"}];
 const fmt=(n?:number|null)=>n==null?"—":n.toLocaleString("zh-CN");
 const cost=(n?:number|null)=>n==null?"未报告":n===0?"$0":"$"+n.toFixed(8).replace(/0+$/,"");
 const duration=(n?:number|null)=>n==null?"—":n<1000?n+" ms":(n/1000).toFixed(2)+" s";
 const clock=(n:number)=>new Date(n).toLocaleTimeString("zh-CN",{hour12:false});
 const stateLabel=(e?:Event)=>!e?"暂无记录":e.error_code==="HTTP_429"?"暂时限流":e.error_code==="HTTP_503"?"暂不可用":e.error_code==="PRECHECK_BLOCKED"?"免费检查拦截":labels[e.state]??e.state;
 const active=(e?:Event)=>!!e&&["checking","running"].includes(e.state);
-const stars=Array.from({length:60},(_,i)=>({x:(31+i*137.31)%640,y:(17+i*87.19)%610,r:i%9===0?1.4:.6,opacity:(i%8+2)/13}));
+const tierOf=(m:Model)=>m.tier??(routes as Record<string,{tier:string}>)[m.tool]?.tier??"experimental";
+const modelState=(m:Model,e?:Event)=>m.state==="disabled_by_owner"?"已关闭":m.state==="disabled_by_tier"?"未启用":m.state==="cooldown"?"冷却中":m.state==="not_confirmed"?"待确认":m.state==="unconfigured"?"未配置":active(e)?stateLabel(e):m.configured?"可调用":"未配置";
+const stateClass=(m:Model,e?:Event)=>m.state==="cooldown"?"blocked":m.state==="disabled_by_owner"||m.state==="disabled_by_tier"||m.state==="not_confirmed"?"muted":active(e)?"running":m.configured?"success":"muted";
+const stars=Array.from({length:34},(_,i)=>({x:(31+i*137.31)%640,y:(17+i*87.19)%480,r:i%9===0?1.3:.65,opacity:(i%7+2)/16}));
 const units:Record<string,string>={requests:"次",points:"点",tokens:"Token",neurons:"Neurons"};
 const qfmt=(n?:number|null,u?:string)=>n==null?"—":u==="points"?n.toLocaleString("zh-CN",{maximumFractionDigits:8}):fmt(n);
+function Icon({id}:{id:string}){
+ const paths:Record<string,React.ReactNode>={overview:<><circle cx="12" cy="12" r="3"/><ellipse cx="12" cy="12" rx="10" ry="5" transform="rotate(-35 12 12)"/></>,models:<><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></>,quota:<><rect x="3" y="6" width="17" height="12" rx="3"/><path d="M22 10v4M7 10v4m4-4v4m4-4v4"/></>,history:<><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></>};
+ return <svg className="nav-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[id]}</svg>;
+}
 function QuotaRow({q}:{q:Quota}){
  const live=q.state==="live",unit=units[q.unit??""]??"",local=q.local24h;
  const observed=local&&(local.inputTokens!=null||local.outputTokens!=null)?fmt((local.inputTokens??0)+(local.outputTokens??0))+" Token":"暂无已报告 Token";
- const primary=live?qfmt(q.remaining,q.unit)+" "+unit:q.state==="limit_only"?qfmt(q.limit,q.unit)+" "+unit:q.state==="unconfigured"?"未配置":q.state==="disabled"?"未启用":q.state==="standby"?"备用":q.state==="unavailable"?"暂无法读取":q.state==="unprotected"?"非零美元限额":"查看官方额度";
- return <article className="quota-row">
- <div className="quota-title"><b>{q.provider}</b><a href={q.url} target="_blank" rel="noreferrer">官方额度 ↗</a></div>
- <strong className={live?"quota-live":q.state==="unprotected"?"quota-warn":""}>{primary}</strong>
- <small>{live?"剩余 / 总额 "+qfmt(q.limit,q.unit)+" "+unit+" · 已用 "+qfmt(q.used,q.unit):q.state==="limit_only"?"已确认上限 · 实际余额未知":q.state==="console"?"实时余额未开放给本服务":q.state==="unprotected"?"请确认零美元保护，否则禁止调用":q.state==="unavailable"?"未将未知余额显示为 0":""}{q.reset?" · "+q.reset+" 重置":""}</small>
+ const primary=live?qfmt(q.remaining,q.unit)+" "+unit:q.state==="limit_only"?qfmt(q.limit,q.unit)+" "+unit:q.state==="unconfigured"?"未配置":q.state==="disabled"?"未启用":q.state==="standby"?"备用":q.state==="unavailable"?"未知":q.state==="unprotected"?"非零美元限额":"查看官方";
+ return <details className="quota-row">
+ <summary><div><b>{q.provider}</b><small>{live?"实际剩余":q.state==="limit_only"?"已确认上限 · 余额未知":"账户额度"}</small></div><strong className={live?"quota-live":q.state==="unprotected"?"quota-warn":""}>{primary}</strong><span className="chevron">›</span></summary>
  {live&&q.limit!=null&&q.limit>0&&<div className="quota-track" aria-label="剩余额度"><span style={{width:Math.max(0,Math.min(100,100*(q.remaining??0)/q.limit))+"%"}}/></div>}
+ <div className="quota-detail"><small>{live?"总额 "+qfmt(q.limit,q.unit)+" "+unit+" · 已用 "+qfmt(q.used,q.unit):q.state==="limit_only"?"已确认上限 · 实际余额未知":q.state==="console"?"实时余额未开放给本服务":q.state==="unprotected"?"请确认零美元保护，否则禁止调用":q.state==="unavailable"?"未将未知余额显示为 0":""}{q.reset?" · "+q.reset+" 重置":""}</small>
  {q.usedTokens!=null&&<small>账户今日已用 {fmt(q.usedTokens)} Token</small>}
  <small>本 MCP 最近24小时：{observed}{local==null?"":" · "+fmt(local.calls)+" 次调用"}</small>
- <small>{q.note}</small>
- </article>;
+ <small>{q.note}</small><a href={q.url} target="_blank" rel="noreferrer">官方额度 ↗</a></div>
+ </details>;
 }
 function QuotaPanel({paused}:{paused:boolean}){
- const [data,setData]=useState<QuotaData|null>(null),[loading,setLoading]=useState(false),[err,setErr]=useState(""),[expanded,setExpanded]=useState(false);
+ const [data,setData]=useState<QuotaData|null>(null),[loading,setLoading]=useState(false),[err,setErr]=useState("");
  const refresh=useCallback(async(signal?:AbortSignal)=>{setLoading(true);try{const r=await fetch("/api/quotas",{credentials:"same-origin",cache:"no-store",signal});if(!r.ok)throw Error(r.status===401?"请先登录":"额度读取失败 "+r.status);const v=await r.json();if(!signal?.aborted){setData(v);setErr("")}}catch(e){if(!signal?.aborted)setErr(e instanceof Error?e.message:"额度读取失败")}finally{if(!signal?.aborted)setLoading(false)}},[]);
  useEffect(()=>{if(paused)return;const controller=new AbortController();let t:ReturnType<typeof setTimeout>;async function tick(){if(controller.signal.aborted)return;if(document.visibilityState==="visible")await refresh(controller.signal);if(!controller.signal.aborted)t=setTimeout(tick,120000)}void tick();return()=>{controller.abort();clearTimeout(t)}},[paused,refresh]);
- const primary=data?.providers.filter(q=>["amd","openrouter","ark"].includes(q.id))??[],others=data?.providers.filter(q=>!["amd","openrouter","ark"].includes(q.id))??[];
- return <section className="panel clean-list quotas" aria-label="免费额度">
- <div className="section-head"><h2>剩余免费额度</h2><button disabled={loading} onClick={()=>void refresh()}>{loading?"读取中…":"刷新额度"}</button></div>
+ const ordered=data?[...data.providers].sort((a,b)=>Number(b.state==="live")-Number(a.state==="live")):[];
+ return <section className="page-panel" aria-label="免费额度">
+ <div className="section-head"><div><h2>免费额度</h2><p>点开提供商，查看详细用量</p></div><button disabled={loading} onClick={()=>void refresh()}>{loading?"读取中…":"刷新"}</button></div>
  {err&&<p className="alert" role="alert">{err}；{data?"下方为上次快照。":"余额未知。"}</p>}
- {data?<><div className="quota-grid">{primary.map(q=><QuotaRow key={q.id} q={q}/>)}</div><button className="quota-toggle" aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}>{expanded?"收起其他提供商":"查看其他提供商"} ({others.length})</button>{expanded&&<div className="quota-grid">{others.map(q=><QuotaRow key={q.id} q={q}/>)}</div>}<p className="quota-foot">更新 {clock(data.serverTime)} · 只读查询，不调用模型。Token、次数、点数不可相加；本地统计不是账户剩余。</p></>:<p className="empty">{loading?"正在读取提供商余额…":"点击刷新额度。"}</p>}
+ {data?<><div className="surface quota-list">{ordered.map(q=><QuotaRow key={q.id} q={q}/>)}</div><p className="page-note">更新 {clock(data.serverTime)} · 只读查询，不调用模型。Token、次数、点数不可相加；本地统计不是账户剩余。</p></>:<p className="empty">{loading?"正在读取提供商余额…":"点击刷新额度。"}</p>}
  </section>;
 }
+function ModelDetail({m,e,onClose,onHistory}:{m:Model;e?:Event;onClose:()=>void;onHistory:()=>void}){
+ return <div className="selected surface"><div className="selected-head"><div><b>{m.label}</b><small>{m.provider} · {modelState(m,e)}{m.state==="cooldown"?" · 剩余 "+(m.health?.cooldown_seconds??0)+" 秒":""}</small></div><button aria-label="关闭模型详情" onClick={onClose}>×</button></div>
+ <div className="selected-stats"><span>上次耗时<strong>{duration(e?.duration_ms)}</strong></span><span>Token<strong>{fmt(e?.input_tokens)} / {fmt(e?.output_tokens)}</strong></span><span>费用<strong>{cost(e?.cost_usd)}</strong></span></div>
+ <button className="text-button" onClick={onHistory}>查看该模型记录 ›</button></div>;
+}
+function Sky({models,latest,online,selected,choose,lastRoute}:{models:Model[];latest:Map<string,Event>;online:boolean;selected:string;choose:(id:string)=>void;lastRoute:string}){
+ const lit=(m:Model)=>{const e=latest.get(m.tool);return online&&!!e&&e.dispatched===1&&active(e)};
+ // Primary planets keep recognizable orbits; other genuine activity gets an outer slot.
+ const slots=[[-90,214,163],[-5,226,147],[48,185,143],[132,185,143],[185,226,147],[-45,237,177],[-135,237,177],[90,230,177]];
+ const positions=models.map((m,i)=>{const [deg,rx,ry]=slots[i],a=deg*Math.PI/180;return {...m,x:320+Math.cos(a)*rx,y:239+Math.sin(a)*ry,rad:tierOf(m)==="stable"?16:12}});
+ const live=positions.filter(lit),previous=live.length===0?positions.find(m=>m.tool===lastRoute):undefined;
+ return <svg className="sky" viewBox="0 0 640 480" aria-label="太阳系 MCP 模型真实调用连接">
+ <defs>
+ <radialGradient id="space"><stop stopColor="#28364f"/><stop offset=".5" stopColor="#13243a"/><stop offset="1" stopColor="#060e1b"/></radialGradient>
+ <radialGradient id="sun" cx="34%" cy="27%" r="80%"><stop stopColor="#fff6d6"/><stop offset=".42" stopColor="#ffcf82"/><stop offset=".78" stopColor="#f79b47"/><stop offset="1" stopColor="#d85e2d"/></radialGradient>
+ <radialGradient id="sun-glow"><stop stopColor="#f3b45e" stopOpacity=".25"/><stop offset="1" stopColor="#f3b45e" stopOpacity="0"/></radialGradient>
+ {Object.entries(colors).map(([p,c],i)=><radialGradient key={p} id={"planet"+i} cx="28%" cy="20%" r="90%"><stop stopColor={c}/><stop offset=".85" stopColor="#142137"/></radialGradient>)}
+ </defs>
+ <rect width="640" height="480" fill="url(#space)" rx="26"/>{stars.map((s,i)=><circle key={i} {...s} fill="#c5ddff"/>)}
+ {[{rx:111,ry:85},{rx:185,ry:143},{rx:226,ry:163},{rx:247,ry:181}].map((o,i)=><ellipse key={i} cx="320" cy="239" rx={o.rx} ry={o.ry} fill="none" stroke="#8198b9" strokeOpacity={i===0?".12":".26"} strokeDasharray={i===3?"2 8":undefined}/>)}
+ {previous&&<g aria-label={"上次真实调用 "+previous.label} data-line="last"><line x1="320" y1="239" x2={previous.x} y2={previous.y} stroke={colors[previous.provider]??"#a5b5f3"} strokeWidth="2" opacity=".65" strokeDasharray="6 8"/><circle cx={previous.x} cy={previous.y} r={previous.rad+7} stroke={colors[previous.provider]??"#a5b5f3"} strokeDasharray="4 5" fill="none" opacity=".75"/></g>}
+ {live.map(m=><g key={m.tool} aria-label={"实时调用 "+m.label} data-line="live"><line x1="320" y1="239" x2={m.x} y2={m.y} stroke={colors[m.provider]??"#a5b5f3"} strokeWidth="9" opacity=".16"/><line x1="320" y1="239" x2={m.x} y2={m.y} stroke={colors[m.provider]??"#a5b5f3"} strokeWidth="2.5" opacity="1"/><circle className="orbit-signal" r="5" fill="#fff8da" style={{filter:"drop-shadow(0 0 7px #ffd797)"}}><animateMotion dur="1.5s" repeatCount="indefinite" path={"M 320 239 L "+m.x+" "+m.y}/></circle></g>)}
+ <circle cx="320" cy="239" r="85" fill="url(#sun-glow)"/><circle cx="320" cy="239" r="49" fill="#ffb975" opacity=".12"/><circle cx="320" cy="239" r="38" fill="url(#sun)" style={{filter:"drop-shadow(0 0 18px #f7ad63)"}}/><text x="320" y="239" textAnchor="middle" fill="#401f0b" fontSize="21" fontWeight="800">GPT</text><text x="320" y="256" textAnchor="middle" fill="#582b16" fontSize="10" fontWeight="600">MCP</text>
+ {positions.map(m=>{const e=latest.get(m.tool),color=colors[m.provider]??"#a5b5f3",idx=Object.keys(colors).indexOf(m.provider),glow=lit(m),chosen=selected===m.tool;return <g key={m.tool} className="planet" role="button" tabIndex={0} aria-label={m.label+" "+modelState(m,e)} aria-pressed={chosen} onClick={()=>choose(m.tool)} onKeyDown={ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();choose(m.tool)}}}><circle cx={m.x} cy={m.y} r="30" fill="transparent"/>{(glow||chosen||active(e))&&<circle cx={m.x} cy={m.y} r={m.rad+7} stroke={e?.state==="error"?"#ffaaaa":color} strokeWidth="2" fill="none" className={glow?"planet-pulse":""}/>}<circle cx={m.x} cy={m.y} r={m.rad} stroke={chosen?"white":color} strokeWidth={glow?2:1} fill={idx>=0?"url(#planet"+idx+")":color} opacity={glow||chosen||m.configured?1:.52}/>{m.provider==="Cloudflare Workers AI"&&<ellipse cx={m.x} cy={m.y} rx={m.rad+7} ry="5" fill="none" stroke={color} strokeOpacity=".6" transform={"rotate(-25 "+m.x+" "+m.y+")"}/>}<text x={m.x} y={m.y+m.rad+21} textAnchor="middle" fontSize={models.length>6?"14":"17"} fill={glow||chosen?"#fff":"#c9d9ef"} className="planet-label">{m.short}</text></g>})}
+ </svg>;
+}
 export default function Solar(){
- const [data,setData]=useState<Snapshot|null>(null),[online,setOnline]=useState(false),[paused,setPaused]=useState(false),[error,setError]=useState(""),[selected,setSelected]=useState(""),[showNames,setShowNames]=useState(false),[showModels,setShowModels]=useState(false),[showHistory,setShowHistory]=useState(false),[filter,setFilter]=useState("all");
+ const [data,setData]=useState<Snapshot|null>(null),[online,setOnline]=useState(false),[paused,setPaused]=useState(false),[error,setError]=useState(""),[selected,setSelected]=useState(""),[tab,setTab]=useState<Tab>("overview"),[filter,setFilter]=useState("all"),[historyModel,setHistoryModel]=useState(""),[search,setSearch]=useState(""),[expanded,setExpanded]=useState<Record<string,boolean>>({stable:true}),[pending,setPending]=useState(""),[toggleError,setToggleError]=useState(""),[copyState,setCopyState]=useState(""),[settingsPending,setSettingsPending]=useState(false),[settingsError,setSettingsError]=useState("");
  const refresh=useCallback(async()=>{try{const r=await fetch("/api/monitor",{cache:"no-store",credentials:"same-origin"});if(!r.ok)throw Error(r.status===401?"请先登录":"监控数据暂不可用 "+r.status);setData(await r.json());setOnline(true);setError("")}catch(e){setOnline(false);setError(e instanceof Error?e.message:"刷新失败")}},[]);
- useEffect(()=>{let stop=false,t:ReturnType<typeof setTimeout>;async function tick(){if(stop)return;if(document.visibilityState==="visible")await refresh();if(!stop&&!paused)t=setTimeout(tick,2500)}void tick();return()=>{stop=true;clearTimeout(t)}},[refresh,paused]);
+ useEffect(()=>{let stop=false,t:ReturnType<typeof setTimeout>;async function tick(){if(stop)return;if(document.visibilityState==="visible")await refresh();if(!stop&&!paused)t=setTimeout(tick,tab==="overview"||tab==="history"?2500:15000)}void tick();return()=>{stop=true;clearTimeout(t)}},[refresh,paused,tab]);
  const models=data?.models??[],stats=data?.stats,events=data?.events??[],now=data?.serverTime??0;
  const latest=useMemo(()=>new Map((data?.latest??[]).filter(e=>data?.models.some(m=>m.tool+"_ask"===e.tool&&m.model===e.model&&m.provider===e.provider)).map(e=>[e.tool.replace(/_ask$/,""),e])),[data]);
  const activeModels=models.filter(m=>active(latest.get(m.tool))),current=models.find(m=>m.tool===selected),detail=latest.get(selected);
- const positions=useMemo(()=>{const direct=models.filter(m=>m.group==="direct"),router=models.filter(m=>m.group==="router");return [direct.slice(0,Math.ceil(direct.length/2)),direct.slice(Math.ceil(direct.length/2)),router].flatMap((g,k)=>g.map((m,i)=>{const a=-Math.PI/2+(i+(k===1?.5:0))*Math.PI*2/Math.max(1,g.length),r=[102,174,255][k];return {...m,x:320+Math.cos(a)*r,y:305+Math.sin(a)*r,rad:k===2?10:direct.length>20?10:14}}))},[models]);
- const lit=(m:Model)=>{const e=latest.get(m.tool);return online&&!!e&&e.dispatched===1&&(active(e)||now-e.updated_at<15000)};
+ const primary=models.filter(m=>tierOf(m)==="stable");
+ const lastCompleted=events.find(e=>e.dispatched===1&&!active(e));
+ const lastModel=models.find(m=>lastCompleted&&m.tool+"_ask"===lastCompleted.tool&&m.model===lastCompleted.model&&m.provider===lastCompleted.provider);
+ const realActive=activeModels.filter(m=>latest.get(m.tool)?.dispatched===1);
+ const extras=[...activeModels.filter(m=>tierOf(m)!=="stable"),...(lastModel&&tierOf(lastModel)!=="stable"&&!activeModels.some(m=>m.tool===lastModel.tool)?[lastModel]:[])];
+ const skyModels=[...primary,...extras].slice(0,8);
  const choose=(id:string)=>setSelected(v=>v===id?"":id);
- const filtered=events.filter(e=>(!selected||e.tool===selected+"_ask")&&(filter==="all"||e.state===filter));
- const visible=showHistory?filtered:filtered.slice(0,3);
- return <main className="solar"><header className="hero-head"><div><p className="kicker">SOLAR MCP</p><h1>模型星系</h1></div><div className="header-actions"><a href="/setup">API 管理</a><button onClick={()=>setPaused(v=>!v)}>{paused?"继续":"暂停"}</button></div></header>
- <div className="signal"><span><i className={online&&!paused?"green":""}/>{error?"连接异常":paused?"已暂停":data?"实时连接":"连接中"}</span><button onClick={()=>void refresh()}>刷新</button></div>
+ const navigate=(next:Tab)=>{setTab(next);setSelected("");if(next==="history"){setHistoryModel("");setFilter("all")}window.scrollTo({top:0,behavior:"instant"})};
+ const showHistoryFor=(id="")=>{setHistoryModel(id);setFilter("all");setTab("history");setSelected("");window.scrollTo({top:0,behavior:"instant"})};
+ const filtered=events.filter(e=>(!historyModel||e.tool===historyModel+"_ask")&&(filter==="all"||e.state===filter));
+ const toggleModel=async(m:Model)=>{
+  const enabled=!m.ownerEnabled,confirmTier=enabled&&m.enabledByTier===false;
+  if(confirmTier&&!window.confirm("此模型属于 "+tierOf(m)+" 分级，可能限流或试用额度有限。仅启用此模型，不扩大其他模型权限。仍需已确认免费 API；继续？"))return;
+  setPending(m.tool);setToggleError("");
+  try{
+   const r=await fetch("/api/routes",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({route_id:m.tool,enabled,confirm_tier:confirmTier})});
+   if(!r.ok)throw Error(r.status===401?"请重新登录":r.status===503?"设置存储不可用":"无法保存模型开关");
+   await refresh();
+  }catch(e){setToggleError(e instanceof Error?e.message:"设置失败")}finally{setPending("")}
+ };
+ const copyEndpoint=async()=>{
+  try{await navigator.clipboard.writeText(location.origin+"/mcp");setCopyState("已复制")}catch{setCopyState("请长按地址复制")}
+ };
+ const toggleLegacy=async()=>{
+  const enabled=!data?.settings?.legacyTools;
+  if(enabled&&!window.confirm("仅为旧 MCP 客户端展示当前已启用模型的独立工具，不增加其他模型权限。继续？"))return;
+  setSettingsPending(true);setSettingsError("");
+  try{
+   const r=await fetch("/api/settings",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({legacy_tools:enabled})});
+   if(!r.ok)throw Error("无法保存兼容设置");
+   await refresh();
+  }catch(e){setSettingsError(e instanceof Error?e.message:"设置失败")}finally{setSettingsPending(false)}
+ };
+ const matches=models.filter(m=>[m.short,m.label,m.provider,m.tool].join(" ").toLowerCase().includes(search.trim().toLowerCase()));
+ const connText=error?"连接异常":paused?"已暂停":data?"实时连接":"连接中";
+ return <main className="solar"><header className="hero-head"><div><p className="kicker">SOLAR · MULTI-MODEL</p><h1>模型星系</h1></div><button className="settings-link" aria-current={tab==="settings"?"page":undefined} onClick={()=>navigate("settings")}>管理 <span>⚙</span></button></header>
+ <nav className="navigation" aria-label="监控导航">{tabs.map(t=><button key={t.id} aria-current={tab===t.id?"page":undefined} onClick={()=>navigate(t.id)} className={tab===t.id?"nav-active":""}><Icon id={t.id}/>{t.label}</button>)}</nav>
+ <div className="signal"><span><i className={online&&!paused?"green":""}/>{connText}</span><div><button onClick={()=>setPaused(v=>!v)}>{paused?"继续":"暂停"}</button><button onClick={()=>void refresh()}>刷新</button></div></div>
  {error&&<p className="alert" role="alert">{error}，保留上次数据。</p>}
- <QuotaPanel paused={paused}/>
- <section className="hero panel"><div className="orbit-head"><div><h2>{activeModels.length?activeModels.length+" 个模型正在调用":data?"当前空闲":"正在连接"}</h2><p>{activeModels.length?activeModels.map(m=>m.short).join(" · "):"真实调用才会点亮行星"}</p></div><button aria-pressed={showNames} onClick={()=>setShowNames(v=>!v)}>{showNames?"隐藏名称":"显示名称"}</button></div>
- <svg className="sky" viewBox="0 0 640 610" aria-label="太阳系模型监控">
- <defs><radialGradient id="space"><stop stopColor="#182b47"/><stop offset="1" stopColor="#060b15"/></radialGradient><radialGradient id="sun"><stop stopColor="#fff4cd"/><stop offset=".65" stopColor="#ffc078"/><stop offset="1" stopColor="#d67542"/></radialGradient>
- {Object.entries(colors).map(([p,c],i)=><radialGradient key={p} id={"planet"+i} cx="32%" cy="25%" r="85%"><stop stopColor={c}/><stop offset=".9" stopColor="#1b263f"/></radialGradient>)}</defs>
- <rect width="640" height="610" fill="url(#space)"/>{stars.map((s,i)=><circle key={i} {...s} fill="#c5ddff"/>)}
- {[102,174,255].map(r=><circle key={r} cx="320" cy="305" r={r} fill="none" stroke="#6a82a3" strokeOpacity=".35" strokeDasharray="2 7"/>)}
- {positions.filter(lit).map(m=><g key={m.tool}><line x1="320" y1="305" x2={m.x} y2={m.y} stroke={colors[m.provider]} strokeWidth="2" opacity=".8"/><circle className="orbit-signal" r="4" fill={colors[m.provider]}><animateMotion dur="1.7s" repeatCount="indefinite" path={"M 320 305 L "+m.x+" "+m.y}/></circle></g>)}
- <circle cx="320" cy="305" r="54" fill="#ffb975" opacity=".1"/><circle cx="320" cy="305" r="43" fill="#ffb975" opacity=".15"/><circle cx="320" cy="305" r="34" fill="url(#sun)" style={{filter:"drop-shadow(0 0 18px #f7ad63)"}}/><text x="320" y="306" textAnchor="middle" fill="#401f0b" fontSize="19" fontWeight="800">GPT</text><text x="320" y="322" textAnchor="middle" fill="#582b16" fontSize="10">MCP</text>
- {positions.map(m=>{const e=latest.get(m.tool),color=colors[m.provider]??"#a5b5f3",idx=Object.keys(colors).indexOf(m.provider),glow=lit(m),chosen=selected===m.tool;return <g key={m.tool} className="planet" role="button" tabIndex={0} aria-label={m.label+" "+(e?stateLabel(e):"暂无记录")} aria-pressed={chosen} onClick={()=>choose(m.tool)} onKeyDown={ev=>{if(ev.key==="Enter"||ev.key===" "){ev.preventDefault();choose(m.tool)}}}><title>{m.label}</title><circle cx={m.x} cy={m.y} r={m.rad+15} fill="transparent"/>{(glow||chosen||active(e))&&<circle cx={m.x} cy={m.y} r={m.rad+6} stroke={e?.state==="error"?"#ffaaaa":color} strokeWidth="2" fill="none" className={glow?"planet-pulse":""}/>}<circle cx={m.x} cy={m.y} r={m.rad} stroke={chosen?"white":color} strokeWidth={glow?2:1} fill={idx>=0?"url(#planet"+idx+")":color} opacity={glow||chosen?1:.65}/>{(showNames||glow||chosen||active(e))&&<text x={m.x} y={m.y+m.rad+17} textAnchor="middle" fontSize="13" fill={glow||chosen?"#fff":"#c0d3ed"} className="planet-label">{m.short}</text>}</g>})}
- </svg><div className="orbit-caption"><span>{models.length?models.length+" 个模型":"—"}</span><span>点选行星查看模型</span><span>外环 OpenRouter</span></div>
- {current&&<div className="selected"><div><b>{current.label}</b><small>{current.provider} · {current.state==="disabled_by_tier"?"分级未启用":current.state==="cooldown"?"冷却中 "+current.health?.cooldown_seconds+"s":current.state==="not_confirmed"?"免费条件未确认":detail?stateLabel(detail):current.configured?"已配置":"未配置"}</small></div><button onClick={()=>setSelected("")}>关闭</button><div className="selected-stats"><span>耗时 <strong>{duration(detail?.duration_ms)}</strong></span><span>Token <strong>{fmt(detail?.input_tokens)} / {fmt(detail?.output_tokens)}</strong></span><span>费用 <strong>{cost(detail?.cost_usd)}</strong></span></div></div>}
+ {tab==="overview"&&<>
+ <section className="hero surface"><div className="orbit-head"><div><p className="eyebrow">实时状态</p><h2>{activeModels.length?activeModels.length+" 个模型调用中":data?"星系空闲":"连接中"}</h2><p>{activeModels.length?activeModels.slice(0,3).map(m=>m.short).join(" · "):"真实调用才会点亮行星"}</p></div><button onClick={()=>navigate("models")} className="text-button">{models.length||"—"} 个模型 ›</button></div>
+ <Sky models={skyModels} latest={latest} online={online&&!paused} selected={selected} choose={choose} lastRoute={lastModel?.tool??""}/>
+ <div className="orbit-caption"><span>{primary.length} 个主力 · {realActive.length} 个实时调用</span><span>点击行星查看详情</span></div>
+ <div className="connection-note">{realActive.length&&online&&!paused?<><i className="line-live"/>实时连接：{realActive.map(m=>m.short).join(" · ")}</>:lastModel?<><i className="line-last"/>上次真实调用：{lastModel.short}（历史）</>:<>暂无真实调用连线</>}</div>
  </section>
- <section className="summary" aria-label="最近24小时"><article><small>调用 / 24h</small><strong>{fmt(stats?.calls)}</strong></article><article><small>成功</small><strong>{fmt(stats?.success)}</strong></article><article><small>已用 Token / 24h</small><strong>{stats&&(stats.inputReported+stats.outputReported)>0?fmt(stats.inputTokens+stats.outputTokens):"—"}</strong></article><article><small>已报告费用</small><strong>{stats?.costReported?cost(stats.knownCostUSD):"—"}</strong></article></section>
- <section className="panel clean-list"><div className="section-head"><h2>{current?current.short+" 调用记录":"最近调用"}</h2><button aria-expanded={showHistory} onClick={()=>setShowHistory(v=>!v)}>{showHistory?"收起":"全部记录"}</button></div>
- {showHistory&&<div className="filters"><select aria-label="筛选状态" value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">全部状态</option>{Object.entries(labels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select>{selected&&<button onClick={()=>setSelected("")}>全部模型</button>}<small>失败 {fmt(stats?.errors)} · 拦截 {fmt(stats?.blocked)}</small></div>}
- {visible.length?visible.map(e=><div className="history-row" key={e.id}><i style={{background:colors[e.provider]??"#9badc9"}}/><div><b>{models.find(m=>m.tool+"_ask"===e.tool)?.short??e.model}</b><small>{clock(e.started_at)} · {e.provider} · {duration(e.duration_ms)}{showHistory?" · "+fmt(e.input_tokens)+" / "+fmt(e.output_tokens)+" Token · "+cost(e.cost_usd):""}{showHistory&&e.error_code?" · "+e.error_code:""}</small></div><span className={"tag "+e.state}>{stateLabel(e)}</span></div>):<p className="empty">暂无{selected?"该模型的":""}调用；记录会自动出现。</p>}
- </section>
- <section className="panel clean-list"><button className="disclosure" aria-expanded={showModels} onClick={()=>setShowModels(v=>!v)}><span><b>全部模型</b> <small>{models.length||"—"}</small></span><span>{showModels?"收起":"展开"}</span></button>
- {showModels&&<div className="model-grid">{models.map(m=>{const e=latest.get(m.tool);return <button key={m.tool} onClick={()=>choose(m.tool)} aria-pressed={selected===m.tool} className={selected===m.tool?"model chosen":"model"}><i style={{background:colors[m.provider]??"#9badc9"}}/><span><b>{m.short}</b><small>{m.provider} · {m.tier??""}</small></span><em className={"tag "+(e?.state??"")}>{m.state==="disabled_by_tier"?"分级未启用":m.state==="cooldown"?"冷却中 "+m.health?.cooldown_seconds+"s":m.state==="not_confirmed"?"免费条件未确认":e?stateLabel(e):m.configured?"已配置":"未配置"}</em></button>})}</div>}
- </section>
- <footer>仅监控本 MCP · 最近 {data?.historyDays??7} 天 · 不记录问题和回答 {data?" · "+clock(now):""}</footer>
- </main>
+ {current&&<ModelDetail m={current} e={detail} onClose={()=>setSelected("")} onHistory={()=>showHistoryFor(current.tool)}/>}
+ <section className="surface summary" aria-label="最近24小时"><div className="summary-heading">最近 24 小时</div><div className="metrics"><article><small>调用</small><strong>{fmt(stats?.calls)}</strong></article><article><small>成功</small><strong>{fmt(stats?.success)}</strong></article><article><small>Token</small><strong>{stats&&(stats.inputReported+stats.outputReported)>0?fmt(stats.inputTokens+stats.outputTokens):"—"}</strong></article><article><small>已报告费用</small><strong>{stats?.costReported?cost(stats.knownCostUSD):"—"}</strong></article></div></section>
+ {events[0]&&<button className="surface last-call" onClick={()=>showHistoryFor()}><div><small>最近调用</small><b>{models.find(m=>m.tool+"_ask"===events[0].tool)?.short??events[0].model}</b></div><span className={"tag "+events[0].state}>{stateLabel(events[0])}</span><span className="chevron">›</span></button>}
+ </>}
+ {tab==="models"&&<section className="page-panel"><div className="section-head"><div><h2>全部模型 <span className="muted">{models.length||"—"}</span></h2><p>按稳定性分组 · 可独立启停</p></div></div>{toggleError&&<p className="alert" role="alert">{toggleError}</p>}<input className="search" type="search" placeholder="搜索模型或提供商" aria-label="搜索模型或提供商" value={search} onChange={e=>setSearch(e.target.value)}/>
+ {tiers.map(t=>{const items=matches.filter(m=>tierOf(m)===t.id),opened=!!search.trim()||!!expanded[t.id];return <div className="surface model-group" key={t.id}><button className="group-head" aria-expanded={opened} onClick={()=>setExpanded(v=>({...v,[t.id]:!v[t.id]}))}><div><b>{t.label} <small>{items.length}</small></b><p>{t.desc}</p></div><span className={"chevron "+(opened?"down":"")}>›</span></button>{opened&&<div className="model-list">{items.length?items.map(m=><div key={m.tool}><div className="model-row"><button className="model" onClick={()=>choose(m.tool)} aria-pressed={selected===m.tool}><i style={{background:colors[m.provider]??"#9badc9"}}/><span><b>{m.short}</b><small>{m.provider} · {modelState(m,latest.get(m.tool))}</small></span><span className="chevron">›</span></button>{m.ownerEnabled!==undefined&&<button className={"model-switch "+(m.ownerEnabled?"on":"")+(m.ownerEnabled&&!m.configured?" waiting":"")} role="switch" aria-checked={m.ownerEnabled} aria-label={(m.ownerEnabled?"关闭 ":"启用 ")+m.short} disabled={!!pending} onClick={()=>void toggleModel(m)}><span/></button>}</div>{selected===m.tool&&<ModelDetail m={m} e={latest.get(m.tool)} onClose={()=>setSelected("")} onHistory={()=>showHistoryFor(m.tool)}/>}</div>):<p className="empty">暂无匹配模型。</p>}</div>}</div>})}
+ </section>}
+ {tab==="quota"&&<QuotaPanel paused={paused}/>}
+ {tab==="settings"&&<section className="page-panel">
+ <div className="section-head"><div><h2>管理中心</h2><p>连接、API 和客户端兼容</p></div></div>
+ <div className="surface settings-card"><h3>MCP 连接地址</h3><p>在支持 MCP 的客户端使用自己的地址。Cloudflare 使用 OAuth，本地 Node 使用 Bearer。</p><code>{location.origin}/mcp</code><button onClick={()=>void copyEndpoint()}>{copyState||"复制地址"}</button></div>
+ <div className="surface settings-card"><h3>API 密钥管理</h3><p>管理各提供商的安全密钥、免费确认与启停。密钥不展示、不发送给客户端。</p><a href="/setup" className="action-link">打开 API 管理 ›</a></div>
+ <div className="surface settings-card"><h3>客户端兼容</h3><div className="settings-row"><div><b>旧版独立模型工具</b><small>默认仅 3 个核心工具。开启后，旧客户端可使用当前已启用模型的 *_ask 入口。</small></div>{data?.settings&&<button className={"model-switch "+(data.settings.legacyTools?"on":"")} role="switch" aria-checked={data.settings.legacyTools} aria-label="旧版独立模型工具" disabled={settingsPending} onClick={()=>void toggleLegacy()}><span/></button>}</div>{settingsError&&<p role="alert" className="alert">{settingsError}</p>}<p>修改兼容设置或模型开关后，客户端可能需要刷新工具列表。不会启用收费模型。</p></div>
+ <div className="surface settings-card"><h3>安全与会话</h3><p>仅监控此 MCP；提示词、回答及明文 API 密钥不会写入调用日志。关闭模型不会清除密钥、记录或冷却状态。</p><form method="post" action="/logout"><button type="submit">退出登录</button></form></div>
+ </section>}
+
+ {tab==="history"&&<section className="page-panel"><div className="section-head"><div><h2>调用记录</h2><p>最近 {data?.historyDays??7} 天 · 仅元数据</p></div></div>
+ <div className="filters"><select aria-label="筛选模型" value={historyModel} onChange={e=>setHistoryModel(e.target.value)}><option value="">全部模型</option>{models.map(m=><option key={m.tool} value={m.tool}>{m.short} · {m.provider}</option>)}</select><select aria-label="筛选状态" value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">全部状态</option>{Object.entries(labels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></div>
+ <div className="surface history-list">{filtered.length?filtered.map(e=><details key={e.id} className="history-item"><summary><i style={{background:colors[e.provider]??"#9badc9"}}/><div><b>{models.find(m=>m.tool+"_ask"===e.tool)?.short??e.model}</b><small>{clock(e.started_at)} · {e.provider}</small></div><span className={"tag "+e.state}>{stateLabel(e)}</span><span className="chevron">›</span></summary><div className="history-detail"><small>耗时 {duration(e.duration_ms)} · Token {fmt(e.input_tokens)} / {fmt(e.output_tokens)} · {cost(e.cost_usd)}</small>{e.error_code&&<small>错误代码：{e.error_code}</small>}</div></details>):<p className="empty">暂无符合条件的调用记录。</p>}</div>
+ </section>}
+ <footer>仅监控外部 MCP 调用，非 GPT 内部路由 · 不记录问题和回答 {data?" · "+clock(now):""}</footer>
+ </main>;
 }

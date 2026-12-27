@@ -35,6 +35,7 @@ npm run deploy:worker
 - `drizzle/0000_mcp_invocation_monitor.sql`：调用监控数据。
 - `drizzle/0001_solar_provider_settings.sql`：加密提供商配置。
 - `drizzle/0002_route_health.sql`：持久化路由冷却（升级现有实例先执行迁移）。
+- `drizzle/0003_route_preferences.sql`：逐模型启停与客户端兼容设置。
 
 若自动迁移未执行，用自己的授权终端运行 `npx wrangler d1 migrations apply solar-mcp-monitor --remote`，或在自己的 D1 控制台执行尚未应用的 SQL。迁移不可指向另一实例；不要重建现有数据库。
 

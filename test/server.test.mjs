@@ -56,3 +56,25 @@ test('quota endpoint requires owner and returns only safe allowance metadata, ne
  const r=await fetch(base+'/api/quotas',{headers:{cookie}});assert.equal(r.status,200);assert.match(r.headers.get('cache-control'),/no-store/);
  const q=await r.json();assert.equal(q.providers.find(p=>p.id==='openrouter').remaining,48);assert.equal(calls,1);assert.ok(!JSON.stringify(q).includes('test-synthetic-fake-key'));
 });
+test('private web per-model preferences require authenticated same-origin writes; explicit opt-in never enables siblings',async t=>{
+ let network=0;const base=await fixture(t,{GEMINI_API_KEY:'fake-gemini-key-not-real',GEMINI_FREE_TIER_CONFIRMED:'true',AMD_API_KEY:'rc-fake-amd-key-not-real',AMD_FREE_TIER_CONFIRMED:'true'},async()=>{network++;return Response.json({candidates:[{content:{parts:[{text:'mock OK'}]}}]})});
+ const login=await fetch(base+'/login',{method:'POST',body:new URLSearchParams({token}),redirect:'manual'});const cookie=login.headers.get('set-cookie').split(';')[0];
+ const write=(path,data,headers={cookie,origin:base})=>fetch(base+path,{method:'POST',headers:{'content-type':'application/json',...headers},body:JSON.stringify(data)});
+ const status=async()=>JSON.parse((await(await rpc(base,'tools/call',{name:'models_status',arguments:{include_disabled:true}})).json()).result.content[0].text);
+ const choose=(route_id,enabled,confirm_tier=false)=>write('/api/routes',{route_id,enabled,confirm_tier});
+ assert.equal((await write('/api/routes',{route_id:'gemini',enabled:false},{origin:base})).status,401);
+ assert.equal((await write('/api/routes',{route_id:'gemini',enabled:false},{cookie,origin:'https://bad.invalid'})).status,403);
+ assert.equal((await write('/api/routes',{route_id:'__proto__',enabled:true})).status,400);
+ assert.equal((await choose('gemini',false)).status,200);assert.equal((await status()).gemini.state,'disabled_by_owner');
+ const blocked=await(await rpc(base,'tools/call',{name:'ask_model',arguments:{model:'gemini',prompt:'test'}})).json();assert.equal(blocked.result.isError,true);assert.equal(network,0);
+ assert.equal((await choose('deepseek',true)).status,400);assert.equal((await status()).deepseek.state,'disabled_by_tier');
+ assert.equal((await choose('deepseek',true,true)).status,200);let s=await status();assert.equal(s.deepseek.ready,true);assert.equal(s.gemma_4.state,'disabled_by_tier');
+ assert.equal((await choose('deepseek',false)).status,200);assert.equal((await status()).deepseek.state,'disabled_by_owner');
+ assert.equal((await choose('gemini',true)).status,200);assert.equal((await status()).gemini.ready,true);
+ assert.equal((await write('/api/settings',{legacy_tools:true},{cookie,origin:'https://bad.invalid'})).status,403);
+ assert.equal((await write('/api/settings',{legacy_tools:true})).status,200);
+ assert.equal((await(await rpc(base,'tools/list')).json()).result.tools.length,8);
+ assert.equal((await write('/api/settings',{legacy_tools:false})).status,200);
+ assert.equal((await(await rpc(base,'tools/list')).json()).result.tools.length,3);
+ assert.equal(network,0);
+});

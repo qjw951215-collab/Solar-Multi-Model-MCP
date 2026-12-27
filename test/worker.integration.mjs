@@ -9,7 +9,7 @@ const r=(path,opts={})=>mf.dispatchFetch(origin+path,{redirect:'manual',...opts}
 const post=(path,data,headers={})=>r(path,{method:'POST',body:new URLSearchParams(data),headers});
 const json=(path,data,headers={})=>r(path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(data)});
 try{
- const db=await mf.getD1Database('DB');const sql=(await readFile('drizzle/0000_mcp_invocation_monitor.sql','utf8')).replaceAll('--> statement-breakpoint','');for(const stmt of sql.split(';'))if(stmt.trim())await db.prepare(stmt).run();await db.prepare(await readFile('drizzle/0001_solar_provider_settings.sql','utf8')).run();await db.prepare(await readFile('drizzle/0002_route_health.sql','utf8')).run();
+ const db=await mf.getD1Database('DB');const sql=(await readFile('drizzle/0000_mcp_invocation_monitor.sql','utf8')).replaceAll('--> statement-breakpoint','');for(const stmt of sql.split(';'))if(stmt.trim())await db.prepare(stmt).run();await db.prepare(await readFile('drizzle/0001_solar_provider_settings.sql','utf8')).run();await db.prepare(await readFile('drizzle/0002_route_health.sql','utf8')).run();for(const stmt of (await readFile('drizzle/0003_route_preferences.sql','utf8')).split(';'))if(stmt.trim())await db.prepare(stmt).run();
  assert.equal((await r('/health')).status,200);
  assert.equal((await r('/monitor')).headers.get('referrer-policy'),'same-origin');
  const blocked=await json('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'},{'x-solar-verified-owner':'solar-owner'});
@@ -64,6 +64,20 @@ try{
  await db.prepare('UPDATE route_health SET cooldown_until=? WHERE route_id=?').bind(Date.now()-1,'gemini').run();
  mockStatus=200;const recoveredCall=await mockAsk();assert.equal((await recoveredCall.json()).result.isError,undefined);assert.equal(mockCalls,2);
  assert.equal((await modelStatus()).gemini.health.consecutive_failures,0);assert.equal((await modelStatus()).gemini.health.last_status,'ok');
+ const updateRoute=(route_id,enabled,confirm_tier=false,headers={cookie:sess,Origin:origin})=>json('/api/routes',{route_id,enabled,confirm_tier},headers);
+ assert.equal((await updateRoute('gemini',false,false,{Origin:origin})).status,401);
+ assert.equal((await updateRoute('gemini',false,false,{cookie:sess,Origin:'https://bad.example'})).status,403);
+ assert.equal((await updateRoute('gemini',false)).status,200);assert.equal((await modelStatus()).gemini.state,'disabled_by_owner');
+ assert.equal((await mockAsk()).status,200);assert.equal(mockCalls,2);
+ assert.equal((await updateRoute('gemini',true)).status,200);assert.equal((await modelStatus()).gemini.ready,true);
+ assert.equal((await updateRoute('deepseek',true)).status,400);
+ assert.equal((await updateRoute('deepseek',true,true)).status,200);assert.equal((await modelStatus()).gemma_4.state,'disabled_by_tier');
+ assert.equal((await modelStatus()).deepseek.enabledByTier,true);
+ await db.prepare('DELETE FROM route_preferences WHERE route_id=?').bind('deepseek').run();
+ assert.equal((await json('/api/settings',{legacy_tools:true},{cookie:sess,Origin:'https://bad.example'})).status,403);
+ assert.equal((await json('/api/settings',{legacy_tools:true},{cookie:sess,Origin:origin})).status,200);
+ assert.equal((await(await json('/mcp',{jsonrpc:'2.0',id:11,method:'tools/list'},{Authorization:'Bearer '+tok.access_token})).json()).result.tools.length,8);
+ assert.equal((await json('/api/settings',{legacy_tools:false},{cookie:sess,Origin:origin})).status,200);
  const amdCreds={...creds,provider:'amd',key:'rc-synthetic-test-key-never-real'};
  assert.equal((await modelStatus()).deepseek.ready,false);
  assert.match((await post('/setup/save',amdCreds,{cookie:sess,Origin:origin})).headers.get('location'),/saved/);

@@ -1,6 +1,7 @@
 import {OAuthProvider,AuthorizationError} from '@cloudflare/workers-oauth-provider';
 import {monitoredMcp,monitorSnapshot,quotaSnapshot} from '../lib/mcp-monitor.mjs';
 import {loadProviderSettings,publicProviderStatus,applyProviderChange} from './provider-settings.mjs';
+import {updateRoutePreference,updatePanelPreference} from '../lib/route-preferences.mjs';
 import {validAccessToken} from '../lib/config-schema.mjs';
 import {settingsBody} from './settings-page.mjs';
 const owner='solar-owner';
@@ -71,6 +72,18 @@ const defaultHandler={async fetch(req,env){
  if(path==='/logout'&&m==='POST'&&sameOrigin(req))return respond(null,303,{Location:'/','Set-Cookie':sessionCookie+'=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0'});
  if(path==='/api/monitor'&&m==='GET'){if(!await session(req,env))return respond('Unauthorized',401);const state=await loadProviderSettings(env);return monitorSnapshot(withOwner(req),state.env)}
  if(path==='/api/quotas'&&m==='GET'){if(!await session(req,env)||!sameOrigin(req))return respond('Unauthorized',401);const state=await loadProviderSettings(env);return quotaSnapshot(withOwner(req),state.env)}
+ if((path==='/api/routes'||path==='/api/settings')&&m==='POST'){
+  if(!await session(req,env))return respond('Unauthorized',401);
+  if(req.headers.get('Origin')!==url.origin)return respond('Forbidden',403);
+  if(!req.headers.get('content-type')?.startsWith('application/json'))return respond('JSON required',415);
+  try{
+   const reader=req.body?.getReader();if(!reader)return respond('Missing body',400);
+   let total=0,text='';const decoder=new TextDecoder();
+   for(;;){const {value,done}=await reader.read();if(done)break;total+=value.byteLength;if(total>2048){await reader.cancel();return respond('Too large',413)}text+=decoder.decode(value,{stream:true})}
+   const result=await (path==="/api/routes"?updateRoutePreference:updatePanelPreference)(env,JSON.parse(text+decoder.decode()));
+   return respond(JSON.stringify(result),result.ok?200:result.reason==='storage_unavailable'?503:400,{'Content-Type':'application/json'});
+  }catch{return respond('Invalid request',400);}
+ }
  if(path==='/setup/save'&&m==='POST'){
   if(!await session(req,env))return respond('Unauthorized',401);
   if(req.headers.get('Origin')!==url.origin)return respond('Forbidden',403);
