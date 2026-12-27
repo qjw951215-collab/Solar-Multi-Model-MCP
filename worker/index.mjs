@@ -17,6 +17,8 @@ const maxSessionMs=30*86400000;
 async function session(req,env){if(!validToken(env))return false;const value=(req.headers.get('Cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(sessionCookie+'='))?.slice(sessionCookie.length+1);if(!value)return false;const [exp,sig]=value.split('.');if(!/^\d{10,13}$/.test(exp)||Number(exp)<=Date.now()||Number(exp)>Date.now()+maxSessionMs||!sig)return false;return same(sig,await mac(env.MCP_ACCESS_TOKEN,'session:'+exp))}
 async function setSession(env,remember=false){const ttl=remember?maxSessionMs:86400000;const exp=String(Date.now()+ttl);return sessionCookie+'='+exp+'.'+await mac(env.MCP_ACCESS_TOKEN,'session:'+exp)+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+Math.floor(ttl/1000)}
 const loginPage=()=>html('Solar MCP 登录','<h1>🪐 Solar MCP</h1><p>这是你独立部署的私人 MCP。请输入自己的访问口令。</p><form method="post" action="/login"><input type="password" name="token" autocomplete="current-password" minlength="32" required placeholder="访问口令"><label><input type="checkbox" name="remember" value="yes" checked> 保持登录 30 天（仅在自己的设备上使用）</label><button>登录</button></form>');
+// Use a validated OAuth continuation link: form-action 'self' must not be relaxed for the password form.
+function continueOAuth(redirectTo,headers){const target=new URL(redirectTo);if(target.protocol!=='https:'&&!(target.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(target.hostname)))return respond('Invalid redirect',400);const h=secure(headers);const page=html('继续 OAuth 授权','<h1>授权步骤已完成</h1><p>继续返回你发起授权的客户端：</p><p><a rel="noreferrer" href="'+escape(target.href)+'">返回客户端</a></p>',200,h);const finalHeaders=new Headers(page.headers);finalHeaders.set('Referrer-Policy','no-referrer');return new Response(page.body,{status:200,headers:finalHeaders})}
 function sameOrigin(req){const origin=req.headers.get('Origin');return !origin||origin===new URL(req.url).origin}
 async function form(req){if(!req.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded'))throw Error('form required');const reader=req.body?.getReader();if(!reader)throw Error('body required');let total=0,str='';const decoder=new TextDecoder();for(;;){const {value,done}=await reader.read();if(done)break;total+=value.byteLength;if(total>8192){await reader.cancel();throw Error('body too large')}str+=decoder.decode(value,{stream:true})}str+=decoder.decode();return new URLSearchParams(str)}
 function withOwner(req){const headers=new Headers(req.headers);headers.delete('x-solar-verified-owner');headers.set('x-solar-verified-owner',owner);headers.delete('Authorization');headers.delete('Cookie');return new Request(req,{headers})}
@@ -54,7 +56,7 @@ const defaultHandler={async fetch(req,env){
     if(f.get('decision')!=='approve'||!await same(f.get('token'),env.MCP_ACCESS_TOKEN))return html('访问被拒绝','<p>口令错误。返回上一页或重新连接。</p>',401);
     const approved=await oauth.approveConsent(req,handle,{scope:[scope,'offline_access']});
     const {redirectTo}=await oauth.completeAuthorization({request:approved.request,userId:owner,metadata:{},scope:approved.request.scope,props:{userId:owner,version:await mac(env.MCP_ACCESS_TOKEN,'oauth-owner-v1')}});
-    const h=secure(approved.headers);h.set('Location',redirectTo);return new Response(null,{status:302,headers:h});
+    return continueOAuth(redirectTo,approved.headers);
    }
    return respond('Method not allowed',405);
   }catch(e){if(e instanceof AuthorizationError&&e.redirectTo)return respond(null,302,{Location:e.redirectTo});return html('授权失败','<p>授权请求无效或已过期，请重新连接。</p>',400);}

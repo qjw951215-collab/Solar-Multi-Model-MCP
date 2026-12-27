@@ -16,7 +16,7 @@
 
 ## 路径 B：独立 Cloudflare Workers MCP
 
-按 [Cloudflare 部署指南](CLOUDFLARE.md) 创建独立 HTTPS Worker。进入支持自定义 MCP 的 ChatGPT 客户端，添加自己的 /mcp 地址，选择 OAuth 认证。授权页核对客户端和回调域，用自己的访问口令批准。安装后先调用 models_status。原始私人 Sites 与独立版互不共享密钥或历史。
+按 [Cloudflare 部署指南](CLOUDFLARE.md) 创建独立 HTTPS Worker。进入支持自定义 MCP 的 ChatGPT 客户端，添加自己的 /mcp 地址，选择 OAuth 认证。授权页核对客户端和回调域，用自己的访问口令批准，再点击「返回客户端」。安装后先调用 models_status。原始私人 Sites 与独立版互不共享密钥或历史。
 
 ## 路径 C：其他自托管远程 MCP
 
