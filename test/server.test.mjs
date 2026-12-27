@@ -22,7 +22,7 @@ test('MCP Bearer authentication and forged identity rejection; 3 tools listed',a
  const r=await (await rpc(base,'tools/list')).json();assert.equal(r.result.tools.length,3);
  assert.equal((await rpc(base,'initialize',{protocolVersion:'2025-11-25'})).status,200);
  assert.equal((await fetch(base+'/api/monitor')).status,401);
- const snap=await(await fetch(base+'/api/monitor',{headers:auth})).json();assert.equal(snap.models.length,37);assert.equal(snap.events.length,0);
+ const snap=await(await fetch(base+'/api/monitor',{headers:auth})).json();assert.equal(snap.models.length,40);assert.equal(snap.events.length,0);
 });
 test('web password login, cookie not allowed to dispatch MCP, assets protected',async t=>{
  const base=await fixture(t);
