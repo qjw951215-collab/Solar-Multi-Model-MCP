@@ -6,7 +6,7 @@
 
 Private self-hosted Model Context Protocol server · 36 model routes · BYOK · Cloudflare Workers · iOS
 
-## [⬇️ 直接下载 iPhone IPA / Download IPA](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/download/v2.1.0/SolarMCP-iOS-beta-unsigned.ipa)
+## [⬇️ 直接下载 iPhone IPA / Download IPA](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/latest/download/SolarMCP-iOS-beta-unsigned.ipa)
 
 iOS 16+ · Developer Preview · 未签名，需自行签名安装
 
@@ -70,7 +70,7 @@ npm start
 2. 已有服务器：App 选择「登录自己的现有服务器」，输入自己的 HTTPS `/mcp` 地址和访问口令，无须重新部署。
 3. 没有服务器：按 [iOS 使用教程](docs/IOS-USER-GUIDE.md) 在自己的 Cloudflare 免费账户部署，或用上方 AI 提示词完成部署，再登录。
 
-截图为模拟器预览，不代表真机签名安装或全新账户部署都已验证。App 连接旧/新版服务的要求见 [iOS 教程](docs/IOS-USER-GUIDE.md)。
+新版 iOS 0.2.0 已通过未签名设备编译、Swift 单元测试、模拟器明暗模式及服务端 126 项测试；尚未进行真机签名安装或全新账户部署验证。App 连接旧/新版服务的要求见 [iOS 教程](docs/IOS-USER-GUIDE.md)。
 
 ## 接入与使用
 

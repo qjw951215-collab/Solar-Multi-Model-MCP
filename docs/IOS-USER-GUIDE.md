@@ -4,10 +4,10 @@
 
 ## 1. 下载并安装
 
-- [直接下载 IPA](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/download/v2.1.0/SolarMCP-iOS-beta-unsigned.ipa)
-- [SHA256 校验文件](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/download/v2.1.0/SolarMCP-iOS-beta-unsigned.ipa.sha256)
+- [直接下载 IPA](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/latest/download/SolarMCP-iOS-beta-unsigned.ipa)
+- [SHA256 校验文件](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/latest/download/SolarMCP-iOS-beta-unsigned.ipa.sha256)
 - 使用自己的合法签名证书、有效签名安装工具或 Xcode 安装。IPA 未签名，不是 App Store 发行版，不能承诺所有设备和签名工具均可安装。
-- [原生 iOS 源码及构建说明](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/tree/ios-auto-deploy/ios)。
+- [原生 iOS 源码及构建说明](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/tree/bbc24ca49c4c2900b4a27ce6f42353191bef6a21/ios)。
 
 ## 2. 已有服务器：直接登录
 
