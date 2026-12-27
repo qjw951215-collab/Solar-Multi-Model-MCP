@@ -27,10 +27,10 @@
 
 ## 1. 下载并安装
 
-- [最新版测试 IPA（GitHub Actions 构建产物 ZIP）](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/actions/runs/52064920306/artifacts/17958615852)：登录 GitHub 下载 ZIP，解压得到 `SolarMCP-unsigned.ipa` 与 SHA256 校验文件。
+- **[直接下载 Solar MCP iOS 未签名测试 IPA（免登录）](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/download/v2.1.0/SolarMCP-iOS-beta-unsigned.ipa)**。下载原始 IPA 文件，不需要解压 GitHub Actions ZIP。[SHA256 校验文件](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/download/v2.1.0/SolarMCP-iOS-beta-unsigned.ipa.sha256)。
 - 用自己的合法签名证书、可用的签名安装工具或 Xcode 签名并安装到 iPhone。该 IPA 本身未签名，不能直接当 App Store 应用安装；并不附送证书。已持有证书的用户无需另买证书。
-- [原生 iOS 源码与构建说明](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/tree/ios-auto-deploy/ios) · [iPhone 17 Pro 深浅色真实模拟器截图（ZIP）](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/actions/runs/52065761134/artifacts/17957529691)
-- GitHub Actions 产物有有效期，失效时从上述源码分支的 Actions 最新成功构建下载，或者根据构建说明自行生成 IPA。
+- [原生 iOS 源码与构建说明](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/tree/ios-auto-deploy/ios) · [iPhone 17 Pro 深浅色真实模拟器截图](ios-appearance-preview.jpg)
+- IPA 与 SHA256 已附在仓库唯一公开发行版 v2.1.0（服务端稳定版）下，明确标注 iOS 测试版。旧 Actions 临时构建链接可能 404，不再作为下载入口。
 
 ## 2. 已经部署了 Solar MCP（推荐直接登录）
 
