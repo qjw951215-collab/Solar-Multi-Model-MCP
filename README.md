@@ -3,7 +3,11 @@
 # 🪐 Solar Multi-Model MCP
 **v2.1 独立版 · 多模型 MCP 聚合助手 · 太阳系实时调用监控**
 
-Bring your own API keys · Model Context Protocol · Free-tier safeguards · Real-time Solar Dashboard
+Bring your own API keys · Cloudflare Workers Free · Self-hosted MCP · Native iOS beta · Real-time quota dashboard
+
+**一个私人 AI 星系，统一管理 36 个模型入口；免费额度优先，自己的服务器与密钥，手机也能使用。**
+
+**Own your AI gateway. Connect 36 model/provider routes with BYOK, free-tier safeguards and real-time usage monitoring.**
 
 [![Node.js](https://img.shields.io/badge/Node.js-24-339933?logo=node.js)](https://nodejs.org/)
 [![MCP](https://img.shields.io/badge/MCP-Model%20Context%20Protocol-171c2c)](https://modelcontextprotocol.io/)
@@ -17,7 +21,13 @@ Bring your own API keys · Model Context Protocol · Free-tier safeguards · Rea
 
 ![太阳系监控界面效果图](docs/solar-preview.svg)
 
-> 效果示意图。首次使用没有调用记录，不生成虚假数据。监控的是本 MCP 的外部模型调用，不是 GPT 内部模型路由。
+> 网页监控效果示意图。首次使用没有调用记录，不生成虚假数据。监控的是本 MCP 的外部模型调用，不是 GPT 内部模型路由。
+
+### 原生 iPhone 客户端 · Native iOS beta
+
+![iPhone 17 Pro 实际模拟器截图：原生会话和太阳系监控的浅色、深色模式](docs/ios-appearance-preview.jpg)
+
+以上为 iPhone 17 Pro / iOS 26.5 实际模拟器截图，模型为无网络调用的预览样例；iOS 16+ 无签名测试包需自行签名，暂无真机及全新账户真实部署验证。36 个模型入口，六款 Cloudflare Workers Free 可在 App 新部署后自动绑定；其他模型须使用自己的合规免费密钥。
 
 ## 🚀 三平台一键部署（不会搭服务器也可以）
 
