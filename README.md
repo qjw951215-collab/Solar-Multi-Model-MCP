@@ -11,13 +11,27 @@ Bring your own API keys · Model Context Protocol · Free-tier safeguards · Rea
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Tests](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/actions/workflows/ci.yml/badge.svg)](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/actions/workflows/ci.yml)
 
-[最新稳定版](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/latest) · [iOS 原生客户端测试版使用教程](docs/IOS-USER-GUIDE.md) · [AI 一键部署提示词](docs/AI-DEPLOY.md) · [添加到 ChatGPT](docs/CHATGPT.md) · [豆包电脑版安装教程与 AI 一键提示词](docs/DOUBAO-DESKTOP.md) · [Cloudflare 独立部署](docs/CLOUDFLARE.md) · [快速部署](#快速部署) · [安全说明](SECURITY.md) · [English](#english)
+[最新稳定版](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/latest) · [iOS 原生客户端测试版使用教程](docs/IOS-USER-GUIDE.md) · [三平台 AI 一键部署](docs/AI-PROMPTS.md) · [添加到 ChatGPT](docs/CHATGPT.md) · [豆包电脑版安装教程与 AI 一键提示词](docs/DOUBAO-DESKTOP.md) · [Cloudflare 独立部署](docs/CLOUDFLARE.md) · [快速部署](#快速部署) · [安全说明](SECURITY.md) · [English](#english)
 
 </div>
 
 ![太阳系监控界面效果图](docs/solar-preview.svg)
 
 > 效果示意图。首次使用没有调用记录，不生成虚假数据。监控的是本 MCP 的外部模型调用，不是 GPT 内部模型路由。
+
+## 🚀 三平台一键部署（不会搭服务器也可以）
+
+打开你常用的 AI，复制对应提示词。AI 在已有执行工具与授权的情况下为你部署自己的 Cloudflare Workers Free；只有普通聊天能力时按步骤指导。
+
+| 平台 | 点击打开并一键复制 |
+| --- | --- |
+| ChatGPT / GPT | [GPT 专用提示词](docs/prompts/GPT.md) |
+| 豆包工作 | [豆包专用提示词](docs/prompts/DOUBAO.md) |
+| DeepSeek | [DeepSeek 专用提示词](docs/prompts/DEEPSEEK.md) |
+
+[三平台教程总入口](docs/AI-PROMPTS.md) · [通用中英文部署规范](docs/AI-DEPLOY.md)
+
+部署成功后，直接用自己的 MCP 地址和访问口令登录 Solar iOS App，或者按需接入 GPT/豆包等支持的客户端。不需要使用作者的服务器。
 
 ## iOS 客户端怎么登录？先找到自己的 MCP 地址
 
