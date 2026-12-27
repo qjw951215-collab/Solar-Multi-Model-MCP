@@ -45,3 +45,7 @@ Verify authenticated /monitor, /api/quotas, /setup and /mcp, OAuth/PKCE, anonymo
 ```
 
 返回：[仓库首页](../README.md) · [Cloudflare 独立部署](CLOUDFLARE.md) · [连接 ChatGPT](CHATGPT.md)
+
+## 豆包工作电脑版一键安装
+
+完整私人连接器教程、官方个人插件备选以及可复制的一键安装提示词见 [DOUBAO-DESKTOP.md](DOUBAO-DESKTOP.md)。复用自己的 HTTPS /mcp 和 OAuth，不公开服务或密钥，不承诺手机端。

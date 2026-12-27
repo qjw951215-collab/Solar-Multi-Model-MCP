@@ -11,7 +11,7 @@ Bring your own API keys · Model Context Protocol · Free-tier safeguards · Rea
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Tests](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/actions/workflows/ci.yml/badge.svg)](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/actions/workflows/ci.yml)
 
-[最新稳定版](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/latest) · [AI 一键部署提示词](docs/AI-DEPLOY.md) · [添加到 ChatGPT](docs/CHATGPT.md) · [Cloudflare 独立部署](docs/CLOUDFLARE.md) · [快速部署](#快速部署) · [安全说明](SECURITY.md) · [English](#english)
+[最新稳定版](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/latest) · [AI 一键部署提示词](docs/AI-DEPLOY.md) · [添加到 ChatGPT](docs/CHATGPT.md) · [豆包电脑版安装教程与 AI 一键提示词](docs/DOUBAO-DESKTOP.md) · [Cloudflare 独立部署](docs/CLOUDFLARE.md) · [快速部署](#快速部署) · [安全说明](SECURITY.md) · [English](#english)
 
 </div>
 
@@ -40,6 +40,10 @@ Bring your own API keys · Model Context Protocol · Free-tier safeguards · Rea
 ```
 
 [完整中英文一键部署提示词与常用测试/升级提示词](docs/AI-DEPLOY.md)
+
+### 豆包工作电脑版（私人连接器）
+
+使用自己的 HTTPS /mcp 地址，通过标准 OAuth 连接；也可用官方个人插件流程。客户端实际兼容性需验收，不保证手机端支持。[安装教程和一键安装提示词](docs/DOUBAO-DESKTOP.md)。
 
 ### 本机 Node.js 24+（不需要远程接入时）
 
