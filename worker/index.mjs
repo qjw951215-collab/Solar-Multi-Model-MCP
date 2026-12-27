@@ -1,3 +1,4 @@
+import {siriGoogleDiagnostic} from "../lib/google-diagnostics.mjs";
 import {clientFamily} from '../lib/client-display.mjs';
 import {OAuthProvider,AuthorizationError} from '@cloudflare/workers-oauth-provider';
 import {monitoredMcp,monitorSnapshot,quotaSnapshot} from '../lib/mcp-monitor.mjs';
@@ -90,8 +91,18 @@ async function siri(req,env){
   const internal=withOwner(new Request(new URL('/mcp',req.url),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}})}));
   const response=await monitoredMcp(internal,state.env,fetch,undefined,'solar');
   const data=await response.json();
-  if(data.error||data.result?.isError||!response.ok)return fail('请求未完成。模型可能未启用、限流、额度不足或暂时不可用；未自动重试或切换模型。',503);
-  const value=JSON.parse(data.result.content[0].text);
+  const genericFailure='请求未完成。模型可能未启用、限流、额度不足或暂时不可用；未自动重试或切换模型。';
+  if(data.error||!response.ok)return fail(genericFailure,503);
+  const raw=data.result?.content?.[0]?.text;
+  if(data.result?.isError){
+   if(mode==='ask'){
+    const diagnostic=siriGoogleDiagnostic(raw);
+    return fail(diagnostic?'调用失败（'+diagnostic+'），未重试或切换模型。':genericFailure,503);
+   }
+   if(mode!=='cross_check')return fail(genericFailure,503);
+  }
+  let value;
+  try{value=JSON.parse(raw)}catch{return fail(genericFailure,503)}
   if(mode==='status'){
    const all=Object.values(value).filter(v=>v&&typeof v==='object'&&typeof v.state==='string');
    return siriJson({ok:true,reply:'当前 '+all.length+' 条已启用路线，其中 '+all.filter(v=>v.ready===true).length+' 条就绪；上游实际剩余额度以提供商为准。'});
@@ -99,7 +110,12 @@ async function siri(req,env){
   if(mode==='cross_check'){
    const rows=value.results;
    if(!Array.isArray(rows))return fail('无法读取多模型结果。',502);
-   const reply=rows.map(r=>r.status==='ok'&&typeof r.answer==='string'?r.model+'：'+r.answer.slice(0,1800):r.model+'：调用失败，未重试。').join('\n\n');
+   const reply=rows.map(r=>{
+    if(r.status==='ok'&&typeof r.answer==='string')return r.model+'：'+r.answer.slice(0,1800);
+    const diagnostic=siriGoogleDiagnostic(r.error);
+    return r.model+'：调用失败'+(diagnostic?'（'+diagnostic+'）':'')+'，未重试。';
+   }).join('\n\n');
+   if(data.result?.isError)return fail(reply||genericFailure,503);
    return siriJson({ok:true,reply,partial:rows.some(r=>r.status!=='ok')});
   }
   if(typeof value.answer!=='string'||!value.answer.trim())return fail('模型没有返回有效文本。',502);
