@@ -3,8 +3,9 @@ import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
 import {readFile} from 'node:fs/promises';
 import {createHash,randomBytes} from 'node:crypto';
 const origin='https://solar.example',owner='test-only-'+randomBytes(32).toString('hex');
+const siriToken=randomBytes(32).toString('hex');
 let mockCalls=0,mockStatus=429;
-const mf=new Miniflare(convertV4MiniflareOptions({outboundService:async req=>{mockCalls++;const url=new URL(req.url);assert.equal(url.hostname,'generativelanguage.googleapis.com');assert.equal(req.method,'POST');return mockStatus===200?Response.json({candidates:[{content:{parts:[{text:'synthetic mock reply'}]}}]}):new Response('synthetic upstream response',{status:mockStatus})},modules:true,scriptPath:'.worker-build/index.js',compatibilityDate:'2026-05-15',compatibilityFlags:['nodejs_compat'],kvNamespaces:['OAUTH_KV'],d1Databases:['DB'],bindings:{MCP_ACCESS_TOKEN:owner,MCP_SETTINGS_ENCRYPTION_KEY:randomBytes(32).toString('hex')},serviceBindings:{ASSETS:async req=>{const path=new URL(req.url).pathname;return new Response(await readFile('dist'+(path==='/'?'/index.html':path)),{headers:{'Content-Type':path.endsWith('.html')?'text/html':'text/plain'}})}}}));
+const mf=new Miniflare(convertV4MiniflareOptions({outboundService:async req=>{mockCalls++;const url=new URL(req.url);assert.equal(url.hostname,'generativelanguage.googleapis.com');assert.equal(req.method,'POST');return mockStatus===200?Response.json({candidates:[{content:{parts:[{text:'synthetic mock reply'}]}}]}):new Response('synthetic upstream response',{status:mockStatus})},modules:true,scriptPath:'.worker-build/index.js',compatibilityDate:'2026-05-15',compatibilityFlags:['nodejs_compat'],kvNamespaces:['OAUTH_KV'],d1Databases:['DB'],bindings:{MCP_ACCESS_TOKEN:owner,SIRI_ACCESS_TOKEN:siriToken,MCP_SETTINGS_ENCRYPTION_KEY:randomBytes(32).toString('hex')},serviceBindings:{ASSETS:async req=>{const path=new URL(req.url).pathname;return new Response(await readFile('dist'+(path==='/'?'/index.html':path)),{headers:{'Content-Type':path.endsWith('.html')?'text/html':'text/plain'}})}}}));
 const r=(path,opts={})=>mf.dispatchFetch(origin+path,{redirect:'manual',...opts});
 const post=(path,data,headers={})=>r(path,{method:'POST',body:new URLSearchParams(data),headers});
 const json=(path,data,headers={})=>r(path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(data)});
@@ -110,5 +111,27 @@ try{
  const degraded=await(await r('/setup',{headers:{cookie:sess}})).text();assert.match(degraded,/加密存储异常/);
  await db.prepare('DELETE FROM solar_provider_settings').run();
 
+ // Siri is scoped to the guarded tools, not owner management or OAuth.
+ const siriAuth={Authorization:'Bearer '+siriToken};
+ const beforeSiri=mockCalls;
+ assert.equal((await json('/api/siri',{mode:'status'})).status,401);
+ assert.equal((await json('/api/siri',{mode:'status'},{Authorization:'Bearer '+owner})).status,401);
+ assert.equal((await json('/api/siri',{mode:'status'},{...siriAuth,Origin:'https://bad.example'})).status,403);
+ assert.equal((await json('/api/siri',{mode:'status',tool:'free_models_status'},siriAuth)).status,400);
+ assert.equal((await json('/mcp',{jsonrpc:'2.0',id:20,method:'tools/list'},siriAuth)).status,401);
+ assert.equal((await r('/api/monitor',{headers:siriAuth})).status,401);
+ assert.equal((await json('/api/budgets',{route_id:'gemini',max_calls:999,max_tokens:999999},siriAuth)).status,401);
+ const siriStatus=await json('/api/siri',{mode:'status'},siriAuth);
+ assert.equal(siriStatus.status,200);assert.equal((await siriStatus.json()).ok,true);assert.equal(mockCalls,beforeSiri);
+ assert.equal((await json('/api/siri',{mode:'ask',prompt:'x'.repeat(2001)},siriAuth)).status,400);
+ const deniedSiri=await json('/api/siri',{mode:'ask',model:'gemini',prompt:'Synthetic blocked request'},siriAuth);
+ assert.equal(deniedSiri.status,503);assert.equal(mockCalls,beforeSiri);
+ assert.match((await post('/setup/save',creds,{cookie:sess,Origin:origin})).headers.get('location'),/saved/);
+ const crossSiri=await json('/api/siri',{mode:'cross_check',prompt:'Synthetic no second provider'},siriAuth);
+ assert.equal(crossSiri.status,503);assert.equal(mockCalls,beforeSiri);
+ mockStatus=200;
+ const askSiri=await json('/api/siri',{mode:'ask',prompt:'Synthetic mock request'},siriAuth);
+ assert.equal(askSiri.status,200,await askSiri.clone().text());assert.equal((await askSiri.json()).reply,'synthetic mock reply');assert.equal(mockCalls,beforeSiri+1);
+ const budgetAfterSiri=await modelStatus();assert.equal(budgetAfterSiri.gemini.budget.calls,3);
  console.log('Worker integration passed: owner login, D1, OAuth DCR/PKCE, CSRF, authenticated MCP, unauthorized denial, monitor, provider settings encryption/auth/toggles/restore/corruption, no external model calls.');
 }finally{await mf.dispose()}
