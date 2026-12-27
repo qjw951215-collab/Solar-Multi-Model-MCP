@@ -2,6 +2,29 @@
 
 > **当前为 iOS 测试版，不是 App Store 发行版。** 适用 iOS 16 及以上。已有独立版 Solar v2.1.0 的用户不用重新部署。所有新用户使用自己的 Cloudflare 账户、自己的 API Key；作者没有提供公用服务器或密钥。
 
+## 先看这里：MCP 地址和口令是什么？
+
+**没有一个通用的 MCP 地址可以给所有人使用。** 每个人先部署自己的 Solar MCP，Cloudflare 分配的 HTTPS 地址就是自己服务器的地址；在末尾加上 `/mcp` 即可。
+
+### 已经有自己的服务器，怎样找到地址？
+
+- **从 Cloudflare 查找**：登录 [Cloudflare 控制台](https://dash.cloudflare.com/)，进入计算/Workers & Pages → 点击你自己部署的 Solar Worker → 查看其 `workers.dev` 域名（或点 Visit/访问）。复制 HTTPS 地址，在末尾加 `/mcp`。
+- **从原监控网页查找**：如果浏览器打开的是自己的 `https://…/monitor`，把末尾的 `/monitor` 改成 `/mcp`。这是同一台服务器。
+- **从 Solar App 查找**：在部署完成后的「服务器」页选择 **复制 MCP 连接地址**，无需自己拼接。
+
+### 看一个具体例子（以下是假设地址，不能直接使用）
+
+| 用途 | 示例 |
+| --- | --- |
+| Worker 服务器地址 | `https://my-solar.example-subdomain.workers.dev` |
+| **App 登录及 ChatGPT MCP 连接地址** | `https://my-solar.example-subdomain.workers.dev/mcp` |
+| 监控网页 | `https://my-solar.example-subdomain.workers.dev/monitor` |
+| API 密钥管理网页 | `https://my-solar.example-subdomain.workers.dev/setup` |
+
+在 App 的登录界面，填写自己实际的 **/mcp 地址** 和部署时设置的 **MCP 访问口令**。口令不是 Cloudflare 登录密码、模型 API Key、临时部署 API Token 或 GitHub 密码；忘记口令时请在自己控制的部署环境中安全恢复/配置，勿发送给他人。
+
+**还没有自己的服务器？** 不要填示例地址，直接阅读下方「从未部署过」部分，先在自己的免费 Cloudflare 账户自动部署。部署完成后 App 会显示你的专属地址与访问口令。
+
 ## 1. 下载并安装
 
 - [最新版测试 IPA（GitHub Actions 构建产物 ZIP）](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/actions/runs/52064920306/artifacts/17958615852)：登录 GitHub 下载 ZIP，解压得到 `SolarMCP-unsigned.ipa` 与 SHA256 校验文件。
