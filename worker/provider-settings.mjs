@@ -1,0 +1,127 @@
+/**
+ * Independent Worker only. Provider credentials in D1 are encrypted using AES-GCM;
+ * neither browser reads nor MCP responses expose credentials. Worker secrets remain
+ * the fallback for providers without overrides. Never allow arbitrary env assignment.
+ */
+import { modelsStatus, extraFreeModels } from '../lib/gemini-mcp.mjs';
+const enc=new TextEncoder(), dec=new TextDecoder();
+const defs={
+ gemini:{label:'Google AI Studio',key:'GEMINI_API_KEY',flags:['GEMINI_FREE_TIER_CONFIRMED'],models:['gemini','gemma_4','gemma_26'],rule:'确认密钥来自 Google AI Studio 免费项目，未启用计费。',url:'https://aistudio.google.com/api-keys'},
+ ark:{label:'火山方舟 / 豆包',key:'ARK_API_KEY',flags:['ARK_FREE_ONLY_CONFIRMED','ARK_LIMIT_400000_CONFIRMED'],models:['doubao'],rule:'确认 Coze-2.2-Turbo 已设累计 400,000 Token 硬上限且仍在免费推理额度内；不充值，不开启联网。',url:'https://console.volcengine.com/ark'},
+ openrouter:{label:'OpenRouter',key:'OPENROUTER_API_KEY',flags:['OPENROUTER_EXPANDED_FREE_CONFIRMED','DEEPSEEK_FREE_CONFIRMED','NVIDIA_TRIAL_TERMS_CONFIRMED'],models:['deepseek','nemotron_ultra','nemotron_lightning','nemotron_super_vl','glm_53','intellect_4','particle_1','flint_11','liquid_lfm3','nemotron_nano_omni'],rule:'确认该密钥消费上限为 0 USD，不允许付费回退。调用时仍会实时核查零费用端点。',url:'https://openrouter.ai/settings/keys'},
+ groq:{label:'Groq',key:'GROQ_API_KEY',flags:['GROQ_FREE_TIER_CONFIRMED'],models:['qwen_38','gpt_oss_120b','gpt_oss_20b'],rule:'确认 Groq 账户仍为 Free 计划，无付费升级。',url:'https://console.groq.com/keys'},
+ zai:{label:'智谱 Z.ai',key:'ZAI_API_KEY',flags:['ZAI_FREE_TIER_CONFIRMED'],models:['glm_47_flash'],rule:'确认 GLM-4.7-Flash 官方免费额度，不充值，自动充值关闭。',url:'https://z.ai/manage-apikey/apikey-list'},
+ cloudflare:{label:'Cloudflare Workers AI',key:'CLOUDFLARE_API_TOKEN',account:'CLOUDFLARE_ACCOUNT_ID',flags:['CLOUDFLARE_FREE_TIER_CONFIRMED'],models:['cf_llama_33','cf_mistral_small','cf_qwen_coder'],rule:'确认 Workers Free 计划及 AI 读取/编辑专用令牌，不使用付费套餐。',url:'https://dash.cloudflare.com'}
+};
+export const providerDefinitions=Object.freeze(defs);
+const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+const validProvider=id=>typeof id==='string'&&own(defs,id);
+const validKey=(v)=>typeof v==='string'&&/^[!-~]{12,512}$/.test(v);
+const validAccount=v=>typeof v==='string'&&/^[a-f0-9]{32}$/i.test(v);
+const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b)));
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const aad=id=>enc.encode('solar-provider-settings-v1:'+id);
+const hasEncryptionKey=env=>typeof env.MCP_SETTINGS_ENCRYPTION_KEY==='string'&&/^[0-9a-f]{64}$/i.test(env.MCP_SETTINGS_ENCRYPTION_KEY);
+async function encryptionKey(env){
+ if(!hasEncryptionKey(env))throw Error('storage_not_configured');
+ return crypto.subtle.importKey('raw',Uint8Array.from(env.MCP_SETTINGS_ENCRYPTION_KEY.match(/../g),x=>parseInt(x,16)),{name:'AES-GCM'},false,['encrypt','decrypt']);
+}
+async function seal(env,id,value){
+ const key=await encryptionKey(env),iv=crypto.getRandomValues(new Uint8Array(12));
+ const ciphertext=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:aad(id)},key,enc.encode(JSON.stringify(value)));
+ return {iv:b64(iv),ciphertext:b64(ciphertext)};
+}
+function validateRecord(id,value){
+ if(!validProvider(id)||!value||Object.getPrototypeOf(value)!==Object.prototype||typeof value.enabled!=='boolean')throw Error('invalid_record');
+ if(value.key!==undefined&&!validKey(value.key))throw Error('invalid_record');
+ if(value.account!==undefined&&(!defs[id].account||!validAccount(value.account)))throw Error('invalid_record');
+ if(value.confirmed!==undefined&&typeof value.confirmed!=='boolean')throw Error('invalid_record');
+ if(value.nvidia!==undefined&&(id!=='openrouter'||typeof value.nvidia!=='boolean'))throw Error('invalid_record');
+ for(const k of Object.keys(value))if(!['enabled','key','account','confirmed','nvidia'].includes(k))throw Error('invalid_record');
+ return value;
+}
+async function open(env,id,row){
+ const key=await encryptionKey(env);
+ const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(row.iv),additionalData:aad(id)},key,unb64(row.ciphertext));
+ return validateRecord(id,JSON.parse(dec.decode(plain)));
+}
+function disableAll(env){
+ const copy={...env};
+ for(const d of Object.values(defs))for(const flag of d.flags)copy[flag]='false';
+ return copy;
+}
+export async function loadProviderSettings(env){
+ // Existing deployments are unaffected until the owner creates a dedicated encryption
+ // secret. Once the setting is present, missing/corrupt storage fails closed.
+ if(!env.MCP_SETTINGS_ENCRYPTION_KEY){
+  if(!env.DB)return {env,settings:{},editable:false,error:null};
+  try{
+   const row=await env.DB.prepare('SELECT COUNT(*) AS n FROM solar_provider_settings').first();
+   if(Number(row?.n)>0)return {env:disableAll(env),settings:{},editable:false,error:'storage_unavailable'};
+   return {env,settings:{},editable:false,error:null};
+  }catch(e){
+   // Backward compatibility during the first deployment; other storage errors
+   // are fail-closed rather than allowing a prior disabled provider.
+   if(String(e?.message??e).includes('no such table: solar_provider_settings'))return {env,settings:{},editable:false,error:null};
+   return {env:disableAll(env),settings:{},editable:false,error:'storage_unavailable'};
+  }
+ }
+ if(!hasEncryptionKey(env)||!env.DB)return {env:disableAll(env),settings:{},editable:false,error:'storage_unavailable'};
+ try{
+  const rows=await env.DB.prepare('SELECT provider, iv, ciphertext, updated_at FROM solar_provider_settings').all();
+  const settings={};const merged={...env};
+  for(const row of rows.results??[]){
+   const id=row.provider;if(!validProvider(id))continue;
+   const d=defs[id],value=await open(env,id,row);
+   settings[id]={value,updatedAt:row.updated_at};
+   if(value.key!==undefined)merged[d.key]=value.key;
+   if(d.account&&value.account!==undefined)merged[d.account]=value.account;
+   // All model-specific flags are mapped explicitly, not supplied by the browser.
+   if(!value.enabled)for(const flag of d.flags)merged[flag]='false';
+   else if(value.confirmed===true){
+    for(const flag of d.flags)merged[flag]='true';
+    if(id==='ark')merged.ARK_FREE_ONLY_CONFIRMED='false'; // require the 400k hard limit
+    if(id==='openrouter')merged.NVIDIA_TRIAL_TERMS_CONFIRMED=value.nvidia===true?'true':'false';
+   }else for(const flag of d.flags)merged[flag]='false';
+  }
+  return {env:merged,settings,editable:true,error:null};
+ }catch{return {env:disableAll(env),settings:{},editable:false,error:'storage_unavailable'};}
+}
+export function publicProviderStatus(state){
+ const statuses=modelsStatus(state.env);
+ return Object.entries(defs).map(([id,d])=>{
+  const setting=state.settings[id];const configured=typeof state.env[d.key]==='string'&&state.env[d.key].length>10&&(!d.account||validAccount(state.env[d.account]));
+  return {id,label:d.label,rule:d.rule,url:d.url,configured,source:setting?.value?.key?'网页加密配置':configured?'原部署密钥':'无密钥',
+   enabled:d.models.some(k=>statuses[k].ready===true),managed:!!setting,updatedAt:setting?.updatedAt??null,
+   nvidia:id==='openrouter'&&state.env.NVIDIA_TRIAL_TERMS_CONFIRMED==='true',
+   models:d.models.map(k=>({name:extraFreeModels[k]?.label??({gemini:'Gemini 3.5 Flash-Lite',doubao:'豆包 Coze-2.2-Turbo',deepseek:'DeepSeek V4.1 Flash'})[k],configured:statuses[k].configured,ready:statuses[k].ready}))};
+ });
+}
+export async function applyProviderChange(env,form){
+ const id=form.get('provider'),action=form.get('action');if(!validProvider(id)||!['save','disable','restore'].includes(action))return {ok:false,reason:'invalid_action'};
+ const state=await loadProviderSettings(env);
+ if(!state.editable)return {ok:false,reason:'storage_unavailable'};
+ const d=defs[id],previous=state.settings[id]?.value??{};
+ if(action==='restore'){
+  if(form.get('restore')!=='yes')return {ok:false,reason:'confirm_restore'};
+  await env.DB.prepare('DELETE FROM solar_provider_settings WHERE provider = ?').bind(id).run();
+  return {ok:true};
+ }
+ let updated={...previous,enabled:false};
+ if(action==='save'){
+  if(form.get('confirmed')!=='yes')return {ok:false,reason:'confirm_free'};
+  const supplied=String(form.get('key')??'').trim(),account=String(form.get('account')??'').trim();
+  if(supplied&&!validKey(supplied))return {ok:false,reason:'invalid_key'};
+  if(account&&(!d.account||!validAccount(account)))return {ok:false,reason:'invalid_account'};
+  if(supplied)updated.key=supplied;
+  if(d.account&&account)updated.account=account;
+  if(!validKey(updated.key??env[d.key]))return {ok:false,reason:'missing_key'};
+  if(d.account&&!validAccount(updated.account??env[d.account]))return {ok:false,reason:'invalid_account'};
+  updated.enabled=true;updated.confirmed=true;
+  if(id==='openrouter')updated.nvidia=form.get('nvidia')==='yes';
+ }
+ validateRecord(id,updated);
+ const data=await seal(env,id,updated);
+ await env.DB.prepare('INSERT INTO solar_provider_settings (provider, iv, ciphertext, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(provider) DO UPDATE SET iv=excluded.iv, ciphertext=excluded.ciphertext, updated_at=excluded.updated_at').bind(id,data.iv,data.ciphertext,Date.now()).run();
+ return {ok:true};
+}

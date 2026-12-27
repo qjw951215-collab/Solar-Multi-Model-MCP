@@ -1,0 +1,52 @@
+// No scripts, third-party fonts, trackers, or client-side credential storage.
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const reasons={
+ invalid_action:'无效操作。',confirm_restore:'请先确认恢复原部署密钥和原有启用状态。',
+ confirm_free:'请先确认该提供商的免费保护条件。',invalid_key:'密钥格式不正确。请使用提供商颁发的 API Key。',
+ missing_key:'请填写新的 API Key。',invalid_account:'Cloudflare 账户 ID 必须为 32 位十六进制字符。',
+ storage_unavailable:'密钥管理存储暂不可用；请检查加密配置。',reauth:'访问口令错误，请重试。'
+};
+export function settingsBody(providers,state,message=''){
+ const editable=state.editable;
+ const cards=providers.map(p=>{
+  const detail=p.models.map(m=>'<span class="model '+(m.ready?'ready':'off')+'">'+esc(m.name)+'</span>').join('');
+  const status=p.enabled?'已启用':p.configured?'已停用':'未配置';
+  const nvidia=p.id==='openrouter'?'<label class="check"><input type="checkbox" name="nvidia" value="yes" '+(p.nvidia?'checked':'')+'> 已接受 NVIDIA 免费试用条款；不发送敏感信息</label>':'';
+  const account=p.id==='cloudflare'?'<label>Account ID（留空不修改）<input name="account" type="text" autocomplete="off" maxlength="32" placeholder="32 位 Cloudflare Account ID"></label>':'';
+  const restore=p.managed?'<div class="restore"><label class="check"><input type="checkbox" name="restore" value="yes"> 确认恢复原部署密钥和原启用状态</label><button name="action" value="restore" class="secondary" formnovalidate>恢复原部署配置</button></div>':'';
+  const form=editable?'<form method="post" action="/setup/save" autocomplete="off" class="edit"><input type="hidden" name="provider" value="'+esc(p.id)+'">'+
+    '<label>新 API Key（留空保留当前密钥）<input name="key" type="password" autocomplete="new-password" spellcheck="false" autocapitalize="none" maxlength="512" placeholder="只填写新密钥"></label>'+account+
+    '<p class="rule">'+esc(p.rule)+'</p><label class="check"><input type="checkbox" name="confirmed" value="yes"> 我已核实上述免费条件</label>'+nvidia+
+    '<label>重新验证访问口令<input name="token" type="password" autocomplete="current-password" minlength="32" required placeholder="输入独立站访问口令"></label>'+
+    '<div class="buttons"><button name="action" value="save">保存并启用</button><button class="secondary" name="action" value="disable">停用提供商</button></div>'+restore+'</form>':
+    '<p class="rule">管理员尚未启用网页加密存储，现有密钥无法在这里修改。</p>';
+  return '<details class="card"><summary><span class="provider"><strong>'+esc(p.label)+'</strong><small>'+p.models.length+' 款模型 · '+esc(p.source)+'</small></span><span class="badge '+(p.enabled?'on':'off')+'">'+status+'</span><span class="chevron">›</span></summary><div class="inside"><div class="models">'+detail+'</div><small>仅表示配置及启用状态，不代表上游实时可用。实际调用结果见监控。</small>'+form+'<p class="providerLink"><a href="'+esc(p.url)+'" rel="noreferrer" target="_blank">前往官方密钥管理 ↗</a></p></div></details>';
+ }).join('');
+ const active=providers.filter(p=>p.enabled).length;
+ const models=providers.reduce((n,p)=>n+p.models.filter(m=>m.ready).length,0);
+ return `<style>
+ body{max-width:700px;margin:0 auto;padding:22px 16px 40px;background:#08111f;color:#ecf5ff}
+ header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0 22px}
+ h1{font-size:26px;letter-spacing:-.7px;margin:3px 0}h2{font-size:18px}h1+small{color:#9fb5cd}
+ .topnav{color:#9acbff;text-decoration:none;font-size:14px;padding:11px;border:1px solid #29425e;border-radius:12px;white-space:nowrap}
+ .hero{border:1px solid #2a4360;background:#111f33;border-radius:17px;padding:17px;margin-bottom:18px}
+ .row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.row div{border-right:1px solid #29425e}.row div:last-child{border:none}
+ .row strong{font-size:22px;display:block;color:#d6edff}.row small{font-size:12px}
+ .hero p{font-size:13px;margin:14px 0 0;color:#b4c5d7;line-height:1.6}.alert{background:#3d311b;border:1px solid #96734d;padding:12px;border-radius:10px}
+ .success{background:#133627;border:1px solid #34795b;padding:12px;border-radius:10px;color:#b4f7d8}
+ .card{border:1px solid #29425e;background:#111e30;border-radius:15px;overflow:hidden;margin:10px 0}
+ summary{display:flex;align-items:center;gap:12px;padding:15px;cursor:pointer;list-style:none}summary::-webkit-details-marker{display:none}.provider{flex:1}.provider strong{display:block;font-size:17px}.provider small{display:block;color:#9cb1ca;font-size:12px;margin-top:4px}
+ .badge{border-radius:8px;padding:6px 10px;font-size:12px;white-space:nowrap}.badge.on{background:#143c32;color:#a3edd1}.badge.off{background:#303d50;color:#d3dfec}.chevron{color:#a8c3dd;font-size:23px}details[open] .chevron{transform:rotate(90deg)}
+ .inside{border-top:1px solid #29425e;padding:15px}.models{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}.model{padding:5px 8px;border-radius:7px;font-size:12px;background:#20344b;color:#b8cfe8}.model.ready{border-left:2px solid #55cda3}.model.off{opacity:.65}
+ .edit{margin-top:17px}.edit label{font-size:14px;color:#bfd0e4}.edit label input:not([type=checkbox]){display:block;margin:7px 0 0;background:#0b1728;border:1px solid #38536e;color:#f7fbff;font-size:16px;outline-color:#80c7ff}
+ .edit .check{display:flex;align-items:flex-start;gap:8px;line-height:1.55}.check input{margin-top:4px;width:17px;height:17px;flex-shrink:0}.rule{font-size:13px;color:#a9bfd7;line-height:1.55}
+ .buttons{display:flex;gap:8px}.buttons button{flex:1;margin:0;min-height:44px}.secondary{background:#203349;color:#b9d9f4;border-color:#38526c}.restore{border-top:1px dashed #38526c;margin-top:16px;padding-top:12px}.restore button{width:100%}
+ .providerLink{margin:16px 0 0;font-size:13px}.foot{font-size:13px;color:#96afcb;padding:12px 0}.logout{background:transparent;color:#9db8d7;border-color:#34516e}
+ @media(max-width:370px){body{padding:14px 10px}h1{font-size:22px}summary{padding:12px;gap:6px}.provider strong{font-size:15px}}
+ </style>
+ <header><div><small>SOLAR MCP · 私人管理</small><h1>API 密钥管理</h1></div><a class="topnav" href="/monitor">返回监控</a></header>
+ ${message?'<p class="'+(message==='saved'?'success':'alert')+'">'+esc(message==='saved'?'操作已保存。模型配置已更新。':reasons[message]||'操作未完成，请重试。')+'</p>':''}
+ ${state.error?'<p class="alert">加密存储异常，所有模型已安全停用。请检查 Worker 密钥和数据库。</p>':''}
+ <section class="hero"><div class="row"><div><strong>6</strong><small>提供商</small></div><div><strong>${active}/6</strong><small>已启用</small></div><div><strong>${models}/21</strong><small>模型可调用配置</small></div></div><p>每家提供商共享一套 API Key。密钥只写不读，网页不会回显；新密钥在服务器端加密保存。每次修改都需要你的访问口令。免费条件需由所有者核实；模型上游不可用时不会转为收费模型。</p></section>
+ ${cards}<p class="foot">MCP 与监控地址保持不变。不要将密钥或口令粘贴至对话、截图或公共仓库。恢复功能仅用于本站，原 Cloudflare Worker Secrets 不会被修改。</p><form method="post" action="/logout"><button class="logout">退出登录</button></form>`;
+}

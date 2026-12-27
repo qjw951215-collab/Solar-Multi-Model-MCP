@@ -1,5 +1,7 @@
 import {OAuthProvider,AuthorizationError} from '@cloudflare/workers-oauth-provider';
 import {monitoredMcp,monitorSnapshot} from '../lib/mcp-monitor.mjs';
+import {loadProviderSettings,publicProviderStatus,applyProviderChange} from './provider-settings.mjs';
+import {settingsBody} from './settings-page.mjs';
 const owner='solar-owner';
 const scope='mcp:invoke';
 const enc=new TextEncoder();
@@ -16,7 +18,7 @@ const sessionCookie='__Host-solar_session';
 const maxSessionMs=30*86400000;
 async function session(req,env){if(!validToken(env))return false;const value=(req.headers.get('Cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(sessionCookie+'='))?.slice(sessionCookie.length+1);if(!value)return false;const [exp,sig]=value.split('.');if(!/^\d{10,13}$/.test(exp)||Number(exp)<=Date.now()||Number(exp)>Date.now()+maxSessionMs||!sig)return false;return same(sig,await mac(env.MCP_ACCESS_TOKEN,'session:'+exp))}
 async function setSession(env,remember=false){const ttl=remember?maxSessionMs:86400000;const exp=String(Date.now()+ttl);return sessionCookie+'='+exp+'.'+await mac(env.MCP_ACCESS_TOKEN,'session:'+exp)+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+Math.floor(ttl/1000)}
-const loginPage=()=>html('Solar MCP 登录','<h1>🪐 Solar MCP</h1><p>这是你独立部署的私人 MCP。请输入自己的访问口令。</p><form method="post" action="/login"><input type="password" name="token" autocomplete="current-password" minlength="32" required placeholder="访问口令"><label><input type="checkbox" name="remember" value="yes" checked> 保持登录 30 天（仅在自己的设备上使用）</label><button>登录</button></form>');
+const loginPage=(next='/monitor')=>html('Solar MCP 登录','<h1>🪐 Solar MCP</h1><p>这是你独立部署的私人 MCP。请输入自己的访问口令。</p><form method="post" action="/login"><input type="hidden" name="next" value="'+escape(next)+'"><input type="password" name="token" autocomplete="current-password" minlength="32" required placeholder="访问口令"><label><input type="checkbox" name="remember" value="yes" checked> 保持登录 30 天（仅在自己的设备上使用）</label><button>登录</button></form>');
 // Use a validated OAuth continuation link: form-action 'self' must not be relaxed for the password form.
 function continueOAuth(redirectTo,headers){const target=new URL(redirectTo);if(target.protocol!=='https:'&&!(target.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(target.hostname)))return respond('Invalid redirect',400);const h=secure(headers);const page=html('继续 OAuth 授权','<h1>授权步骤已完成</h1><p>继续返回你发起授权的客户端：</p><p><a rel="noreferrer" href="'+escape(target.href)+'">返回客户端</a></p>',200,h);const finalHeaders=new Headers(page.headers);finalHeaders.set('Referrer-Policy','no-referrer');return new Response(page.body,{status:200,headers:finalHeaders})}
 function sameOrigin(req){const origin=req.headers.get('Origin');return !origin||origin===new URL(req.url).origin}
@@ -34,7 +36,8 @@ const apiHandler={async fetch(req,env,ctx){
  if(Number(req.headers.get('Content-Length')||'0')>65000)return respond('Too large',413);
  const reader=req.body?.getReader();if(!reader)return respond('Missing body',400);let total=0;const chunks=[];for(;;){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>65000){await reader.cancel();return respond('Too large',413)}chunks.push(value)}
  const bytes=new Uint8Array(total);let off=0;for(const c of chunks){bytes.set(c,off);off+=c.byteLength}
- return monitoredMcp(withOwner(new Request(req.url,{method:'POST',body:bytes,headers:req.headers})),env);
+ const state=await loadProviderSettings(env);
+ return monitoredMcp(withOwner(new Request(req.url,{method:'POST',body:bytes,headers:req.headers})),state.env);
 }};
 const defaultHandler={async fetch(req,env){
  const url=new URL(req.url),path=url.pathname,m=req.method;
@@ -62,14 +65,26 @@ const defaultHandler={async fetch(req,env){
   }catch(e){if(e instanceof AuthorizationError&&e.redirectTo)return respond(null,302,{Location:e.redirectTo});return html('授权失败','<p>授权请求无效或已过期，请重新连接。</p>',400);}
  }
  if(path==='/login'&&m==='POST'&&sameOrigin(req)){
-  try{const f=await form(req);if(!await same(f.get('token'),env.MCP_ACCESS_TOKEN))return html('登录失败','<p>访问口令错误。</p><a href="/">重试</a>',401);return respond(null,303,{Location:'/monitor','Set-Cookie':await setSession(env,f.get('remember')==='yes')})}catch{return respond('Invalid request',400)}
+  try{const f=await form(req);if(!await same(f.get('token'),env.MCP_ACCESS_TOKEN))return html('登录失败','<p>访问口令错误。</p><a href="/">重试</a>',401);return respond(null,303,{Location:f.get('next')==='/setup'?'/setup':'/monitor','Set-Cookie':await setSession(env,f.get('remember')==='yes')})}catch{return respond('Invalid request',400)}
  }
  if(path==='/logout'&&m==='POST'&&sameOrigin(req))return respond(null,303,{Location:'/','Set-Cookie':sessionCookie+'=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0'});
- if(path==='/api/monitor'&&m==='GET'){if(!await session(req,env))return respond('Unauthorized',401);return monitorSnapshot(withOwner(req),env)}
+ if(path==='/api/monitor'&&m==='GET'){if(!await session(req,env))return respond('Unauthorized',401);const state=await loadProviderSettings(env);return monitorSnapshot(withOwner(req),state.env)}
+ if(path==='/setup/save'&&m==='POST'){
+  if(!await session(req,env))return respond('Unauthorized',401);
+  if(req.headers.get('Origin')!==url.origin)return respond('Forbidden',403);
+  try{
+   const f=await form(req);
+   if(!await same(f.get('token'),env.MCP_ACCESS_TOKEN))return respond(null,303,{Location:'/setup?result=reauth'});
+   const result=await applyProviderChange(env,f);
+   return respond(null,303,{Location:'/setup?result='+encodeURIComponent(result.ok?'saved':result.reason)});
+  }catch{return respond(null,303,{Location:'/setup?result=storage_unavailable'})}
+ }
  if(m!=='GET')return respond('Method not allowed',405);
  if(path==='/'||path==='/monitor'||path==='/setup'){
-  if(!await session(req,env))return loginPage();
-  if(path==='/setup')return html('配置','<h1>模型配置</h1><p>仅通过 Cloudflare Dashboard → Worker → Settings → Variables and Secrets 配置 API Key、账户 ID 和已核实免费额度的确认变量。</p><p><a href="/monitor">返回监控</a></p><p>独立版 MCP 地址：<code>'+escape(url.origin+'/mcp')+'</code></p><form method="post" action="/logout"><button>退出登录</button></form>');
+  if(!await session(req,env))return loginPage(path==='/setup'?'/setup':'/monitor');
+  if(path==='/setup'){
+   const state=await loadProviderSettings(env);return html('API 密钥管理',settingsBody(publicProviderStatus(state),state,url.searchParams.get('result')||''));
+  }
   const a=await env.ASSETS.fetch(new Request(new URL('/index.html',url)));return new Response(a.body,{status:a.status,headers:secure(a.headers)});
  }
  if(['/app.js','/app.css','/app.js.LEGAL.txt'].includes(path)&&await session(req,env)){

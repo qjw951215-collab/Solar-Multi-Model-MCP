@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomBytes} from 'node:crypto';
+import {DatabaseSync} from 'node:sqlite';
+import {loadProviderSettings,applyProviderChange,publicProviderStatus,providerDefinitions} from '../worker/provider-settings.mjs';
+import {modelsStatus} from '../lib/gemini-mcp.mjs';
+const fake='test-only-key-not-a-real-credential';
+function fixture(){
+ const sqlite=new DatabaseSync(':memory:');sqlite.exec('CREATE TABLE solar_provider_settings(provider TEXT PRIMARY KEY,iv TEXT NOT NULL,ciphertext TEXT NOT NULL,updated_at INTEGER NOT NULL)');
+ const DB={prepare(sql){let args=[];const stmt=sqlite.prepare(sql);return {bind(...v){args=v;return this},async all(){return {results:stmt.all(...args)}},async first(){return stmt.get(...args)},async run(){return stmt.run(...args)}}}};
+ const env={DB,MCP_SETTINGS_ENCRYPTION_KEY:randomBytes(32).toString('hex'),GEMINI_API_KEY:fake+'-original',GEMINI_FREE_TIER_CONFIRMED:'true'};
+ return {sqlite,env};
+}
+const form=(provider,options={})=>new URLSearchParams({provider,action:'save',confirmed:'yes',key:fake,...options});
+test('all six provider keys map to exactly their existing model groups; provider confirmations stay isolated',async()=>{
+ const {sqlite,env}=fixture();
+ try{
+  for(const id of Object.keys(providerDefinitions)){
+   const opts=id==='cloudflare'?{account:'a'.repeat(32)}:id==='openrouter'?{nvidia:'yes'}:{};
+   assert.deepEqual(await applyProviderChange(env,form(id,opts)),{ok:true});
+  }
+  const state=await loadProviderSettings(env),status=modelsStatus(state.env),pub=publicProviderStatus(state);
+  assert.equal(pub.length,6);assert.equal(pub.flatMap(x=>x.models).length,21);assert.equal(pub.flatMap(x=>x.models).filter(m=>m.ready).length,21);
+  assert.ok(!JSON.stringify(pub).includes(fake));assert.equal(state.env.ARK_LIMIT_400000_CONFIRMED,'true');assert.equal(state.env.ARK_FREE_ONLY_CONFIRMED,'false');
+  assert.equal(state.env.CLOUDFLARE_ACCOUNT_ID,'a'.repeat(32));assert.equal(status.doubao.ready,true);
+  for(const row of sqlite.prepare('SELECT * FROM solar_provider_settings').all())assert.ok(!JSON.stringify(row).includes(fake));
+  await applyProviderChange(env,form('openrouter',{key:'',nvidia:''}));const noNvidia=modelsStatus((await loadProviderSettings(env)).env);
+  assert.ok(noNvidia.deepseek.ready&&!noNvidia.nemotron_lightning.ready&&noNvidia.qwen_38.ready);
+  await applyProviderChange(env,form('groq',{action:'disable',key:'do-not-use'}));const disabled=modelsStatus((await loadProviderSettings(env)).env);
+  assert.equal(disabled.qwen_38.ready,false);assert.equal(disabled.gemini.ready,true);
+ }finally{sqlite.close()}
+});
+test('original env remains unchanged and missing or wrong encryption key fails closed if overrides exist',async()=>{
+ const {sqlite,env}=fixture();
+ try{
+  assert.equal((await loadProviderSettings({...env,MCP_SETTINGS_ENCRYPTION_KEY:undefined})).env.GEMINI_FREE_TIER_CONFIRMED,'true');
+  await applyProviderChange(env,form('gemini'));
+  assert.equal(env.GEMINI_API_KEY,fake+'-original');
+  assert.equal((await loadProviderSettings({...env,MCP_SETTINGS_ENCRYPTION_KEY:undefined})).env.GEMINI_FREE_TIER_CONFIRMED,'false');
+  const wrong=await loadProviderSettings({...env,MCP_SETTINGS_ENCRYPTION_KEY:randomBytes(32).toString('hex')});
+  assert.equal(wrong.editable,false);assert.equal(modelsStatus(wrong.env).gemini.ready,false);
+  const a=sqlite.prepare('SELECT iv,ciphertext FROM solar_provider_settings WHERE provider=?').get('gemini');
+  sqlite.prepare('INSERT INTO solar_provider_settings VALUES (?,?,?,?)').run('ark',a.iv,a.ciphertext,Date.now());
+  assert.equal((await loadProviderSettings(env)).error,'storage_unavailable');
+ }finally{sqlite.close()}
+});
+test('invalid inputs, missing confirmations, malformed key or account cannot write provider settings',async()=>{
+ const {sqlite,env}=fixture();
+ try{
+  for(const input of [form('no-such-provider'),form('__proto__'),form('gemini',{confirmed:''}),form('gemini',{key:'too-short'}),form('cloudflare',{account:'invalid'}),form('gemini',{account:'a'.repeat(32)}),form('gemini',{action:'restore',restore:''})])assert.equal((await applyProviderChange(env,input)).ok,false);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM solar_provider_settings').get().n,0);
+ }finally{sqlite.close()}
+});

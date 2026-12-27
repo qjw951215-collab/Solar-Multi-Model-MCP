@@ -3,12 +3,12 @@ import {Miniflare} from 'miniflare-test';
 import {readFile} from 'node:fs/promises';
 import {createHash,randomBytes} from 'node:crypto';
 const origin='https://solar.example',owner='test-only-'+randomBytes(32).toString('hex');
-const mf=new Miniflare({modules:true,scriptPath:'.worker-build/index.js',compatibilityDate:'2026-05-15',compatibilityFlags:['nodejs_compat'],kvNamespaces:['OAUTH_KV'],d1Databases:['DB'],bindings:{MCP_ACCESS_TOKEN:owner},serviceBindings:{ASSETS:async req=>{const path=new URL(req.url).pathname;return new Response(await readFile('dist'+(path==='/'?'/index.html':path)),{headers:{'Content-Type':path.endsWith('.html')?'text/html':'text/plain'}})}}});
+const mf=new Miniflare({modules:true,scriptPath:'.worker-build/index.js',compatibilityDate:'2026-05-15',compatibilityFlags:['nodejs_compat'],kvNamespaces:['OAUTH_KV'],d1Databases:['DB'],bindings:{MCP_ACCESS_TOKEN:owner,MCP_SETTINGS_ENCRYPTION_KEY:randomBytes(32).toString('hex')},serviceBindings:{ASSETS:async req=>{const path=new URL(req.url).pathname;return new Response(await readFile('dist'+(path==='/'?'/index.html':path)),{headers:{'Content-Type':path.endsWith('.html')?'text/html':'text/plain'}})}}});
 const r=(path,opts={})=>mf.dispatchFetch(origin+path,{redirect:'manual',...opts});
 const post=(path,data,headers={})=>r(path,{method:'POST',body:new URLSearchParams(data),headers});
 const json=(path,data,headers={})=>r(path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(data)});
 try{
- const db=await mf.getD1Database('DB');const sql=(await readFile('drizzle/0000_mcp_invocation_monitor.sql','utf8')).replaceAll('--> statement-breakpoint','');for(const stmt of sql.split(';'))if(stmt.trim())await db.prepare(stmt).run();
+ const db=await mf.getD1Database('DB');const sql=(await readFile('drizzle/0000_mcp_invocation_monitor.sql','utf8')).replaceAll('--> statement-breakpoint','');for(const stmt of sql.split(';'))if(stmt.trim())await db.prepare(stmt).run();await db.prepare(await readFile('drizzle/0001_solar_provider_settings.sql','utf8')).run();
  assert.equal((await r('/health')).status,200);
  assert.equal((await r('/monitor')).headers.get('referrer-policy'),'same-origin');
  const blocked=await json('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'},{'x-solar-verified-owner':'solar-owner'});
@@ -36,5 +36,34 @@ try{
  const blockedOrigin=await json('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'},{Authorization:'Bearer '+tok.access_token,Origin:'https://bad.example'});assert.equal(blockedOrigin.status,403);
  const called=await json('/mcp',{jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'gemini_ask',arguments:{prompt:'Synthetic, no external request'}}},{Authorization:'Bearer '+tok.access_token});assert.ok((await called.json()).result.isError);
  const data=await(await r('/api/monitor',{headers:{cookie:sess}})).json();assert.equal(data.stats.blocked,1);assert.equal(data.stats.calls,0);
- console.log('Worker integration passed: owner login, D1, OAuth DCR/PKCE, CSRF, authenticated MCP, unauthorized denial, monitor, no external model calls.');
+ // Dashboard credentials stay write-only. Owner password and exact same-origin
+ // are required even when the browser has a valid monitor session.
+ const settings=await r('/setup',{headers:{cookie:sess}});assert.equal(settings.status,200);const setupText=await settings.text();assert.match(setupText,/API 密钥管理/);assert.match(setupText,/Google AI Studio/);assert.match(setupText,/Cloudflare Workers AI/);assert.ok(!setupText.includes(owner));
+ const creds={provider:'gemini',action:'save',key:'synthetic-test-key-never-real',confirmed:'yes',token:owner};
+ assert.equal((await post('/setup/save',creds,{Origin:origin})).status,401);
+ assert.equal((await post('/setup/save',creds,{cookie:sess,Origin:'https://bad.example'})).status,403);
+ assert.equal((await post('/setup/save',creds,{cookie:sess})).status,403);
+ assert.match((await post('/setup/save',{...creds,token:'wrong'},{cookie:sess,Origin:origin})).headers.get('location'),/reauth/);
+ assert.match((await post('/setup/save',{...creds,confirmed:''},{cookie:sess,Origin:origin})).headers.get('location'),/confirm_free/);
+ assert.match((await post('/setup/save',{...creds,provider:'__proto__'},{cookie:sess,Origin:origin})).headers.get('location'),/invalid_action/);
+ assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM solar_provider_settings').first()).n,0);
+ const save=await post('/setup/save',creds,{cookie:sess,Origin:origin});assert.match(save.headers.get('location'),/saved/);
+ const stored=await db.prepare('SELECT iv,ciphertext FROM solar_provider_settings WHERE provider=?').bind('gemini').first();assert.ok(stored.iv.length>12&&stored.ciphertext.length>30);assert.ok(!JSON.stringify(stored).includes(creds.key));assert.ok(!JSON.stringify(stored).includes(owner));
+ const modelStatus=async()=>JSON.parse((await(await json('/mcp',{jsonrpc:'2.0',id:7,method:'tools/call',params:{name:'models_status',arguments:{}}},{Authorization:'Bearer '+tok.access_token})).json()).result.content[0].text);
+ assert.equal((await modelStatus()).gemini.ready,true);
+ const rendered=await(await r('/setup',{headers:{cookie:sess}})).text();assert.ok(!rendered.includes(creds.key));assert.ok(!rendered.includes(stored.ciphertext));assert.match(rendered,/网页加密配置/);
+ const after=await(await r('/api/monitor',{headers:{cookie:sess}})).json();assert.equal(after.models.find(x=>x.tool==='gemini').configured,true);
+ // An OAuth bearer cannot edit settings even with the correct password.
+ assert.equal((await post('/setup/save',creds,{Authorization:'Bearer '+tok.access_token,Origin:origin})).status,401);
+ const deny=await post('/setup/save',{provider:'gemini',action:'disable',token:owner},{cookie:sess,Origin:origin});assert.match(deny.headers.get('location'),/saved/);assert.equal((await modelStatus()).gemini.ready,false);
+ const stillBlocked=await json('/mcp',{jsonrpc:'2.0',id:8,method:'tools/call',params:{name:'gemini_ask',arguments:{prompt:'Synthetic, blocked before external request'}}},{Authorization:'Bearer '+tok.access_token});assert.ok((await stillBlocked.json()).result.isError);
+ const noRestore=await post('/setup/save',{provider:'gemini',action:'restore',token:owner},{cookie:sess,Origin:origin});assert.match(noRestore.headers.get('location'),/confirm_restore/);
+ const restore=await post('/setup/save',{provider:'gemini',action:'restore',restore:'yes',token:owner},{cookie:sess,Origin:origin});assert.match(restore.headers.get('location'),/saved/);assert.equal((await modelStatus()).gemini.configured,false);
+ // Ciphertext corruption is fail closed across the providers.
+ await post('/setup/save',creds,{cookie:sess,Origin:origin});
+ await db.prepare('UPDATE solar_provider_settings SET ciphertext=? WHERE provider=?').bind('tampered','gemini').run();assert.equal((await modelStatus()).gemini.ready,false);
+ const degraded=await(await r('/setup',{headers:{cookie:sess}})).text();assert.match(degraded,/加密存储异常/);
+ await db.prepare('DELETE FROM solar_provider_settings').run();
+
+ console.log('Worker integration passed: owner login, D1, OAuth DCR/PKCE, CSRF, authenticated MCP, unauthorized denial, monitor, provider settings encryption/auth/toggles/restore/corruption, no external model calls.');
 }finally{await mf.dispose()}

@@ -11,3 +11,5 @@
 - Cloudflare 仅限经核实的 Workers Free 账户，固定公开模型与每日共享额度；令牌限当前账户 Workers AI 权限，禁止付费网关、升级或过量重试。若之后升级套餐应先停用此确认变量。
 
 - Cloudflare Worker 适配器使用秘密访问口令、短时签名浏览器会话和官方 OAuth Provider（PKCE、客户端注册及单次 consent）。更换访问口令撤销旧会话和 OAuth 访问。仅 owner 能授权，监控需 cookie；不要在 URL 或公开仓库中存放口令。仅保留元数据。
+
+- 网页 API 管理使用独立 MCP_SETTINGS_ENCRYPTION_KEY（32 字节随机密钥）、AES-256-GCM、12 字节随机 IV、provider ID AAD；D1 单独设置表仅保存密文。密钥不回显，不存于日志或监控；同时校验 owner session、同源 Origin、重新输入口令；OAuth token 不能修改。加密存储失效时模型停用。原始 Worker Secrets 不修改；恢复必须主动确认。直接提供商免费条件由所有者核实，OpenRouter 每次调用保留零价校验。

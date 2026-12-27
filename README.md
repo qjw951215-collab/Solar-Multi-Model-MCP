@@ -64,7 +64,7 @@ docker compose ps
 
 ### Cloudflare Workers 独立免费部署
 
-使用自有 Cloudflare 账号，结合 GitHub 自动部署、D1 持久数据库、KV OAuth 状态和私有密钥。提供独立 HTTPS 网站以及 OAuth 2.1 认证的 MCP 入口。详见 [完整部署指南](docs/CLOUDFLARE.md)。
+使用自有 Cloudflare 账号，结合 GitHub 自动部署、D1 持久数据库、KV OAuth 状态和私有密钥。提供独立 HTTPS 网站、网页内 API 管理（写入加密密钥、提供商启用/停用、恢复原部署密钥）以及 OAuth 2.1 认证的 MCP 入口。详见 [完整部署指南](docs/CLOUDFLARE.md)。
 
 ## API 配置
 
@@ -128,6 +128,6 @@ npm test
 
 **Solar Multi-Model MCP** is a bring-your-own-key MCP server with a solar-system visualization of real external model invocations. Use your own Google AI Studio, Volcengine Ark, OpenRouter, Z.ai, Groq or Cloudflare Workers AI free-tier credentials. No billing enablement, paid fallback or auto-retries. There are 21 model entry points and 24 tools; upstream availability and prices change, so no perpetual-free guarantee. It does not inspect GPT internal routing.
 
-Quick start: clone, copy .env.example to private .env, set a strong MCP_ACCESS_TOKEN and verified free-tier flags, run npm ci, npm run build, npm test and npm start. Dashboard: http://127.0.0.1:8787/monitor. MCP: http://127.0.0.1:8787/mcp with Bearer authentication. A stdio bridge, Docker Compose and OAuth-protected Cloudflare Workers deployment are included. Keep localhost by default; require authenticated HTTPS for remote hosting. Clients requiring OAuth need a supported authentication integration. Read [AI deployment prompt](docs/AI-DEPLOY.md) and [security](SECURITY.md). No prompts, answers or API keys in the monitor database.
+Quick start: clone, copy .env.example to private .env, set a strong MCP_ACCESS_TOKEN and verified free-tier flags, run npm ci, npm run build, npm test and npm start. Dashboard: http://127.0.0.1:8787/monitor. MCP: http://127.0.0.1:8787/mcp with Bearer authentication. A stdio bridge, Docker Compose and OAuth-protected Cloudflare Workers deployment are included. Keep localhost by default; require authenticated HTTPS for remote hosting. Clients requiring OAuth need a supported authentication integration. Read [AI deployment prompt](docs/AI-DEPLOY.md) and [security](SECURITY.md). No prompts or answers in monitoring logs; Cloudflare web-managed API credentials are separately encrypted at rest in a dedicated D1 settings table and never returned to the browser or MCP clients.
 
 **Keywords:** Model Context Protocol, MCP server, AI agent, multi-model AI assistant, free API, BYOK, Gemini, DeepSeek, NVIDIA Nemotron, OpenRouter, Groq, Zhipu GLM, Doubao, Volcengine Ark, Qwen, Gemma, GPT-OSS, LLM observability, solar dashboard, real-time monitoring, self-hosted, Docker, 多模型聚合, 免费大模型 API, AI 一键部署, MCP 实时监控, 太阳系可视化.

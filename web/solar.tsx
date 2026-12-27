@@ -24,7 +24,7 @@ export default function Solar(){
  const choose=(id:string)=>setSelected(v=>v===id?"":id);
  const filtered=events.filter(e=>(!selected||e.tool===selected+"_ask")&&(filter==="all"||e.state===filter));
  const visible=showHistory?filtered:filtered.slice(0,3);
- return <main className="solar"><header className="hero-head"><div><p className="kicker">SOLAR MCP</p><h1>模型星系</h1></div><div className="header-actions"><a href="/setup">设置</a><button onClick={()=>setPaused(v=>!v)}>{paused?"继续":"暂停"}</button></div></header>
+ return <main className="solar"><header className="hero-head"><div><p className="kicker">SOLAR MCP</p><h1>模型星系</h1></div><div className="header-actions"><a href="/setup">API 管理</a><button onClick={()=>setPaused(v=>!v)}>{paused?"继续":"暂停"}</button></div></header>
  <div className="signal"><span><i className={online&&!paused?"green":""}/>{error?"连接异常":paused?"已暂停":data?"实时连接":"连接中"}</span><button onClick={()=>void refresh()}>刷新</button></div>
  {error&&<p className="alert" role="alert">{error}，保留上次数据。</p>}
  <section className="hero panel"><div className="orbit-head"><div><h2>{activeModels.length?activeModels.length+" 个模型正在调用":data?"当前空闲":"正在连接"}</h2><p>{activeModels.length?activeModels.map(m=>m.short).join(" · "):"真实调用才会点亮行星"}</p></div><button aria-pressed={showNames} onClick={()=>setShowNames(v=>!v)}>{showNames?"隐藏名称":"显示名称"}</button></div>
