@@ -107,7 +107,7 @@ GLM 5.3 Flash 是独立轻快版本，非 GLM 5.3 完整模型；后者目前仍
 
 豆包方舟[免费推理额度](https://docs.volcengine.com/docs/ark/free-inference-quota?lang=zh)是一次性试用，不是每日重置；[扣子 API](https://docs.coze.cn/developer_guides_coze_api_overview)个人免费版也只有累计 500 次。保留原账户的真实免费额度保护，不购买、不共享调用数据换额度，不重置累计上限。
 
-新增 9 个模型复用已有三个免费账户：[AMD Token Factory](https://amd-aim.github.io/radeon-cloud-docs/models/overview/) 共享每日免费点数，新入口每次请求先核对官方模型目录明确 free=true；[Google AI Studio 免费层](https://aistudio.google.com/docs/pricing)提供 Helium、Hydrogen，严禁开启收费工具；[Cloudflare Workers Free](https://developers.cloudflare.com/workers-ai/platform/pricing/)共享每日 10,000 Neurons。不同入口不会增加账户的免费额度。
+新增 9 个模型复用已有三个免费账户：[AMD Token Factory](https://amd-aim.github.io/radeon-cloud-docs/models/overview/) 共享每日免费点数，新入口每次请求先核对官方模型目录与免费日点数硬限额；[Google AI Studio 免费层](https://aistudio.google.com/docs/pricing)提供 Helium、Hydrogen，严禁开启收费工具；[Cloudflare Workers Free](https://developers.cloudflare.com/workers-ai/platform/pricing/)共享每日 10,000 Neurons。不同入口不会增加账户的免费额度。AMD 官方 [使用量文档](https://amd-aim.github.io/radeon-cloud-docs/api/usage/) 明确 _usd 字段实际为非货币点数，目录 free=false 并不改变 Token Factory [免费条款](https://amd-aim.github.io/radeon-cloud-docs/api/terms/)；新线路同时核验目录、点数计价和每日余额，未知或不足即停止。
 
 入口不代表始终可用。上游下架、限流或非免费均直接停止，AMD Token Factory 模型属实验性，可能下架或限流。模型接口仅接收文本。
 
@@ -140,7 +140,7 @@ npm test
 npm run test:worker
 ```
 
-v2.1 开发版含 94 项自动化测试与 Worker 集成测试；模拟测试不消耗模型额度，涵盖免费拦截、授权、SQLite/D1、监控、密钥隔离及 stdio。维护者已真实验证 AMD DeepSeek 返回 MCP_OK，单次测试报告 $0；其他账号和模型仍需自己验证。源代码：lib/gemini-mcp.mjs 适配模型，lib/mcp-monitor.mjs 记录元数据，server.mjs 鉴权和 HTTP，stdio.mjs 桥接，web/ 响应式 React/SVG 网页。密钥及数据库不提交。
+v2.1 开发版含 96 项自动化测试与 Worker 集成测试；模拟测试不消耗模型额度，涵盖免费拦截、授权、SQLite/D1、监控、密钥隔离及 stdio。维护者已真实验证 AMD DeepSeek 返回 MCP_OK，单次测试报告 $0；其他账号和模型仍需自己验证。源代码：lib/gemini-mcp.mjs 适配模型，lib/mcp-monitor.mjs 记录元数据，server.mjs 鉴权和 HTTP，stdio.mjs 桥接，web/ 响应式 React/SVG 网页。密钥及数据库不提交。
 
 上游改价或下架时请重新核实再启用。欢迎 Star / Fork 和不含私人信息的兼容反馈。
 

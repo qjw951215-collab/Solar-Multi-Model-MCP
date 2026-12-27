@@ -56,7 +56,7 @@ npm run deploy:worker
 - `/mcp`：供客户端使用，OAuth 认证；网页登录 Cookie 不能调用 MCP。
 - `/health`：仅基础健康检查，不是模型可用性测试。
 
-可选提供商和具体免费条件见 [README](../README.md#api-配置)。新用户无需先在 Worker Secrets 中设置全部模型 API，网页管理支持直接安全录入；Cloudflare AI 还需要对应账户 ID。AMD 的 key 以 `rc-` 开头；AMD 固定 `DeepSeek-V4.1-Flash`、`Gemma-4-31B-IT`、`GLM-5.3-Flash`；GLM 4.7 Flash 改用 Cloudflare Workers Free，Z.ai 密钥仅备用，日额度按北京时间零时重置。NVIDIA NIM 独立账号 nvapi- 密钥可启用五个官方直连工具；须确认免费 Developer Program 及 [API Catalog 条款](https://build.nvidia.com/api-catalog-terms)，仅个人开发测试。AMD 新增 Qwen4、Qwen Flash、MiMo、Hy4.1、Muse 共享日免费点数并逐次核对 free=true；Google Helium/Hydrogen 和 Cloudflare Llama4/Granite 使用已有免费账户。豆包免费额度为一次性，累计 40 万硬限额保持不变。仅供本人非生产开发、学习、评估，不用于公开服务或第三方。提供商可短期记录内容，禁止提交个人或机密数据。详见 [AMD 条款](https://amd-aim.github.io/radeon-cloud-docs/api/terms/)。
+可选提供商和具体免费条件见 [README](../README.md#api-配置)。新用户无需先在 Worker Secrets 中设置全部模型 API，网页管理支持直接安全录入；Cloudflare AI 还需要对应账户 ID。AMD 的 key 以 `rc-` 开头；AMD 固定 `DeepSeek-V4.1-Flash`、`Gemma-4-31B-IT`、`GLM-5.3-Flash`；GLM 4.7 Flash 改用 Cloudflare Workers Free，Z.ai 密钥仅备用，日额度按北京时间零时重置。NVIDIA NIM 独立账号 nvapi- 密钥可启用五个官方直连工具；须确认免费 Developer Program 及 [API Catalog 条款](https://build.nvidia.com/api-catalog-terms)，仅个人开发测试。AMD 新增 Qwen4、Qwen Flash、MiMo、Hy4.1、Muse 共享日免费点数并逐次核对目录和日点数硬限额；Google Helium/Hydrogen 和 Cloudflare Llama4/Granite 使用已有免费账户。豆包免费额度为一次性，累计 40 万硬限额保持不变。仅供本人非生产开发、学习、评估，不用于公开服务或第三方。提供商可短期记录内容，禁止提交个人或机密数据。详见 [AMD 条款](https://amd-aim.github.io/radeon-cloud-docs/api/terms/)。
 
 网页不会回显密码或密钥。新密钥使用 AES-256-GCM，加独立随机 IV 与 provider ID AAD 存 D1。修改同时校验 owner session、同源 POST 和重新输入访问口令。空白保留现有密钥，停用不删除，恢复原配置需确认；原 Worker Secrets 本身不被修改。存储异常自动停用模型。不要用 OAuth token 管理密钥。Node/Docker 版通过本地 .env 管理，不提供上述云端网页密钥存储。
 
