@@ -38,6 +38,7 @@ npm run deploy:worker
 - `drizzle/0003_route_preferences.sql`：逐模型启停与客户端兼容设置。
 - `drizzle/0004_daily_route_budgets.sql`：本地每日模型预算与计数，迁移会回填当天已派发历史。
 - `drizzle/0005_client_display.sql`：客户端名称显示元数据。
+- `drizzle/0006_monitor_indexes.sql`：活跃/最近调用及保留期限索引，不删除历史数据。
 - 其余版本中新增的索引或迁移由部署脚本按顺序应用。
 
 若自动迁移未执行，用自己的授权终端运行 `npx wrangler d1 migrations apply solar-mcp-monitor --remote`，或在自己的 D1 控制台执行尚未应用的 SQL。迁移不可指向另一实例；不要重建现有数据库。
@@ -59,11 +60,11 @@ npm run deploy:worker
 - `/monitor`：输入访问口令登录；自己的设备可保持登录 30 天。
 - `/setup`：展开提供商 → 从相应官方管理页面复制自己的 API Key → 粘贴 → 核实免费条件 → 重新输入访问口令 → 保存并启用。
 - `/mcp`：供客户端使用，OAuth 认证；网页登录 Cookie 不能调用 MCP。
-- `/health`：仅进程存活检查；`/ready`：只读的部署准备检查（配置及必要存储），不调用推理。
+- `/health`：仅进程存活检查；`/ready`：仅所有者登录后可用的只读部署准备检查（配置及必要存储），不调用推理；匿名访问只检查 `/health`。
 
 默认免费，不在部署过程中启用付费备用。可选提供商、API Key 官方入口、具体费用条件及 48 条路线见 [模型目录](MODELS.md)。新用户无需先在 Worker Secrets 中设置全部 API；通过自己的网页安全录入即可。Cloudflare AI 需要自己账户 ID 及受限令牌，App 自动部署可使用自有账号内置 AI 绑定。选择合规免费模型后，在「模型」页逐个启停；确认免费不等于可用或已启用。
 
-网页不会回显密码或密钥。新密钥使用 AES-256-GCM，加独立随机 IV 与 provider ID AAD 存 D1。修改同时校验 owner session、同源 POST 和重新输入访问口令。空白保留现有密钥，停用不删除，恢复原配置需确认；原 Worker Secrets 本身不被修改。单个供应商配置损坏时停用该组，其他完整组可继续使用；主密钥或数据库不可用时全局拒绝推理。不要用 OAuth token 管理密钥。Node/Docker 版通过本地 .env 管理，不提供上述云端网页密钥存储。
+网页不会回显密码或密钥。新密钥使用 AES-256-GCM，加独立随机 IV 与 provider ID AAD 存 D1。修改同时校验 owner session、同源 POST 和重新输入访问口令。空白保留现有密钥，停用不删除，恢复原配置需确认；原 Worker Secrets 本身不被修改。单个供应商配置损坏且其他受管密文可验证时隔离该组；主密钥、数据库不可用或无法验证全部受管密文时全局拒绝推理。不要用 OAuth token 管理密钥。Node/Docker 版通过本地 .env 管理，不提供上述云端网页密钥存储。
 
 ## 4. 接入与测试
 
