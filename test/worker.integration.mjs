@@ -38,6 +38,10 @@ try{
  assert.match(login.headers.get('set-cookie'),/Max-Age=86400/);
  const remembered=await post('/login',{token:owner,remember:'yes'},{Origin:origin});assert.equal(remembered.status,303);assert.match(remembered.headers.get('set-cookie'),/Max-Age=2592000/);
  const sess=remembered.headers.get('set-cookie').split(';')[0];assert.ok(!sess.includes(owner));assert.equal((await r('/monitor',{headers:{cookie:sess}})).status,200);
+ const monitorResponse=await r('/monitor',{headers:{cookie:sess}});assert.match(monitorResponse.headers.get('cache-control'),/no-store/);
+ const monitorHtml=await monitorResponse.text();const versioned=[...monitorHtml.matchAll(/\/(app\.[a-f0-9]{16}\.(?:js|css))/g)].map(m=>'/'+m[1]);assert.equal(versioned.length,2);
+ for(const asset of versioned){const protectedAsset=await r(asset);assert.equal(protectedAsset.status,404);const a=await r(asset,{headers:{cookie:sess}});assert.equal(a.status,200);assert.match(a.headers.get('cache-control'),/private.*immutable/);assert.ok((await a.text()).length>100)}
+ const plain=await r('/app.js',{headers:{cookie:sess}});assert.match(plain.headers.get('cache-control'),/no-store/);
  const snap=await(await r('/api/monitor',{headers:{cookie:sess}})).json();assert.equal(snap.models.length,53);
  assert.equal(snap.failureStats.count,0);assert.equal((await json('/api/failure-reset',{confirm:true})).status,401);
  assert.equal((await json('/api/failure-reset',{confirm:true},{cookie:sess,Origin:'https://bad.example'})).status,403);

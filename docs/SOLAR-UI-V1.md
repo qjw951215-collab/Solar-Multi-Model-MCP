@@ -12,3 +12,8 @@ This is the owner-approved design baseline for the Solar MCP web control center.
 - **Responsive acceptance gate:** test all tabs and expanded details, real control interactions, no horizontal overflow at 320/390/768/1024/1440px, and light/dark preference. Retain API, route and Siri behaviors. Run Node suite and Worker mocked integration; never issue live model calls for visual verification.
 
 Do not introduce new themes, arbitrary gradients, inconsistent card dimensions, or duplicated style constants. A future feature that cannot fit a shared component requires an updated preview and owner approval first.
+
+## Refresh performance (same V1.0 design)
+- Build fingerprints the public application JS/CSS; authenticated delivery uses a private immutable cache for those exact files only. HTML, metadata, balances, routes and OAuth remain no-store. No account data is persisted in the browser cache or storage.
+- Reuse an in-memory fresh overview snapshot during tab changes, retrieve full history on demand and preserve the existing 1.8s / 4s live metadata cadence. The topology is mounted only while expanded. No guessed or stale model state.
+- Re-entering Quota within two minutes reuses its last read-only response; refresh always queries, provider records continue to show source/check time, and the countdown uses the original server-clock anchor. Invalidate reuse at relevant Beijing/UTC day boundaries. Maintain existing 120-second quota refresh.

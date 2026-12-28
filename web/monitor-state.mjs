@@ -4,30 +4,36 @@ const compareNewest=(a,b)=>b.started_at-a.started_at||String(b.id).localeCompare
 const rank=e=>["success","error","blocked","interrupted"].includes(e.state)?2:e.state==="running"?1:0;
 const newer=(a,b)=>!b||a.updated_at>b.updated_at||a.updated_at===b.updated_at&&rank(a)>=rank(b);
 const matching=(event,models)=>models.some(m=>m.tool+"_ask"===event.tool&&m.model===event.model&&m.provider===event.provider);
+const identical=(a,b)=>a===b||!!a&&!!b&&Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(k=>a[k]===b[k]);
+const stableArray=(prev,next)=>prev&&prev.length===next.length&&prev.every((e,i)=>e===next[i])?prev:next;
+const stableEventList=(prev=[],next=[])=>{
+ const old=new Map(prev.map(e=>[e.id,e]));
+ return stableArray(prev,next.map(e=>identical(old.get(e.id),e)?old.get(e.id):e));
+};
 export function mergeEvents(base=[],updates=[],limit=160){
  const map=new Map(base.map(e=>[e.id,e]));
- for(const e of updates)if(newer(e,map.get(e.id)))map.set(e.id,e);
- return [...map.values()].sort(compareNewest).slice(0,limit);
+ for(const e of updates)if(newer(e,map.get(e.id))&&!identical(e,map.get(e.id)))map.set(e.id,e);
+ return stableArray(base,[...map.values()].sort(compareNewest).slice(0,limit));
 }
 export function mergeLatest(base=[],updates=[],models=[]){
  const all=mergeEvents(base,updates,Infinity).filter(e=>matching(e,models)),seen=new Set();
- return all.filter(e=>seen.has(e.tool)?false:(seen.add(e.tool),true));
+ return stableArray(base,all.filter(e=>seen.has(e.tool)?false:(seen.add(e.tool),true)));
 }
 export function mergeMonitorSnapshot(previous,next){
  const partial=next.view==="live"&&!Array.isArray(next.models);
  if(!previous&&partial)return null; // bootstrap from a summary first
  const stale=previous&&next.serverTime<previous.serverTime;
  const models=partial||stale?previous.models:next.models;
- const activeEvents=stale?previous.activeEvents:next.activeEvents;
- const recentCompleted=stale?previous.recentCompleted:next.recentCompleted;
+ const activeEvents=stale?previous.activeEvents:stableEventList(previous?.activeEvents,next.activeEvents);
+ const recentCompleted=stale||identical(previous?.recentCompleted,next.recentCompleted)?previous?.recentCompleted:next.recentCompleted;
  const lastClient=stale?previous.lastClient:next.lastClient;
  const incoming=[...(next.events??[]),...(next.latest??[]),...(next.activeEvents??[]),...(next.recentCompleted?[next.recentCompleted]:[])];
  // A real completion between polls is represented in recentCompleted even if
  // the request was too short to observe any active frame.
  const history=partial?previous.historyIncluded!==false:next.historyIncluded!==false;
  const historyBase=partial?previous.events:stale?previous.events:next.events;
- const events=mergeEvents(historyBase,partial?next.events:stale?next.events:[],history?160:40);
- const latest=mergeLatest(partial||stale?previous?.latest??[]:[],incoming,models);
+ const events=stableEventList(previous?.events,mergeEvents(historyBase,partial?next.events:stale?next.events:[],history?160:40));
+ const latest=stableEventList(previous?.latest,mergeLatest(partial||stale?previous?.latest??[]:[],incoming,models));
  if(partial)return {...previous,events,latest,activeEvents,recentCompleted,lastClient,serverTime:Math.max(previous.serverTime,next.serverTime)};
  return {...(stale?previous:next),historyIncluded:history,events,latest,activeEvents,recentCompleted,lastClient,serverTime:Math.max(previous?.serverTime??0,next.serverTime)};
 }
@@ -52,3 +58,17 @@ export function modelDisplayState(model,event){
 }
 export const summaryInterval=45000;
 export const liveInterval=hot=>hot?1800:4000;
+
+// Fast tab switches reuse the in-memory snapshot; history remains a separate full
+// fetch. Live tabs still observe short real calls at the established cadence.
+export function pollMode(snapshot,view,age,liveTab){
+ if(!snapshot||age>=summaryInterval||view==="history"&&snapshot.historyIncluded!==true)return "summary";
+ return liveTab?"live":"idle";
+}
+export const QUOTA_INTERVAL=120000;
+export const quotaCacheFresh=(value,now)=>{
+ if(!value||!Number.isFinite(value.receivedAt)||now-value.receivedAt<0||now-value.receivedAt>=QUOTA_INTERVAL)return false;
+ const serverNow=quotaClock(value.serverTime,value.receivedAt,now);
+ return [0,28800000].every(offset=>Math.floor((serverNow+offset)/86400000)===Math.floor((value.serverTime+offset)/86400000));
+};
+export const quotaClock=(serverTime,receivedAt,now)=>serverTime+Math.max(0,now-receivedAt);

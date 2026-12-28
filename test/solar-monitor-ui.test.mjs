@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {mergeMonitorSnapshot,observedActive,modelDisplayState,liveInterval,summaryInterval} from "../web/monitor-state.mjs";
+import {mergeMonitorSnapshot,observedActive,modelDisplayState,liveInterval,summaryInterval,pollMode,quotaCacheFresh,quotaClock} from "../web/monitor-state.mjs";
 const model={tool:"gemini",model:"gemini-3.5-flash-lite",provider:"Google AI Studio",state:"ready",configured:true,health:{last_status:null,consecutive_failures:0}};
 const event=(id,state,started,updated,client_family="chatgpt",dispatched=1)=>({id,tool:"gemini_ask",model:model.model,provider:model.provider,state,started_at:started,updated_at:updated,client_family,dispatched});
 const initial=(p={})=>({view:"summary",historyIncluded:false,models:[model],latest:[],events:[],activeEvents:[],recentCompleted:null,lastClient:null,stats:{calls:0},serverTime:1000,...p});
@@ -38,4 +38,21 @@ test("configuration ready is not claimed as verified; failure/expiry unknown rem
  assert.equal(modelDisplayState({...model,health:{last_status:"upstream_error",updated_at:1600}},event("old","success",1100,1200)),"上次失败 · 待验证");
  assert.equal(modelDisplayState(model,event("ok","success",1100,1200)),"已验证可用");
  assert.equal(modelDisplayState({...model,state:"budget_unavailable"}),"预算未知");
+});
+
+test("unchanged live polls preserve event and model references",()=>{
+ const e=event("same","success",1100,1200);const base=initial({events:[e],latest:[e],recentCompleted:e});
+ const next=mergeMonitorSnapshot(base,{view:"live",events:[{...e}],activeEvents:[],recentCompleted:{...e},lastClient:"chatgpt",serverTime:1600});
+ assert.equal(next.events,base.events);assert.equal(next.latest,base.latest);assert.equal(next.recentCompleted,base.recentCompleted);assert.equal(next.models,base.models);assert.equal(next.activeEvents,base.activeEvents);
+ const changed=mergeMonitorSnapshot(next,{view:"live",events:[{...e,state:"error",updated_at:1700}],activeEvents:[],recentCompleted:{...e,state:"error",updated_at:1700},serverTime:1800});
+ assert.notEqual(changed.events,next.events);assert.equal(changed.events[0].state,"error");
+});
+test("fresh tab navigation avoids full reads, history still fetches on demand, live frequency unchanged",()=>{
+ assert.equal(pollMode(null,"summary",0,false),"summary");assert.equal(pollMode(initial(),"summary",1000,false),"idle");assert.equal(pollMode(initial(),"summary",1000,true),"live");assert.equal(pollMode(initial(),"history",1000,true),"summary");assert.equal(pollMode(initial({historyIncluded:true}),"history",1000,true),"live");assert.equal(pollMode(initial(),"summary",summaryInterval,false),"summary");
+});
+test("quota cache stays in memory and countdown continues; no reuse across Beijing or UTC midnight",()=>{
+ const value={serverTime:Date.parse("2026-12-28T15:59:30Z"),receivedAt:1000};
+ assert.equal(quotaClock(value.serverTime,value.receivedAt,11000),value.serverTime+10000);
+ assert.equal(quotaCacheFresh(value,11000),true);assert.equal(quotaCacheFresh(value,31000),false);assert.equal(quotaCacheFresh(value,121000),false);
+ const utc={serverTime:Date.parse("2026-12-28T23:59:30Z"),receivedAt:1000};assert.equal(quotaCacheFresh(utc,31000),false)
 });

@@ -1,3 +1,4 @@
+import {fingerprintedAsset,assetContentType,immutableAssetCache} from "./lib/web-assets.mjs";
 import {recordOfficialQuotaSnapshot} from "./lib/official-quota-snapshots.mjs";
 import {recordSFBalance} from "./lib/sf-balance.mjs";
 import {updateSiriPreference} from "./lib/siri-preferences.mjs";
@@ -105,6 +106,7 @@ export function makeServer(config=process.env,{fetcher=fetch,DB:providedDB}={}){
      if(!browserAuth)return respond(200,login,{'Content-Type':'text/html; charset=utf-8'});
      return respond(200,path==='/setup'?setup:await readFile(localFile('dist/index.html')),{'Content-Type':'text/html; charset=utf-8'});
    }
+   if(fingerprintedAsset(path)&&browserAuth){try{return respond(200,await readFile(localFile('dist'+path)),{'Content-Type':assetContentType(path),'Cache-Control':immutableAssetCache})}catch{return respond(404,'Not found')}}
    if(Object.hasOwn(assets,path)&&browserAuth){const [file,type]=assets[path];return respond(200,await readFile(localFile(file)),{'Content-Type':type})}
    return respond(404,'Not found');
  }catch{return respond(400,'Invalid request or service unavailable')}

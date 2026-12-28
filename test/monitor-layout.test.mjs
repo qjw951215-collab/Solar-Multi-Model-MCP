@@ -41,13 +41,13 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
     if(n.offsetWidth&&n.scrollWidth>n.clientWidth+2)throw Error(tag+' '+w+' overflow '+n.tagName+' '+n.className+' parent='+n.parentElement.className+' '+n.scrollWidth+'/'+n.clientWidth+' '+n.outerHTML.slice(0,180));
    }
   };
-  if(one('.quota-reset-card')||!one('.planet')||one('.topology').open||one('.spend')||!one('.sf-balance')||!one('.sf-balance').innerText.includes('12.3456')||!one('.focus-stream .call').innerText.includes('调用中')||!one('.focus-stream .call').innerText.includes('GPT'))throw Error('overview '+w+' '+d().body.innerText.slice(0,160)+' '+(el.contentWindow.failure||''));
-  if(!one('.vector-brand image')||!one('.brand-badge img'))throw Error('brand marks not rendered');
+  if(one('.quota-reset-card')||one('.planet')||one('.topology').open||one('.spend')||!one('.sf-balance')||!one('.sf-balance').innerText.includes('12.3456')||!one('.focus-stream .call').innerText.includes('调用中')||!one('.focus-stream .call').innerText.includes('GPT'))throw Error('overview '+w+' '+d().body.innerText.slice(0,160)+' '+(el.contentWindow.failure||''));
+  if(!one('.brand-badge img'))throw Error('brand marks not rendered');
   if(d().documentElement.dataset.theme!=='auto'||el.contentWindow.localStorage.getItem('solar-theme'))throw Error('theme override');
   const bg=el.contentWindow.getComputedStyle(d().body).backgroundColor;const prefersDark=el.contentWindow.matchMedia('(prefers-color-scheme: dark)').matches;if(location.search.includes('dark=1')&&!prefersDark)throw Error('dark system emulation unavailable');if(bg!==(prefersDark?'rgb(13, 16, 22)':'rgb(244, 246, 249)'))throw Error('theme '+bg);
   if(!one('.ds-page-heading')||!one('.focus-metrics')||!one('.ds-failure-reset')||!one('.ds-overview-balance'))throw Error('SolarOS shared overview');
   if(w===390){el.contentWindow.confirm=()=>true;one('.ds-failure-reset button').click();for(let j=0;j<35&&!d().body.innerText.includes('统计已清零');j++)await wait();if(!d().body.innerText.includes('统计已清零'))throw Error('failure reset UI');}
-  verify('home');one('.topology').open=true;await wait();one('.planet').dispatchEvent(new MouseEvent('click',{bubbles:true}));await wait();
+  verify('home');one('.topology').open=true;for(let j=0;j<35&&!one('.planet');j++)await wait();if(!one('.vector-brand image'))throw Error('lazy topology brand');one('.planet').dispatchEvent(new MouseEvent('click',{bubbles:true}));await wait();
   if(!one('dialog[open]'))throw Error('dialog');one('.selected-head button').click();await wait();
   for(const i of [1,2,3,4,5]){
    (i===5?one('.settings-link'):all('nav button')[i]).click();await wait();
@@ -84,7 +84,7 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
     const timer=one('[data-reset-provider="amd"] [role="timer"]');const first=timer.textContent;for(let j=0;j<18&&timer.textContent===first;j++)await wait();if(timer.textContent===first)throw Error('countdown not ticking');
    }
    if(i===4){if(one('.quota-reset-card'))throw Error('countdown outside quota');const range=one('[aria-label="时间范围"]');range.value='all';range.dispatchEvent(new Event('change',{bubbles:true}));await wait();one('.more').click();await wait();if(all('.history-item').length<=25)throw Error('history')}
-   if(i===5){if(one('.siri-settings')||!one('.settings-card')||!d().body.innerText.includes('跟随系统')||!one('.provider-list'))throw Error('settings not separated');}
+   if(i===5){if(one('.siri-settings')||!one('.settings-card')||!d().body.innerText.includes('跟随系统')||!one('.provider-list'))throw Error('settings not separated');if(w===390){const before=el.contentWindow.performance.getEntriesByType('resource').filter(e=>e.name.includes('/api/quotas')).length;all('nav button')[3].click();await wait();if(!one('.paid-quota-list')||!one('.quota-reset-card'))throw Error('cached quota view missing');const after=el.contentWindow.performance.getEntriesByType('resource').filter(e=>e.name.includes('/api/quotas')).length;if(after!==before)throw Error('duplicate quota request')}}
    verify('tab'+i);
   }
   el.remove();return w;
