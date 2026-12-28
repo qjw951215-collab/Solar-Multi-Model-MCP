@@ -1,4 +1,5 @@
 import {freeSF,paidSF} from '../lib/siliconflow.mjs';
+import {brandUri,providerMark} from '../web/brand-marks.mjs';
 // No scripts, third-party fonts, trackers, or client-side credential storage.
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const reasons={
@@ -12,19 +13,21 @@ export function settingsBody(providers,state,message=''){
  const paidNote=state.env?.SOLAR_LOCAL_QUOTAS==="off"?"MCP 点名、Siri 付费备用和后台测试均无本地消费上限。":"MCP 点名付费无本地金额上限。后台测试与 Siri 备用共享每日 0.65 元、每月 20 元本地预算。";
  const cards=providers.map(p=>{
   const detail=p.models.map(m=>'<span class="model '+(m.ready?'ready':'off')+'">'+esc(m.name)+'</span>').join('');
+  const mark=brandUri(providerMark(p.id));
+  const logo=mark?'<span class="provider-logo"><img alt="" src="'+esc(mark)+'"></span>':'<span class="provider-logo">'+esc(p.label.slice(0,2))+'</span>';
   const status=p.corrupt?'配置损坏':p.models.length===0?(p.configured?'备用密钥':'未配置'):p.enabled?'已启用':p.configured?'已停用':'未配置';
   const nvidia=p.id==='openrouter'?'<label class="check"><input type="checkbox" name="nvidia" value="yes" '+(p.nvidia?'checked':'')+'> 已接受 NVIDIA 免费试用条款；不发送敏感信息</label>':'';
   const account=p.id==='cloudflare'?'<label>Account ID（留空不修改）<input name="account" type="text" autocomplete="off" maxlength="32" placeholder="32 位 Cloudflare Account ID"></label>':'';
   const restore=p.managed?'<div class="restore"><label class="check"><input type="checkbox" name="restore" value="yes"> 确认恢复原部署密钥和原启用状态</label><button name="action" value="restore" class="secondary" formnovalidate>恢复原部署配置</button></div>':'';
   const paid=p.id==='siliconflow'?'<label class="check"><input type="checkbox" name="paid" value="yes" '+(p.paid?'checked':'')+'> 启用 9 条按量付费线路。开启硅基流动优先时，自动选模、同款请求、交叉验证和 Siri 都可能产生费用。' + paidNote + '按标准价预留，实际扣费以硅基流动账单为准。</label>':'';
-  const probes=p.id==='siliconflow'&&p.enabled?'<form method="post" action="/setup/sf-test"><p>每次仅发送一条测试，使用付费线路会产生费用。</p><label>测试长度 <select name="test_mode"><option value="short">8 Token（快速连通性）</option><option value="normal">128 Token（正常问答对照）</option></select></label>'+[...Object.keys(freeSF),...(p.paid?Object.keys(paidSF):[])].map(id=>'<button name="model" value="'+id+'">测试 '+id+'</button>').join(' ')+'</form>':'';
+  const probes=p.id==='siliconflow'&&p.enabled?'<details class="test-tools"><summary>模型连通性测试</summary><form method="post" action="/setup/sf-test"><p>每次仅发送一条测试，使用付费线路会产生费用。</p><label>测试长度 <select name="test_mode"><option value="short">8 Token（快速连通性）</option><option value="normal">128 Token（正常问答对照）</option></select></label>'+[...Object.keys(freeSF),...(p.paid?Object.keys(paidSF):[])].map(id=>'<button name="model" value="'+id+'">测试 '+id+'</button>').join(' ')+'</form></details>':'';
   const form=editable?'<form method="post" action="/setup/save" autocomplete="off" class="edit"><input type="hidden" name="provider" value="'+esc(p.id)+'">'+
     '<label>新 API Key（留空保留当前密钥）<input name="key" type="password" autocomplete="new-password" spellcheck="false" autocapitalize="none" maxlength="512" placeholder="只填写新密钥"></label>'+account+
     '<p class="rule">'+esc(p.rule)+'</p><label class="check"><input type="checkbox" name="confirmed" value="yes"> 我已核实上述免费条件</label>'+nvidia+paid+
     '<label>重新验证访问口令<input name="token" type="password" autocomplete="current-password" minlength="32" required placeholder="输入独立站访问口令"></label>'+
     '<div class="buttons"><button name="action" value="save">保存并启用</button><button class="secondary" name="action" value="disable">停用提供商</button></div>'+restore+'</form>':
     '<p class="rule">管理员尚未启用网页加密存储，现有密钥无法在这里修改。</p>';
-  return '<details class="card"><summary><span class="provider"><strong>'+esc(p.label)+'</strong><small>'+p.models.length+' 款模型 · '+esc(p.source)+'</small></span><span class="badge '+(p.enabled?'on':'off')+'">'+status+'</span><span class="chevron">›</span></summary><div class="inside"><div class="models">'+detail+'</div><small>这里只显示提供商配置；实际路由是否启用、是否冷却，请在监控的「模型」页查看。</small>'+form+probes+'<p class="providerLink"><a href="'+esc(p.url)+'" rel="noreferrer" target="_blank">前往官方密钥管理 ↗</a></p></div></details>';
+  return '<details class="card"><summary>'+logo+'<span class="provider"><strong>'+esc(p.label)+'</strong><small>'+p.models.length+' 款模型 · '+esc(p.source)+'</small></span><span class="badge '+(p.enabled?'on':'off')+'">'+status+'</span><span class="chevron">›</span></summary><div class="inside"><div class="models">'+detail+'</div><small>这里只显示提供商配置；实际路由是否启用、是否冷却，请在监控的「模型」页查看。</small>'+form+probes+'<p class="providerLink"><a href="'+esc(p.url)+'" rel="noreferrer" target="_blank">前往官方密钥管理 ↗</a></p></div></details>';
  }).join('');
  const active=providers.filter(p=>p.enabled).length;
  const models=providers.reduce((n,p)=>n+p.models.filter(m=>m.ready).length,0);
@@ -53,6 +56,24 @@ export function settingsBody(providers,state,message=''){
  .inside form[action="/setup/sf-test"]{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:20px}
  form[action="/setup/sf-test"] :is(label,p){grid-column:1/-1}form[action="/setup/sf-test"] button{font-size:13px;margin:0;overflow-wrap:anywhere;min-height:44px}
  select{font:inherit;max-width:100%}summary{min-height:62px}.hero p{line-height:1.5}
+ /* Focus native appearance; credentials and POST behavior are unchanged. */
+ :root{color-scheme:light dark;--page:#f3f5f9;--card:#fff;--ink:#151c2c;--muted:#58657b;--border:#e1e6ee;--fill:#edf1f7;--accent:#0964d8;--green:#168058;--danger:#b82e43}
+ @media(prefers-color-scheme:dark){:root{--page:#0b0d12;--card:#1a1e27;--ink:#f3f5fa;--muted:#a9b4c6;--border:#303745;--fill:#252d3a;--accent:#70aaff;--green:#64d5a3;--danger:#ff8a9b}}
+ body{max-width:860px;background:var(--page);color:var(--ink);padding: max(20px,env(safe-area-inset-top)) 16px max(32px,env(safe-area-inset-bottom));margin:0 auto}
+ header{margin:0 0 20px;align-items:flex-start}header h1{font-size:30px}header small{font-size:12px;color:var(--muted)}
+ .topnav,a{color:var(--accent)}.topnav{background:var(--card);border-color:var(--border);border-radius:12px;min-height:44px;display:flex;align-items:center}
+ .hero,.card{background:var(--card);border-color:var(--border);border-radius:18px}.row div,.inside{border-color:var(--border)}
+ .row strong{color:var(--ink);font-size:28px;letter-spacing:-.04em}.row small,.hero p,.provider small,.edit label,.rule,.foot{color:var(--muted)}
+ .provider-logo{background:#f4f8fb;border:1px solid #d4dce8;width:42px;height:42px;flex:0 0 42px;display:grid;place-items:center;border-radius:11px;padding:7px;color:#263744;font-size:12px;font-weight:700}
+ .provider-logo img{width:100%;height:100%;object-fit:contain}
+ .badge.on{color:var(--green);background:var(--fill)}.badge.off,.model{background:var(--fill);color:var(--muted)}.chevron{color:var(--muted)}
+ .edit label input:not([type=checkbox]),input:not([type=checkbox]),select{color:var(--ink);background:var(--fill);border:1px solid var(--border);border-radius:12px;min-height:44px}
+ input[type=checkbox]{accent-color:var(--accent)}.edit .check{min-height:44px;align-items:center}.check input{width:22px;height:22px}
+ button{border:0;background:#0964d8;color:white;min-height:44px;border-radius:12px;font-weight:650}
+ .secondary,.logout{background:var(--fill);color:var(--accent);border:1px solid var(--border)}.restore{border-top-color:var(--border)}
+ .test-tools{border:1px solid var(--border);border-radius:12px;margin-top:16px;padding:0 12px}.test-tools>summary{font-size:15px;font-weight:650;color:var(--accent);padding:10px 0}
+ .success,.alert{background:var(--card);border-color:var(--border);color:var(--green)}.alert{color:var(--danger)}
+ @media(max-width:370px){header h1{font-size:24px}.provider-logo{width:34px;height:34px;flex-basis:34px}.badge{padding:5px;font-size:11px}.row strong{font-size:22px}}
  </style>
  <header><div><small>SOLAR MCP · 私人管理</small><h1>API 密钥管理</h1></div><a class="topnav" href="/monitor">返回监控</a></header>
  ${message?'<p class="'+(message==='saved'?'success':'alert')+'">'+esc(message==='saved'?'操作已保存。模型配置已更新。':reasons[message]||'操作未完成，请重试。')+'</p>':''}
