@@ -44,6 +44,11 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
   };
   if(one('.quota-reset-card')||one('.planet')||one('.topology').open||one('.spend')||!one('.sf-balance')||!one('.sf-balance').innerText.includes('12.3456')||!one('.focus-stream .call').innerText.includes('调用中')||!one('.focus-stream .call').innerText.includes('GPT'))throw Error('overview '+w+' '+d().body.innerText.slice(0,160)+' '+(el.contentWindow.failure||''));
   if(!one('.brand-badge img'))throw Error('brand marks not rendered');
+  if(w===390){
+   const badge=one('.brand-badge');const picture=badge.querySelector('img');picture.dispatchEvent(new Event('error'));
+   for(let j=0;j<35&&!badge.querySelector('img[src^="data:image/"]');j++)await wait();
+   if(!badge.querySelector('img[src^="data:image/"]'))throw Error('weak-network logo fallback did not recover');
+  }
   if(el.contentWindow.performance.getEntriesByType("resource").filter(r=>r.name.includes("/api/monitor?view=summary")).length!==1)throw Error("bootstrap request not reused");
   if(d().documentElement.dataset.theme!=='auto'||el.contentWindow.localStorage.getItem('solar-theme'))throw Error('theme override');
   const bg=el.contentWindow.getComputedStyle(d().body).backgroundColor;const prefersDark=el.contentWindow.matchMedia('(prefers-color-scheme: dark)').matches;if(location.search.includes('dark=1')&&!prefersDark)throw Error('dark system emulation unavailable');if(bg!==(prefersDark?'rgb(13, 16, 22)':'rgb(244, 246, 249)'))throw Error('theme '+bg);
@@ -129,6 +134,9 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
   }
   if(path==='/api/routes'&&req.method==='POST'){
    let raw='';for await(const c of req)raw+=c;const v=JSON.parse(raw);const m=snapshot.models.find(m=>m.tool===v.route_id);m.ownerEnabled=v.enabled;m.state=v.enabled?'ready':'disabled_by_owner';snapshot.serverTime=Date.now();res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({ok:true,enabled:v.enabled}));return;
+  }
+  if(/^\/brand-fallback\.[a-f0-9]{16}\.json$/.test(path)){
+   res.writeHead(200,{'Content-Type':'application/json'});res.end(await readFile(new URL('../dist'+path,import.meta.url)));return;
   }
   if(/^\/brand\.[a-z0-9-]+\.[a-f0-9]{16}\.(svg|png)$/.test(path)){
    res.writeHead(200,{'Content-Type':path.endsWith('.svg')?'image/svg+xml':'image/png'});res.end(await readFile(new URL('../dist'+path,import.meta.url)));return;

@@ -1,7 +1,7 @@
 "use client";
 import {memo,useEffect,useState,useMemo,useCallback,useRef,useSyncExternalStore} from "react";
 import {clientLabels,displayClient} from "../lib/client-display.mjs";
-import {brandUri,brandInitials,modelMarks,providerMark,clientMark} from "./brand-marks.mjs";
+import {brandUri,brandFallbackUri,brandInitials,modelMarks,providerMark,clientMark} from "./brand-marks.mjs";
 import {routes} from "../lib/config-schema.mjs";
 import {modelGroups,orbitPrimary,orbitFleet} from "../lib/orbit-primary.mjs";
 import {mergeMonitorSnapshot,observedActive,modelDisplayState,summaryInterval,liveInterval,pollMode,QUOTA_INTERVAL,quotaCacheFresh,quotaClock,dashboardChanged,createMonitorClock} from "./monitor-state.mjs";
@@ -28,7 +28,7 @@ const fmt=(n?:number|null)=>n==null?"—":n.toLocaleString("zh-CN");
 const cost=(n?:number|null)=>n==null?"未报告":n===0?"$0":"$"+n.toFixed(8).replace(/0+$/,"");
 const duration=(n?:number|null)=>n==null?"—":n<1000?n+" ms":(n/1000).toFixed(2)+" s";
 const eventClientLabel=(family?:string)=>family&&family!=="other"?(clientLabels as Record<string,string>)[family]??"未识别客户端":"未识别客户端";
-const clockFormat=new Intl.DateTimeFormat("zh-CN",{hour12:false,hour:"numeric",minute:"2-digit",second:"2-digit"});
+const clockFormat=new Intl.DateTimeFormat("zh-CN",{hour12:false,hour:"2-digit",minute:"2-digit",second:"2-digit"});
 const clock=(n:number)=>clockFormat.format(n);
 const stateLabel=(e?:Event)=>!e?"暂无记录":e.error_code==="HTTP_429"?"暂时限流":e.error_code==="HTTP_503"?"暂不可用":e.error_code==="BUDGET_EXHAUSTED"?"预算拦截":e.error_code==="PRECHECK_BLOCKED"?"免费检查拦截":e.error_code?.startsWith("PRECHECK_HTTP_")?"上游检查失败 HTTP "+e.error_code.slice(14):e.error_code==="PRECHECK_NETWORK_ERROR"?"上游检查连接失败":labels[e.state]??e.state;
 const active=(e?:Event)=>!!e&&["checking","running"].includes(e.state);
@@ -47,17 +47,31 @@ function Icon({id}:{id:string}){
 }
 // The badge is decorative beside a readable label. Provider and model marks
 // remain distinct even when a third-party router serves the model.
+function useBrandImage(mark:string|null){
+ const [retry,setRetry]=useState<{mark:string|null;uri:string|null}|null>(null);
+ const current=useRef(mark);current.current=mark;
+ const known=retry?.mark===mark?retry:null;
+ const uri=known?known.uri:brandUri(mark);
+ const fail=()=>{
+  // Immediately keep the existing initial badge visible while the original
+  // exact image is recovered from the same-origin fallback pack.
+  setRetry({mark,uri:null});
+  if(known||!mark)return;
+  void brandFallbackUri(mark).then(recovered=>{if(current.current===mark)setRetry(previous=>previous?.mark===mark?{mark,uri:recovered}:previous)});
+ };
+ return {uri,fail};
+}
 function Mark({mark,label="",lazy=false}:{mark:string|null;label?:string;lazy?:boolean}){
- const uri=brandUri(mark);
- return uri?<img src={uri} alt="" draggable={false} decoding="async" loading={lazy?"lazy":"eager"}/>:<span>{brandInitials(mark,label)}</span>;
+ const {uri,fail}=useBrandImage(mark);
+ return uri?<img src={uri} onError={fail} alt="" draggable={false} decoding="async" loading={lazy?"lazy":"eager"}/>:<span>{brandInitials(mark,label)}</span>;
 }
 const BrandBadge=memo(function BrandBadge({provider,route,lit=false,compact=false,lazy=false}:{provider:string;route?:string;lit?:boolean;compact?:boolean;lazy?:boolean}){
  const {main,via}=route?modelMarks(route,provider):{main:providerMark(provider),via:null};
  return <span className={"brand-badge"+(lit?" brand-live":"")+(compact?" brand-compact":"")} aria-hidden="true" data-brand={main??"unknown"} title={provider}><Mark mark={main} label={provider} lazy={lazy}/>{via&&<span className="brand-via" data-provider-brand={via}><Mark mark={via} label={provider} lazy={lazy}/></span>}</span>;
 });
 function VectorBrand({mark,x,y,size,label="",lit=false}:{mark:string|null;x:number;y:number;size:number;label?:string;lit?:boolean}){
- const uri=brandUri(mark);
- return <g aria-hidden="true" className={lit?"vector-brand brand-live":"vector-brand"} data-brand={mark??"unknown"}><circle cx={x} cy={y} r={size/2+2} fill="#f4f8fb"/>{uri?<image href={uri} x={x-size/2} y={y-size/2} width={size} height={size} preserveAspectRatio="xMidYMid meet"/>:<text x={x} y={y+size*.19} textAnchor="middle" fontSize={size*.58} fontWeight="750" fill="#203446">{brandInitials(mark,label)}</text>}</g>;
+ const {uri,fail}=useBrandImage(mark);
+ return <g aria-hidden="true" className={lit?"vector-brand brand-live":"vector-brand"} data-brand={mark??"unknown"}><circle cx={x} cy={y} r={size/2+2} fill="#f4f8fb"/>{uri?<image href={uri} onError={fail} x={x-size/2} y={y-size/2} width={size} height={size} preserveAspectRatio="xMidYMid meet"/>:<text x={x} y={y+size*.19} textAnchor="middle" fontSize={size*.58} fontWeight="750" fill="#203446">{brandInitials(mark,label)}</text>}</g>;
 }
 const quotaChecked=(n:number)=>new Date(n).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai",hour12:false});
 function OfficialQuotaEditor({q,onSaved,primaryIndex=-1,inline=false}:{q:Quota;onSaved:(provider:string,snapshot:OfficialQuotaSnapshot)=>void;primaryIndex?:number;inline?:boolean}){
