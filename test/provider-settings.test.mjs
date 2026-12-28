@@ -52,3 +52,15 @@ test('invalid inputs, missing confirmations, malformed key or account cannot wri
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM solar_provider_settings').get().n,0);
  }finally{sqlite.close()}
 });
+test('current SiliconFlow key format survives encrypted storage, no paid opt-in by default',async()=>{
+ const {sqlite,env}=fixture();
+ try{
+  const key='x'.repeat(51);
+  for(const bad of ['x'.repeat(50),'x'.repeat(52),'x'.repeat(50)+'!'])assert.equal((await applyProviderChange(env,form('siliconflow',{key:bad}))).ok,false);
+  assert.equal((await applyProviderChange(env,form('siliconflow',{key}))).ok,true);
+  const current=await loadProviderSettings(env),models=modelsStatus(current.env);
+  assert.equal(models.sf_qwen3_8b.ready,true);
+  assert.equal(models.sf_kimi_26.ready,false);
+  assert.ok(!JSON.stringify(publicProviderStatus(current)).includes(key));
+ }finally{sqlite.close()}
+});
