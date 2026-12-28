@@ -154,4 +154,10 @@ test('Node owner can save Siri and official balance snapshot, not via unauthenti
  assert.deepEqual(snap.settings.siri,pref);
  assert.equal(snap.sfBalance.balance,balance.balance);
  assert.equal(snap.stats.calls,0);
+ const official={provider:'groq',source:'official_console',rows:[{label:'日上限',value:'100 次'}]};
+ assert.equal((await write('/api/official-quotas',official,{})).status,401);
+ assert.equal((await write('/api/official-quotas',official,{cookie,origin:'https://evil.invalid'})).status,403);
+ assert.equal((await write('/api/official-quotas',official)).status,200);
+ const q=await(await fetch(base+'/api/quotas',{headers:{cookie}})).json();
+ assert.deepEqual(q.providers.find(p=>p.id==='groq').officialSnapshot.rows,official.rows);
 });

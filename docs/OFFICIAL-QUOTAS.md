@@ -1,0 +1,7 @@
+# Official quota snapshots
+
+The quota page separates live provider responses, observed local usage and owner-verified official console observations. For providers without a read-only quota API, an authenticated owner may record the labels and values shown on their own official console. The server records the source and Beijing-date freshness; a previous day's record stays visible and is marked stale. A signed-in browser or authorized scheduled browser check can save the latest observation, without running model inference.
+
+Open **额度 → provider → 更新官方记录** and enter one `label：value` per line. Use the official console or official API source as appropriate. Save actual displayed limits, usage and scope; do not derive a "remaining" value from local MCP logs. If the official provider doesn't publish current remaining quota, explicitly record that fact. If login fails or the information cannot be verified, leave the prior record unchanged.
+
+This is a BYOK feature: observations stay in the deployment's D1/SQLite database. Do not enter account identifiers, keys, authorization headers or login credentials. Both Worker and Node implementations require the owner browser session and same-origin JSON POST, with length/provider/source validation. The dashboard does not provision or log in to provider accounts automatically; an optional external authorized scheduler can perform the daily observations and save to the owner-only UI. No new provider inference requests are introduced.

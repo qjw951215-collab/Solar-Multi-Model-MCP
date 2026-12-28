@@ -23,7 +23,7 @@ try{
  const readyHeaders={Authorization:'Bearer '+owner};
  assert.equal((await r('/ready')).status,401);
  assert.equal((await r('/ready',{headers:readyHeaders})).status,503); // no D1 migrations yet
- const db=await mf.getD1Database('DB');const sql=(await readFile('drizzle/0000_mcp_invocation_monitor.sql','utf8')).replaceAll('--> statement-breakpoint','');for(const stmt of sql.split(';'))if(stmt.trim())await db.prepare(stmt).run();await db.prepare(await readFile('drizzle/0001_solar_provider_settings.sql','utf8')).run();await db.prepare(await readFile('drizzle/0002_route_health.sql','utf8')).run();for(const migration of ['drizzle/0003_route_preferences.sql','drizzle/0004_daily_route_budgets.sql','drizzle/0005_client_display.sql','drizzle/0006_monitor_indexes.sql','drizzle/0007_siri_preferences.sql'])for(const stmt of (await readFile(migration,'utf8')).split(';'))if(stmt.trim())await db.prepare(stmt).run();
+ const db=await mf.getD1Database('DB');const sql=(await readFile('drizzle/0000_mcp_invocation_monitor.sql','utf8')).replaceAll('--> statement-breakpoint','');for(const stmt of sql.split(';'))if(stmt.trim())await db.prepare(stmt).run();await db.prepare(await readFile('drizzle/0001_solar_provider_settings.sql','utf8')).run();await db.prepare(await readFile('drizzle/0002_route_health.sql','utf8')).run();for(const migration of ['drizzle/0003_route_preferences.sql','drizzle/0004_daily_route_budgets.sql','drizzle/0005_client_display.sql','drizzle/0006_monitor_indexes.sql','drizzle/0007_siri_preferences.sql','drizzle/0008_official_quota_snapshots.sql'])for(const stmt of (await readFile(migration,'utf8')).split(';'))if(stmt.trim())await db.prepare(stmt).run();
  assert.equal((await r('/health')).status,200);
  assert.equal(await(await r('/ready',{headers:readyHeaders})).text(),'READY');assert.equal(mockCalls,0);
  assert.equal((await r('/monitor')).headers.get('referrer-policy'),'same-origin');
@@ -242,6 +242,12 @@ try{
  assert.equal((await json('/api/sf-balance',balance,{cookie:sess,Origin:'https://bad.example'})).status,403);
  assert.equal((await json('/api/sf-balance',balance,{cookie:sess,Origin:origin})).status,200);
  assert.equal((await(await r('/api/monitor',{headers:{cookie:sess}})).json()).sfBalance.balance,balance.balance);
+ const official={provider:'cloudflare',source:'official_console',rows:[{label:'今日已用',value:'123 / 10,000 Neurons'}]};
+ assert.equal((await json('/api/official-quotas',official,siriAuth)).status,401);
+ assert.equal((await json('/api/official-quotas',official,{cookie:sess,Origin:'https://bad.example'})).status,403);
+ assert.equal((await json('/api/official-quotas',official,{cookie:sess,Origin:origin})).status,200);
+ const quotaSaved=await(await r('/api/quotas',{headers:{cookie:sess}})).json();
+ assert.deepEqual(quotaSaved.providers.find(p=>p.id==='cloudflare').officialSnapshot.rows,official.rows);
  const custom={mode:'custom',primary:'gpt_oss_20b',reviewers:['cf_llama_33']};
  assert.equal((await json('/api/siri-settings',custom,siriAuth)).status,401);
  assert.equal((await json('/api/siri-settings',custom,{cookie:sess,Origin:'https://bad.example'})).status,403);
