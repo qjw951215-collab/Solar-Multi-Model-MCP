@@ -117,3 +117,23 @@ test('Node modern MCP headers survive transport and paid authorization cannot be
  const denied=await(await rpc(base,'tools/call',{name:'ask_model',arguments:{model:'sf_glm',prompt:'synthetic'}},{...auth,'x-solar-verified-owner':'local-owner','x-solar-internal-paid-dispatch':'true'})).json();
  assert.match(denied.result.content[0].text,/paid_authorization_required/);assert.equal(calls,0);
 });
+
+test('local Siri personal token gates media and shares monitored budgets without storing the input',async t=>{
+ const siri='a'.repeat(64),mediaData='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3l8AAAAASUVORK5CYII=';
+ const seen=[];
+ const base=await fixture(t,{SIRI_ACCESS_TOKEN:siri,GEMINI_API_KEY:'mock-fake-key-00000',GEMINI_FREE_TIER_CONFIRMED:'true'},async(url,init)=>{
+  const b=JSON.parse(init.body);seen.push(url);assert.equal(b.contents[0].parts[1].inlineData.data,mediaData);
+  return url.endsWith(':countTokens')?Response.json({totalTokens:20}):Response.json({candidates:[{content:{parts:[{text:'synthetic media result'}]}}],usageMetadata:{promptTokenCount:20,candidatesTokenCount:4}});
+ });
+ const req={mode:'media',model:'gemini',consent:true,prompt:'private test question',media:{mime_type:'image/png',data:mediaData}};
+ const go=(b,headers={authorization:'Bearer '+siri,'content-type':'application/json'})=>fetch(base+'/api/siri',{method:'POST',headers,body:JSON.stringify(b)});
+ assert.equal((await go(req,auth)).status,401);
+ assert.equal((await go({...req,consent:false})).status,400);
+ assert.equal((await go({...req,model:'sf_glm'})).status,400);
+ assert.equal(seen.length,0);
+ const reply=await(await go(req)).json();assert.equal(reply.ok,true);assert.equal(reply.reply,'synthetic media result');assert.equal(seen.length,2);
+ const monitor=await(await fetch(base+'/api/monitor',{headers:auth})).json();
+ assert.equal(monitor.stats.calls,1);assert.ok(!JSON.stringify(monitor).includes(mediaData));assert.ok(!JSON.stringify(monitor).includes('private test question'));assert.ok(!JSON.stringify(monitor).includes('synthetic media result'));
+ const status=JSON.parse((await(await rpc(base,'tools/call',{name:'models_status',arguments:{}})).json()).result.content[0].text);
+ assert.equal(status.gemini.budget.calls,1);assert.equal(status.gemini.budget.tokens,24);
+});

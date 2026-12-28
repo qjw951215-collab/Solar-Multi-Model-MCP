@@ -1,39 +1,48 @@
 # Jarvis / Siri 快捷指令（可选）
 
-仅部署者本人使用；无需改动现有 /mcp、OAuth、网页访问口令、API Key、加密密钥或数据库。默认关闭。不会申请计费、重试或回退至其他模型。
+这是私有 Solar MCP 的快捷指令入口，不替换 Apple 系统原生 Siri 的 ChatGPT 扩展。Workers 与 Node/Docker 复用同一个认证、路由、预算和监控实现。
 
-## 启用
+## 一次配置，语音无需反复修改
 
-1. 在原有 Worker 的 Settings → Variables and Secrets 中新增 Secret `SIRI_ACCESS_TOKEN`。
-2. 使用密码管理器生成独立随机 64 位十六进制口令（32 字节熵），与 MCP_ACCESS_TOKEN 及加密密钥不同。不要提交到仓库、聊天或共享快捷指令。不要替换已有 Secrets。
-3. 保存到本人的 iPhone；撤销时删除该 Secret，轮换只修改该 Secret 即可。
+1. 在自己的 Worker **Settings → Variables and Secrets** 或 Node/Docker 的 `.env` 加入独立的 `SIRI_ACCESS_TOKEN`（64 个随机十六进制字符，不能和 MCP 口令相同）。可随时撤销。不要提交、公开或分享口令。
+2. iPhone 快捷指令依次使用 **听写文本** → **获取 URL 内容** → **获取字典值 reply** → **朗读文本**。
+3. URL 为自己的 HTTPS Worker 地址加 `/api/siri`（本地 Node/Docker 同一路径，仅通过可信 HTTPS 对外提供）。POST，Content-Type: application/json，Authorization: Bearer 加空格再接自己的 Siri 口令。
+4. JSON：`{"mode":"voice","prompt":"听写文本变量"}`。若已经使用 cross_check 且 `SIRI_VOICE_ASSISTANT=true`，不需要重新创建旧快捷指令。单模型 ask 保持原有行为。
 
-## iPhone 快捷指令
+### 自适应语音
 
-创建名为 Jarvis 的快捷指令：
-- 听写文本（中文），仅输入非敏感问题。
-- 获取 URL 内容：自己的 HTTPS Worker 地址 + `/api/siri`。方法 POST。
-- 请求头：Authorization = Bearer 加空格再接自己的 Siri 专用口令；Content-Type = application/json。
-- 请求体 JSON：mode 为 ask，model 为 gemini，prompt 为上一步的听写文本变量。
-- 获取字典值：reply。
-- 朗读文本：上一步的值。
+- 简单问答通常只调用一个健康的免费主模型。首选 Cloudflare Llama 3.3 70B，Groq GPT-OSS 20B/120B 为可用备用。代码、复杂推理、翻译和中文分析分别优先从 Qwen Coder、GPT-OSS 120B、Mistral、GLM 4.7 Flash 等健康专家中选择。
+- 复杂问题最多 4 个不同模型：至多 3 个独立候选并发，最后由主模型综合；优先不同供应商，必要时选择同供应商的不同模型。根据健康、每日余额、确认项和启用状态裁减，不凑数。
+- 可选 `"depth":"quick"` 仅用一个模型，`"depth":"deep"` 启用最多四个；不填即自适应。旧 `cross_check` 在语音模式下也自适应；明确指定两个 targets 时保留其范围。
+- 模型只发一次推理请求；没有自动重试。候选阶段单次上游约 6.5 秒，主模型约 7 秒，实际还包含网络、存储与调度时间。过滤失败结果，只朗读一份答案；全部失败时只返回一句自然提示，细节留在后台元数据。
+- 不使用 AMD/NVIDIA 官方开发试用进行日常 Siri；Google 有地区限制，不自动加入文本日常调度。Siri 默认免费；此前所有者明确开启的单次 SiliconFlow 付费备用仍只在没有合格免费线路时、共享本地硬预算内可用；媒体模式永不使用付费备用。
 
-说“嘿 Siri，Jarvis”。运行前确认快捷指令网络访问授权。不要公开或共享内含口令的快捷指令。Siri 是快捷指令入口，不替换系统默认 AI。原有 MCP 客户端不变。
+旧兼容模式：`{"mode":"ask","model":"gemini","prompt":"非敏感问题"}` 固定单模型；关闭 voice 开关时 `cross_check` 保留两个不同 stable 提供商的原输出，不影响普通 MCP 三个工具规则。可通过 `SIRI_CROSS_CHECK_TARGETS` 配置旧版默认两条 stable 路线。 `{"mode":"status"}` 只读查询，不调用推理。
 
-其他请求：
-- `{"mode":"status"}` 仅查询路由配置状态，不消耗模型推理额度。
-- 单模型模式的 `model` 可填写 `orca_deepseek`，须在模型面板单独启用并核实免费专用密钥；该共享免费线路暂列 flaky，不自动加入 stable 交叉验证。
-- `{"mode":"cross_check","prompt":"非敏感问题"}` 通过真正的 MCP cross_check 并发选择两个不同提供商的就绪 stable 路由，分别朗读结果，不额外进行总结模型调用；部分失败会明确提示。可选：Worker 的普通 Text 环境变量 `SIRI_CROSS_CHECK_TARGETS` 填两个逗号分隔的 stable route_id（不同提供商），仅更改 Siri 默认组合，不影响 MCP 或其他客户端。留空恢复自动选择，参数不合法或路线不可用时停止，不会自动改用其他路线。需要时可在快捷指令 JSON 增加 `"targets":["gemini","cf_llama_33"]` 显式指定一对已就绪的模型，仍须遵守各提供商地区和免费条款。status 响应包含 `cross_check_targets`（未设置为 null）。
-- 单模型可把 model 改为已启用的 route_id。默认固定 gemini，不成功不切换。
+## 新建图片 / PDF / 短媒体分析快捷指令
 
-HTTP 成功返回 `{"ok":true,"reply":"..."}`，失败返回 `{"ok":false,"reply":"..."}` 与相应状态码；快捷指令的网络动作可能对非 2xx 直接报错。所有调用复用现有认证后内部 MCP 调用、日预算、冷却、免费确认与监控。监控只记录现有模型调用元数据，不记录听写问题或模型回答；第三方供应商数据政策另行适用。
+**不会自动读取相册、屏幕、录音或文件。** 只有你选择文件、明确同意传给指定提供商才发送，输入必须不含个人、机密信息。Gemini 免费层可能使用内容改善产品，见 [官方条款](https://aistudio.google.com/docs/terms)。本项目仅保存调用元数据，不存媒体、问题或回答；供应商数据政策另行适用。
 
-上线检查：先用无口令请求验证 401（未启用时 503），配置专用 Secret 后在 iPhone 运行 status 路径，确认不产生推理请求。再由本人主动发起一条非敏感问题测试。不要进行自动付费或重试。
+在快捷指令编辑器启用「在共享表单中显示」，输入类型选择图像、PDF 或媒体。也可另加选择照片 / 选择文件动作。图片使用「调整图像大小」（最长边建议 1024 像素）及「转换图像」为 JPEG，调整质量至文件小于 512 KiB；其他文件应提前裁剪到同一限制。用「Base64 编码」动作，关闭换行；再用「听写文本」或者「询问输入」收集问题。
+复用现有语音接口 URL、POST、Authorization 和 Content-Type，JSON 字典字段：
 
-诊断：Gemini 上游失败时，Siri 的 reply 会包含 HTTP 状态码和经白名单验证的 Google 错误类别；已识别的地区限制会单独标注。不会直接输出上游原始错误正文、密钥或提示词，不增加调用、重试、记录或改变配额。其他供应商仍保留原有通用错误提示。
+```json
+{
+  "mode": "media",
+  "model": "cf_llama4",
+  "prompt": "描述这张图片",
+  "media": {
+    "mime_type": "image/jpeg",
+    "data": "Base64 编码动作的输出变量"
+  },
+  "consent": true
+}
+```
 
-## 可选自然语音交叉验证
+- 图片：JPEG 或 PNG，最长边不超过 2048 像素，默认 `cf_llama4`（Cloudflare Llama 4 Scout），也可明确选 `gemini`。
+- PDF：`model: "gemini"`、`mime_type: "application/pdf"`，选择 PDF 文件后 Base64 编码；默认分析完整可传输的小 PDF，不把 PDF 假装成文本。
+- 短音频：`audio/mpeg`、`audio/mp4` 或 `audio/wav`；短视频：`video/mp4`；都用 `gemini`。媒体最多一个 512 KiB 文件，仅内联数据，不接受远程链接或持久化上传。较大 PDF 可先拆分、图片可先压缩；长媒体应另行设计分段流程。
+- `consent: true` 必须由用户实际选择同意后设置。不得在共享快捷指令硬编码私人口令。后续同样读取 reply 并朗读。
+- Gemini 先用官方免费 [countTokens](https://aistudio.google.com/docs/tokens) 预估输入（非推理），预留余量、再原子检查本地预算；失败不发推理。Cloudflare 图片使用保守预留；所有媒体请求共享既有路线预算/冷却，不开启付费，不自动换供应商。官方模型支持情况：[Gemini Flash-Lite](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite)、[Llama 4 Scout](https://developers.cloudflare.com/workers-ai/models/llama-4-scout-17b-16e-instruct/)。
 
-设置 Worker 普通 Text 变量 `SIRI_VOICE_ASSISTANT=true`，原有 cross_check 快捷指令不必修改。也可明确使用 `{"mode":"voice","prompt":"非敏感问题"}`。最多三家不同免费提供商：两个独立答案并发，第三家独立审阅并整合；仅朗读成功答案。若仅一家可用，直接回答；全部失败，仅返回一句温和提示，故障状态保留后台，不重试、不付费、不伪造结果。自动候选来自当前已启用且健康的 OrcaRouter、Groq、Cloudflare、非 NVIDIA OpenRouter 免费路由，跳过开发测试专用、一次性试用、地域受限及预算/冷却不可用入口；只选择三条，不耗尽所有模型。每条候选阶段约 6.5 秒、第三家约 7 秒的外部请求期限。禁止敏感内容，供应商数据条款另行适用。
-
-日常 Siri 自适应语音：优先采用健康且验证成功的 Cloudflare Llama 3.3 70B 主回答模型；最多两条其他合规免费路线独立核对，再由主模型综合。主模型不可用时重新选择当前健康路线（不重试已失败请求）。仅有一家时直接回答；主模型失败但其他模型有有效结果时朗读有效答案。NVIDIA 官方开发试用与 AMD 开发评估保留为显式 MCP 开发测试，不加入日常 Siri。
+验证：Node 与 Workers 的模拟集成测试覆盖单模型 / 多模型、媒体传输、Token 预检、权限、边界和元数据脱敏。部署后需在自己的 iPhone 用无敏感信息的图片和 PDF 真机测试；模拟通过不等同于上游媒体接口实时可用。
