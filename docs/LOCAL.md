@@ -28,7 +28,7 @@ docker compose up -d --build
 docker compose ps
 ```
 
-网页 `http://127.0.0.1:8787/monitor`；MCP `http://127.0.0.1:8787/mcp`。本地 API Key 通过 .env 管理，不提供 Cloudflare 独立版的网页加密密钥配置。远程使用须配置 HTTPS 私有反向代理及 `COOKIE_SECURE=true`，不可把匿名端口暴露到公网。Cloudflare 的远程 OAuth 部署见 [指南](CLOUDFLARE.md)。
+网页 `http://127.0.0.1:8787/monitor`；MCP `http://127.0.0.1:8787/mcp`。本地 API Key 通过 .env 管理，不提供 Cloudflare 独立版的网页加密密钥配置和 Siri 独立快捷指令入口。核心路由、模型额度和监控与云端共用。远程使用须配置 HTTPS 私有反向代理及 `COOKIE_SECURE=true`，不可把匿名端口暴露到公网。Cloudflare 的远程 OAuth 部署见 [指南](CLOUDFLARE.md)。
 
 ## 2. 客户端接入
 
