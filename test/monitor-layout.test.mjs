@@ -34,6 +34,7 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
    }
   };
   if(!one('.planet')||one('.spend')||!one('.sf-balance')||!one('.sf-balance').innerText.includes('12.3456'))throw Error('overview '+w+' '+d().body.innerText.slice(0,160)+' '+(el.contentWindow.failure||''));
+  if(!one('.vector-brand image')||!one('.brand-badge img'))throw Error('brand marks not rendered');
   verify('home');one('.planet').dispatchEvent(new MouseEvent('click',{bubbles:true}));await wait();
   if(!one('dialog[open]'))throw Error('dialog');one('.selected-head button').click();await wait();
   for(const i of [1,2,3,4]){
@@ -48,7 +49,7 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
      if(!one('[aria-label="主力模型"]').innerText.includes('OSS 20B'))throw Error('enabled group move');
     }
     const p=one('[aria-label="供应商"]');p.value='SiliconFlow';p.dispatchEvent(new Event('change',{bubbles:true}));await wait();
-    if(all('.model-row').length!==12||all('.model-row').some(n=>!n.innerText.includes('SiliconFlow')))throw Error('filter');
+    if(all('.model-row').length!==12||all('.model-row').some(n=>!n.innerText.includes('SiliconFlow')||!n.querySelector('[data-provider-brand=\"siliconflow\"] img')))throw Error('filter or provider mark');
    }
    if(i===2){one('.spend summary').click();await wait();if(!one('.quota-row'))throw Error('quota')}
    if(i===3){one('.more').click();await wait();if(all('.history-item').length<=25)throw Error('history')}
