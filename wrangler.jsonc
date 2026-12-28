@@ -7,7 +7,7 @@
   "workers_dev": true,
   "preview_urls": false,
   "keep_vars": true,
-  "vars": {"SOLAR_LOCAL_QUOTAS":"off"},
+  "vars": {"SOLAR_LOCAL_QUOTAS":"off","SOLAR_SF_PRIORITY":"paid"},
   "assets": {"directory": "./dist", "binding": "ASSETS", "run_worker_first": true},
   "d1_databases": [{"binding": "DB", "database_name": "solar-mcp-monitor", "migrations_dir": "./drizzle"}],
   "kv_namespaces": [{"binding": "OAUTH_KV"}],

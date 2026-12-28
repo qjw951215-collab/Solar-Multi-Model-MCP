@@ -1,3 +1,4 @@
+import {freeSF,paidSF} from '../lib/siliconflow.mjs';
 // No scripts, third-party fonts, trackers, or client-side credential storage.
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const reasons={
@@ -15,8 +16,8 @@ export function settingsBody(providers,state,message=''){
   const nvidia=p.id==='openrouter'?'<label class="check"><input type="checkbox" name="nvidia" value="yes" '+(p.nvidia?'checked':'')+'> 已接受 NVIDIA 免费试用条款；不发送敏感信息</label>':'';
   const account=p.id==='cloudflare'?'<label>Account ID（留空不修改）<input name="account" type="text" autocomplete="off" maxlength="32" placeholder="32 位 Cloudflare Account ID"></label>':'';
   const restore=p.managed?'<div class="restore"><label class="check"><input type="checkbox" name="restore" value="yes"> 确认恢复原部署密钥和原启用状态</label><button name="action" value="restore" class="secondary" formnovalidate>恢复原部署配置</button></div>':'';
-  const paid=p.id==='siliconflow'?'<label class="check"><input type="checkbox" name="paid" value="yes" '+(p.paid?'checked':'')+'> 启用列出的 6 条按量付费备用线路，允许 Siri 在没有可用免费候选时选用。' + paidNote + '按标准价预留，实际扣费以硅基流动账单为准。</label>':'';
-  const probes=p.id==='siliconflow'&&p.enabled?'<form method="post" action="/setup/sf-test"><p>每次仅发送一条测试，使用付费线路会产生费用。</p><label>测试长度 <select name="test_mode"><option value="short">8 Token（快速连通性）</option><option value="normal">128 Token（正常问答对照）</option></select></label>'+['sf_qwen3_8b',...(p.paid?['sf_kimi_26','sf_kimi_code','sf_glm_flash','sf_glm','sf_deepseek','sf_qwen']:[])].map(id=>'<button name="model" value="'+id+'">测试 '+id+'</button>').join(' ')+'</form>':'';
+  const paid=p.id==='siliconflow'?'<label class="check"><input type="checkbox" name="paid" value="yes" '+(p.paid?'checked':'')+'> 启用 9 条按量付费线路。开启硅基流动优先时，自动选模、同款请求、交叉验证和 Siri 都可能产生费用。' + paidNote + '按标准价预留，实际扣费以硅基流动账单为准。</label>':'';
+  const probes=p.id==='siliconflow'&&p.enabled?'<form method="post" action="/setup/sf-test"><p>每次仅发送一条测试，使用付费线路会产生费用。</p><label>测试长度 <select name="test_mode"><option value="short">8 Token（快速连通性）</option><option value="normal">128 Token（正常问答对照）</option></select></label>'+[...Object.keys(freeSF),...(p.paid?Object.keys(paidSF):[])].map(id=>'<button name="model" value="'+id+'">测试 '+id+'</button>').join(' ')+'</form>':'';
   const form=editable?'<form method="post" action="/setup/save" autocomplete="off" class="edit"><input type="hidden" name="provider" value="'+esc(p.id)+'">'+
     '<label>新 API Key（留空保留当前密钥）<input name="key" type="password" autocomplete="new-password" spellcheck="false" autocapitalize="none" maxlength="512" placeholder="只填写新密钥"></label>'+account+
     '<p class="rule">'+esc(p.rule)+'</p><label class="check"><input type="checkbox" name="confirmed" value="yes"> 我已核实上述免费条件</label>'+nvidia+paid+
@@ -47,6 +48,11 @@ export function settingsBody(providers,state,message=''){
  .providerLink{margin:16px 0 0;font-size:13px}.foot{font-size:13px;color:#96afcb;padding:12px 0}.logout{background:transparent;color:#9db8d7;border-color:#34516e}
  @media(prefers-color-scheme:light){body{background:#f2f5fa;color:#172638}.topnav,a{color:#205e9c}.hero,.card{background:#fff;border-color:#dce5ee}.row div,.inside{border-color:#e7edf3}.row strong,h1+small{color:#172638}.hero p,.provider small,.edit label,.rule,.foot{color:#526579}.model{background:#e8eef6;color:#263d56}.edit label input:not([type=checkbox]){background:#f4f7fb;color:#172638;border-color:#bbcbdc}.secondary,.logout{background:#e8eef6;color:#205e9c;border-color:#c5d2e0}.chevron{color:#526579}.badge.off{background:#e3eaf2;color:#526579}}
  @media(max-width:370px){body{padding:14px 10px}h1{font-size:22px}summary{padding:12px;gap:6px}.provider strong{font-size:15px}}
+ *{box-sizing:border-box}body{font-family:-apple-system,system-ui,sans-serif;padding-bottom:max(32px,env(safe-area-inset-bottom))}
+ .provider{min-width:0;overflow-wrap:anywhere}.inside{overflow-wrap:anywhere}.buttons{flex-wrap:wrap}.buttons button{flex-basis:130px}
+ .inside form[action="/setup/sf-test"]{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-top:20px}
+ form[action="/setup/sf-test"] :is(label,p){grid-column:1/-1}form[action="/setup/sf-test"] button{font-size:13px;margin:0;overflow-wrap:anywhere;min-height:44px}
+ select{font:inherit;max-width:100%}summary{min-height:62px}.hero p{line-height:1.5}
  </style>
  <header><div><small>SOLAR MCP · 私人管理</small><h1>API 密钥管理</h1></div><a class="topnav" href="/monitor">返回监控</a></header>
  ${message?'<p class="'+(message==='saved'?'success':'alert')+'">'+esc(message==='saved'?'操作已保存。模型配置已更新。':reasons[message]||'操作未完成，请重试。')+'</p>':''}
