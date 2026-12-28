@@ -160,7 +160,7 @@ export default function Solar(){
  const primaryIds=new Set(primary.map(m=>m.tool));
  const lastCompleted=data?.recentCompleted??events.filter(e=>e.dispatched===1&&(e.state==="success"||e.state==="error")).sort((a,b)=>b.updated_at-a.updated_at)[0];
  const lastModel=models.find(m=>lastCompleted&&m.tool+"_ask"===lastCompleted.tool&&m.model===lastCompleted.model&&m.provider===lastCompleted.provider);
- const realActive=activeModels.filter(m=>activeByModel.has(m.tool));
+ const realActive=online&&!paused?activeModels.filter(m=>activeByModel.has(m.tool)):[];
  const recent=!!lastCompleted&&online&&!paused&&now-lastCompleted.updated_at>=0&&now-lastCompleted.updated_at<9000;
  const center=displayClient(online&&!paused?realEvents.map(e=>e.client_family??"other"):[],recent?lastCompleted?.client_family??"other":null,data?.lastClient??null,centerMode);
  const centerLabel=(clientLabels as Record<string,string>)[center.family]??"Solar";
