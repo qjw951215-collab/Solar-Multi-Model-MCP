@@ -55,7 +55,7 @@ function VectorBrand({mark,x,y,size,label="",lit=false}:{mark:string|null;x:numb
  const uri=brandUri(mark);
  return <g aria-hidden="true" className={lit?"vector-brand brand-live":"vector-brand"} data-brand={mark??"unknown"}><circle cx={x} cy={y} r={size/2+2} fill="#f4f8fb"/>{uri?<image href={uri} x={x-size/2} y={y-size/2} width={size} height={size} preserveAspectRatio="xMidYMid meet"/>:<text x={x} y={y+size*.19} textAnchor="middle" fontSize={size*.58} fontWeight="750" fill="#203446">{brandInitials(mark,label)}</text>}</g>;
 }
-const officialProviders=new Set(["amd","openrouter","orcarouter","cloudflare","google","groq","nim","ark","siliconflow","aihubmix"]);
+const officialProviders=new Set(["amd","openrouter","orcarouter","cloudflare","google","groq","nim","ark","siliconflow","aihubmix","tacklekey"]);
 const quotaChecked=(n:number)=>new Date(n).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai",hour12:false});
 function OfficialQuotaEditor({q,onSaved}:{q:Quota;onSaved:(provider:string,snapshot:OfficialQuotaSnapshot)=>void}){
  const old=q.officialSnapshot,[editing,setEditing]=useState(false),[value,setValue]=useState(""),[source,setSource]=useState<OfficialQuotaSnapshot["source"]>("official_console"),[saving,setSaving]=useState(false),[error,setError]=useState("");
