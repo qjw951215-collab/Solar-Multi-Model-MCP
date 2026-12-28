@@ -1,3 +1,4 @@
+import {renderLoginPage} from "./lib/web-login.mjs";
 import {fingerprintedAsset,assetContentType,immutableAssetCache,dashboardPolicy} from "./lib/web-assets.mjs";
 import {recordOfficialQuotaSnapshot} from "./lib/official-quota-snapshots.mjs";
 import {recordSFBalance} from "./lib/sf-balance.mjs";
@@ -18,7 +19,7 @@ const localFile=(path)=>fileURLToPath(new URL(path,import.meta.url));
 function same(a,b){const x=Buffer.from(a||''),y=Buffer.from(b||'');return x.length===y.length&&timingSafeEqual(x,y)}
 const headers={"Cache-Control":"no-store, private","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","X-Frame-Options":"DENY","Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"};
 function html(title,body){return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+title+'</title><link rel="stylesheet" href="/design-tokens.css"><style>*{box-sizing:border-box}body{font:15px/1.55 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;background:var(--bg);color:var(--text);max-width:520px;margin:32px auto;padding:var(--space-4)}h1{font-size:var(--page-title);letter-spacing:-.035em}a{color:var(--blue)}input,button,select{font:inherit;padding:12px;border-radius:var(--control-radius);border:1px solid var(--line-hi);min-height:var(--tap)}input:not([type=checkbox]){width:100%;box-sizing:border-box;background:var(--panel);color:var(--text);margin:12px 0}label{display:block;margin-bottom:12px}input[type=checkbox]{accent-color:var(--blue);min-height:auto}button{background:var(--blue);color:var(--button-ink);margin-right:8px;cursor:pointer;border:0;font-weight:650}p{line-height:1.6}small{color:var(--muted)}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);padding:16px;border:1px solid var(--line);border-radius:var(--radius)}</style>'+body}
-const login=html('Solar MCP 登录','<h1>🪐 Solar MCP</h1><p>输入你自己部署时生成的访问密钥。它不是模型 API Key。</p><form method="post" action="/login"><input type="password" name="token" autocomplete="current-password" required placeholder="MCP_ACCESS_TOKEN"><button type="submit">登录</button></form>');
+const login=renderLoginPage({rememberDays:1,allowRemember:false});
 const setup=html('模型配置','<h1>Solar MCP · 模型配置</h1><p><a href="/monitor">返回太阳系监控</a></p><p>在你自己的服务器 .env 或 Secret 管理器中设置 API Key。网页不会显示、接收或存储模型密钥。</p><pre>GEMINI_API_KEY / GEMINI_FREE_TIER_CONFIRMED\nARK_API_KEY / ARK_FREE_ONLY_CONFIRMED\nOPENROUTER_API_KEY / OPENROUTER_EXPANDED_FREE_CONFIRMED\nAMD_API_KEY / AMD_FREE_TIER_CONFIRMED\nNVIDIA_TRIAL_TERMS_CONFIRMED\nNVIDIA_API_KEY / NVIDIA_DIRECT_FREE_CONFIRMED\nZAI_API_KEY / ZAI_FREE_TIER_CONFIRMED\nGROQ_API_KEY / GROQ_FREE_TIER_CONFIRMED\nCLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN / CLOUDFLARE_FREE_TIER_CONFIRMED</pre><p>确认各提供商免费额度后再启用；重启服务。OpenRouter 必须使用 0 美元限额。调用 models_status 查看配置，默认只启用 stable 路由；设置 MCP_ENABLED_TIERS=all 才允许所有分级。</p><form method="post" action="/logout"><button>退出登录</button></form>');
 const assets={'/app.js':['dist/app.js','text/javascript; charset=utf-8'],'/app.css':['dist/app.css','text/css; charset=utf-8']};
 async function bodyOf(req,limit=65536){let size=0;const chunks=[];for await(const c of req){size+=c.length;if(size>limit)throw Error('body too large');chunks.push(c)}return Buffer.concat(chunks)}
@@ -57,7 +58,7 @@ export function makeServer(config=process.env,{fetcher=fetch,DB:providedDB}={}){
    if(path==='/login'&&method==='POST'){
      if(!sameOrigin())return respond(403,'Forbidden');
      const data=new URLSearchParams((await bodyOf(req,4096)).toString());
-     if(!same(data.get('token'),token))return respond(401,login,{'Content-Type':'text/html; charset=utf-8'});
+     if(!same(data.get('token'),token))return respond(401,renderLoginPage({rememberDays:1,allowRemember:false,invalid:true}),{'Content-Type':'text/html; charset=utf-8'});
      const exp=String(Date.now()+ttl);
      return respond(303,'',{Location:'/monitor','Set-Cookie':'solar_session='+exp+'.'+sign(exp)+'; '+flags+'; Max-Age=86400'});
    }

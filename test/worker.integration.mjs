@@ -37,11 +37,13 @@ try{
  assert.equal(blocked.status,401);assert.ok(blocked.headers.get('www-authenticate'));
  assert.equal((await r('/api/monitor',{headers:{'x-solar-verified-owner':'solar-owner'}})).status,401);
  assert.equal((await r('/api/quotas',{headers:{'x-solar-verified-owner':'solar-owner'}})).status,401);
+ const loginForm=await r('/monitor');assert.equal(loginForm.status,200);assert.match(loginForm.headers.get('cache-control'),/no-store/);const loginHtml=await loginForm.text();assert.match(loginHtml,/name="username" type="text" autocomplete="username"/);assert.match(loginHtml,/name="token" type="password" autocomplete="current-password"/);assert.ok(!loginHtml.includes(owner));
+ const wrongForm=await post('/login',{username:'SolarOS',token:'wrong-secret-that-must-not-be-echoed',next:'/setup',remember:'yes'},{Origin:origin});assert.equal(wrongForm.status,401);const wrongHtml=await wrongForm.text();assert.match(wrongHtml,/name="next" value="\/setup"/);assert.ok(!wrongHtml.includes('wrong-secret-that-must-not-be-echoed'));
  assert.equal((await post('/login',{token:'wrong'})).status,401);
  assert.equal((await post('/login',{token:owner},{Origin:'https://bad.example'})).status,405);
  const login=await post('/login',{token:owner},{Origin:origin});assert.equal(login.status,303);
  assert.match(login.headers.get('set-cookie'),/Max-Age=86400/);
- const remembered=await post('/login',{token:owner,remember:'yes'},{Origin:origin});assert.equal(remembered.status,303);assert.match(remembered.headers.get('set-cookie'),/Max-Age=2592000/);
+ const remembered=await post('/login',{username:'SolarOS',token:owner,remember:'yes'},{Origin:origin});assert.equal(remembered.status,303);assert.match(remembered.headers.get('set-cookie'),/Max-Age=2592000/);
  const sess=remembered.headers.get('set-cookie').split(';')[0];assert.ok(!sess.includes(owner));assert.equal((await r('/monitor',{headers:{cookie:sess}})).status,200);
  const oldMiniHeaders={Authorization:'Bearer solar-view-'+randomBytes(32).toString('hex')};
  for(const path of ['/miniapp/link','/api/miniapp/overview','/api/miniapp/history','/api/miniapp/quotas']){
