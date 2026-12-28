@@ -1,3 +1,5 @@
+import {createPair,redeemPair,readSession,revokeSession,revokeAll,modelView,quotaView} from './miniapp.mjs';
+import {readSFBalance} from '../lib/sf-balance.mjs';
 import {fingerprintedAsset,assetContentType,immutableAssetCache} from "../lib/web-assets.mjs";
 import {recordOfficialQuotaSnapshot} from "../lib/official-quota-snapshots.mjs";
 import {recordSFBalance} from "../lib/sf-balance.mjs";
@@ -72,7 +74,7 @@ const defaultHandler={async fetch(req,env){
   if(!env.DB||!env.OAUTH_KV)return unavailable();
   try{
    // Binding/schema/readability probe only; no provider inference, writes or secret values.
-   for(const table of ['mcp_invocations','solar_provider_settings','route_health','route_preferences','panel_preferences','route_budget_limits','route_daily_usage','mcp_client_display','siri_preferences','sf_balance_snapshot','official_quota_snapshots','monitor_failure_reset'])await env.DB.prepare('SELECT 1 FROM '+table+' LIMIT 0').all();
+   for(const table of ['mcp_invocations','solar_provider_settings','route_health','route_preferences','panel_preferences','route_budget_limits','route_daily_usage','mcp_client_display','siri_preferences','sf_balance_snapshot','official_quota_snapshots','monitor_failure_reset','miniapp_read_sessions'])await env.DB.prepare('SELECT 1 FROM '+table+' LIMIT 0').all();
    await env.OAUTH_KV.get('solar-readiness-v1');
    const state=await loadProviderSettings(env);
    return state.error==='storage_unavailable'?unavailable():respond('READY',200,{'Content-Type':'text/plain'});
@@ -102,9 +104,58 @@ const defaultHandler={async fetch(req,env){
   }catch(e){if(e instanceof AuthorizationError&&e.redirectTo)return respond(null,302,{Location:e.redirectTo});return html('授权失败','<p>授权请求无效或已过期，请重新连接。</p>',400);}
  }
  if(path==='/login'&&m==='POST'&&sameOrigin(req)){
-  try{const f=await form(req);if(!await same(f.get('token'),env.MCP_ACCESS_TOKEN))return html('登录失败','<p>访问口令错误。</p><a href="/">重试</a>',401);return respond(null,303,{Location:f.get('next')==='/setup'?'/setup':'/monitor','Set-Cookie':await setSession(env,f.get('remember')==='yes')})}catch{return respond('Invalid request',400)}
+  try{const f=await form(req);if(!await same(f.get('token'),env.MCP_ACCESS_TOKEN))return html('登录失败','<p>访问口令错误。</p><a href="/">重试</a>',401);return respond(null,303,{Location:['/setup','/miniapp/link'].includes(f.get('next'))?f.get('next'):'/monitor','Set-Cookie':await setSession(env,f.get('remember')==='yes')})}catch{return respond('Invalid request',400)}
  }
  if(path==='/logout'&&m==='POST'&&sameOrigin(req))return respond(null,303,{Location:'/','Set-Cookie':sessionCookie+'=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0'});
+ // Separate browser-only pairing surface, using the same owner session and design tokens.
+ if(path==='/miniapp/link'){
+  if(!await session(req,env))return m==='GET'?loginPage('/miniapp/link'):respond('Unauthorized',401);
+  if(m!=='GET'&&m!=='POST')return respond('Method not allowed',405);
+  let notice='';
+  if(m==='POST'){
+   if(req.headers.get('Origin')!==url.origin)return respond('Forbidden',403);
+   try{
+    const f=await form(req);
+    if(f.get('action')==='pair'){
+     const code=await createPair(env);
+     notice='<h2>一次性配对码</h2><p>10 分钟内在微信小程序中粘贴下方代码。仅使用一次。</p><input aria-label="一次性配对码" readonly value="'+escape(code)+'"><small>请勿转发，此码用于授权查看私人数据。</small>';
+    }else if(f.get('action')==='revoke'&&f.get('confirm')==='yes'){await revokeAll(env);notice='<p role="status">所有小程序授权已撤销。</p>'}
+    else return respond('Invalid action',400);
+   }catch{return respond('配对服务暂不可用',503)}
+  }
+  return html('SolarOS · 小程序授权','<h1>微信小程序授权</h1><p>仅允许查看模型状态、额度、Siri 设置和调用记录。不能调用模型、编辑设置或读取 API 密钥。</p>'+notice+'<form method="post"><button name="action" value="pair">生成配对码</button></form><hr><form method="post"><label><input type="checkbox" name="confirm" value="yes" required> 确认撤销所有小程序会话</label><button name="action" value="revoke">撤销小程序授权</button></form><p><a href="/monitor">返回 SolarOS</a></p>');
+ }
+ if(path.startsWith('/api/miniapp/')){
+  const out=(data,status=200)=>respond(JSON.stringify(data),status,{'Content-Type':'application/json; charset=utf-8'});
+  try{
+   if(path==='/api/miniapp/pair'&&m==='POST'){
+    if(!req.headers.get('Content-Type')?.startsWith('application/json'))return out({error:'json_required'},415);
+    const reader=req.body?.getReader();if(!reader)return out({error:'invalid_request'},400);
+    let total=0,raw='';const decoder=new TextDecoder();
+    for(;;){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>512){await reader.cancel();return out({error:'too_large'},413)}raw+=decoder.decode(value,{stream:true})}
+    let code;try{code=JSON.parse(raw+decoder.decode()).code}catch{return out({error:'invalid_request'},400)}
+    const paired=await redeemPair(env,code);
+    return paired?out(paired):out({error:'invalid_or_expired_pair'},401);
+   }
+   const grant=await readSession(req,env);if(!grant)return out({error:'authentication_required'},401);
+   if(path==='/api/miniapp/logout'&&m==='POST'){await revokeSession(env,grant.key);return out({ok:true})}
+   if(m!=='GET')return out({error:'method_not_allowed'},405);
+   const state=await loadProviderSettings(env);
+   if(path==='/api/miniapp/overview'||path==='/api/miniapp/history'){
+    const view=path.endsWith('/history')?'history':'summary';
+    const target=new URL('/api/monitor?view='+view,url);
+    const result=await monitorSnapshot(withOwner(new Request(target)),state.env);
+    if(!result.ok)return out({error:'storage_unavailable'},result.status);
+    return out({...modelView(await result.json()),sessionExpiresAt:grant.expiresAt});
+   }
+   if(path==='/api/miniapp/quotas'){
+    const result=await quotaSnapshot(withOwner(new Request(new URL('/api/quotas',url))),state.env);
+    if(!result.ok)return out({error:'storage_unavailable'},result.status);
+    return out({...quotaView(await result.json(),await readSFBalance(state.env)),sessionExpiresAt:grant.expiresAt});
+   }
+   return out({error:'not_found'},404);
+  }catch{return out({error:'storage_unavailable'},503)}
+ }
  if(path==='/api/monitor'&&m==='GET'){if(!await session(req,env))return respond('Unauthorized',401);if(url.searchParams.get('view')==='live')return monitorSnapshot(withOwner(req),env);const state=await loadProviderSettings(env);return monitorSnapshot(withOwner(req),state.env)}
  if(path==='/api/quotas'&&m==='GET'){if(!await session(req,env)||!sameOrigin(req))return respond('Unauthorized',401);const state=await loadProviderSettings(env);return quotaSnapshot(withOwner(req),state.env)}
  if((path==='/api/routes'||path==='/api/settings'||path==='/api/budgets'||path==='/api/siri-settings'||path==='/api/sf-balance'||path==='/api/official-quotas'||path==='/api/failure-reset')&&m==='POST'){

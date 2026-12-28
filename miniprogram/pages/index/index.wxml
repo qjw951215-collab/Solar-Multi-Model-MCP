@@ -1,0 +1,53 @@
+<view class="app {{theme}}">
+ <view wx:if="{{!auth}}" class="login">
+  <view class="logo">◉</view><view class="title">SolarOS 1.0</view><view class="subtitle">私人控制台 · 安全授权</view>
+  <view class="surface login-card"><view class="section-title">首次配对</view><view class="muted">在已登录的 SolarOS 网页生成一次性配对码，粘贴到这里。之后在自己的微信中打开即可恢复授权。</view>
+   <button class="secondary" bindtap="copyLink">复制授权网页链接</button>
+   <input class="field" value="{{code}}" bindinput="input" placeholder="粘贴一次性配对码" maxlength="48" auto-focus="{{false}}" />
+   <button class="primary" loading="{{loading}}" disabled="{{loading}}" bindtap="pair">授权并登录</button><view class="note">仅查看状态与额度，不保存密码或 API 密钥。</view>
+  </view><view class="error" wx:if="{{error}}">{{error}}</view>
+ </view>
+ <block wx:else>
+  <scroll-view scroll-y="{{true}}" class="main">
+   <view class="header"><view><view class="title">{{tab==='overview'?'概览':tab==='models'?'模型':tab==='siri'?'Siri':tab==='quota'?'额度':'调用记录'}}</view><view class="subtitle">{{tab==='overview'?'运行状态与近期调用':tab==='models'?'模型状态 · 只读':tab==='siri'?'当前 Siri 模型配置':tab==='quota'?'官方余额与免费额度分开显示':'真实请求 · 不存储提问和回答'}}</view></view><button class="secondary refresh" loading="{{loading}}" bindtap="manual">刷新</button></view>
+   <view wx:if="{{error}}" class="error">{{error}}</view>
+   <block wx:if="{{tab==='overview'}}">
+    <view class="surface hero"><view class="status">{{overview.serverTime?'● 服务状态已读取':'正在读取服务状态'}}</view><view class="muted">{{overview.providerCount===undefined?'—':overview.providerCount}} 家供应商 · {{overview.serverTime?overview.enabled.length:"—"}} 款启用</view></view>
+    <view class="section-title">模型状态</view>
+    <view class="surface metrics"><view><text class="metric">{{overview.serverTime?overview.enabled.length:"—"}}</text><text>已启用</text></view><view><text class="metric green">{{overview.serverTime?overview.ready.length:"—"}}</text><text>配置就绪</text></view><view><text class="metric amber">{{overview.serverTime?overview.enabled.length-overview.ready.length:"—"}}</text><text>暂不可用</text></view></view>
+    <view class="section-title">最近调用</view>
+    <view class="surface"><view wx:if="{{!overview.events.length}}" class="empty">暂无记录</view><view class="row" wx:for="{{overview.events}}" wx:for-item="event" wx:key="id"><view class="grow"><view class="name">{{event.model}}</view><view class="muted">{{event.clientLabel}} · {{event.provider}} · {{event.time}}</view></view><view class="right"><view>{{event.duration}}</view><view class="{{event.state==='success'?'green':'amber'}} small">{{event.stateLabel}}</view></view></view></view>
+    <view class="section-title">账户余额</view><view class="surface row"><image class="badge" src="/assets/siliconflow.png"/><view class="grow"><view class="name">硅基流动</view><view class="muted">{{overview.sf?(overview.sf.stale?'上次核对':'今日核对'):'余额待查询'}}</view></view><view class="amount">{{overview.sf?'¥'+overview.sf.balance:'待查询'}}</view></view>
+    <view class="section-title">今日统计 · 北京时间</view><view class="surface metrics"><view><text class="metric">{{overview.today.calls===undefined?'—':overview.today.calls}}</text><text>调用</text></view><view><text class="metric green">{{overview.today.success===undefined?'—':overview.today.success}}</text><text>成功</text></view><view><text class="metric amber">{{overview.failure.count===undefined?'—':overview.failure.count}}</text><text>失败</text></view></view>
+   </block>
+   <block wx:if="{{tab==='models'}}">
+    <input class="field search" placeholder="搜索模型、供应商、状态" value="{{query}}" bindinput="search"/>
+    <view class="section-title">模型列表 · {{filtered.length}} 款</view><view class="surface"><view wx:if="{{!filtered.length}}" class="empty">没有匹配的模型</view><view class="row" wx:for="{{filtered}}" wx:key="tool"><image wx:if="{{item.icon}}" class="badge" src="{{item.icon}}"/><view wx:else class="badge initials">{{item.brandLabel}}</view><view class="grow"><view class="name">{{item.label}}</view><view class="muted">{{item.provider}} · {{item.paid?'付费':'免费'}}</view><view class="small {{item.ready?'green':'amber'}}">{{item.displayState}}</view></view><view class="right small {{item.enabled?'green':'muted'}}">{{item.enabled?'主力':'备选'}}</view></view></view>
+   </block>
+   <block wx:if="{{tab==='siri'}}"><view class="section-title">运行模式</view><view class="surface hero"><view class="name">{{overview.siri.mode==='custom'?'自定义':'自动选择'}}</view><view class="muted">当前服务端配置</view></view><view class="section-title">主模型</view><view class="surface row"><view class="grow"><view class="name">{{overview.siri.primary||'自动路由'}}</view><view class="muted">请在网页修改模型配置</view></view></view><view class="section-title">协同验证</view><view class="surface"><view class="row" wx:for="{{overview.siri.reviewers}}" wx:key="*this">{{item}}</view><view wx:if="{{!overview.siri.reviewers.length}}" class="empty">自动匹配或未设置</view></view></block>
+   <block wx:if="{{tab==='quota'}}">
+    <view class="section-title">付费平台余额 <text class="side-note">每日核对</text></view><view class="surface"><block wx:for="{{paid}}" wx:key="id"><template is="quotaRow" data="{{q:item}}"/></block><view wx:if="{{!paid.length}}" class="empty">暂无已读取余额</view></view>
+    <view class="section-title">免费 API 额度</view><view class="surface"><block wx:for="{{free}}" wx:key="id"><template is="quotaRow" data="{{q:item}}"/></block><view wx:if="{{!free.length}}" class="empty">暂无已读取额度</view></view>
+   </block>
+   <block wx:if="{{tab==='history'}}"><view class="section-title">最近 {{history.length}} 条</view><view class="surface"><view wx:if="{{!history.length}}" class="empty">暂无调用记录</view><view class="row" wx:for="{{history}}" wx:key="id"><view class="grow"><view class="name">{{item.model}}</view><view class="muted">{{item.clientLabel}} · {{item.provider}} · {{item.time}}</view><view class="muted">Token {{item.tokens}}</view></view><view class="right"><view>{{item.duration}}</view><view class="small {{item.state==='success'?'green':'amber'}}">{{item.stateLabel}}</view></view></view></view></block>
+   <view class="section-title">安全与更新</view><view class="surface row"><view class="grow"><view class="name">会话已授权</view><view class="muted">有效期 {{expiresLabel||'待读取'}} · 自动续期</view></view><button class="secondary" bindtap="logout">退出</button></view>
+   <view class="note">更新 {{nowLabel||'待读取'}} · 北京时间 · 只读查询，不调用模型</view>
+  </scroll-view>
+  <view class="navigation"><view wx:for="{{nav}}" wx:key="id" class="nav {{tab===item.id?'selected':''}}" data-id="{{item.id}}" bindtap="select"><text class="nav-icon">{{item.icon}}</text><text>{{item.label}}</text></view></view>
+ </block>
+</view>
+<template name="quotaRow">
+ <view class="row quota" data-id="{{q.id}}" bindtap="toggleQuota">
+  <image wx:if="{{q.icon}}" class="badge" src="{{q.icon}}"/><view wx:else class="badge initials">{{q.brandLabel}}</view>
+  <view class="grow"><view class="name">{{q.provider}}</view><view class="muted">{{q.status}}</view><view class="muted">{{q.checked}}</view></view>
+  <view class="right"><view class="amount">{{q.primary}}</view><view class="small muted">{{q.metric.label}}</view></view><text class="arrow">{{q.open?'⌄':'›'}}</text>
+ </view>
+ <view wx:if="{{q.open}}" class="details">
+  <view wx:if="{{q.progress!==null}}" class="track"><view style="width:{{q.progress}}%"></view></view>
+  <view wx:if="{{q.progress!==null}}" class="muted">总额 {{q.limit}} {{q.unitLabel}} · 已用 {{q.used}} {{q.unitLabel}}</view>
+  <view wx:if="{{q.resetPlan}}" class="reset"><view class="reset-top"><view class="grow"><view class="name">每日额度重置</view><view class="muted">北京时间 · 每日 {{q.resetPlan.beijingTime}}</view><view class="muted">{{q.resetPlan.scope}}</view></view><view class="right"><view class="timer">{{q.timer}}</view><view class="muted">距下次重置</view></view></view><view class="note">计划重置时间，不代表额度已恢复或模型可用。</view></view>
+  <view class="muted">本 MCP 最近24小时：{{q.localUsage}}</view><view class="muted">{{q.note}}</view>
+  <view class="official" wx:if="{{q.officialRows.length}}"><view class="muted">{{q.officialSnapshot.stale?'官方上次核对':'官方今日核对'}}</view><view wx:for="{{q.officialRows}}" wx:key="label" class="official-row"><text>{{item.label}}</text><text>{{item.value}}</text></view></view>
+  <button class="secondary" data-url="{{q.url}}" bindtap="copyOfficial">复制官方额度链接</button>
+ </view>
+</template>
