@@ -211,3 +211,19 @@ footer{margin-top:24px;font-size:12px}.footer-brand{font:650 11px/1.8 -apple-sys
  .hero-head h1{position:relative;z-index:6}.hero-head h1{margin-left:-212px;min-width:170px}.hero-head .controls{margin-left:auto}
  .focus-stream .call{min-height:74px}.focus-side .sf-balance-main strong{font-size:37px}
 }
+/* Keep more of the activity stream visible above the iPhone tab bar. */
+@media(max-width:759px){
+ .hero-head{margin-bottom:5px;padding-bottom:4px}
+ .focus-status .section-head{margin-bottom:9px}.focus-status .section-head h2{font-size:28px}
+ .focus-metrics{gap:8px}.metric-card{min-height:86px;padding:10px 13px;gap:3px}
+ .focus-side .sf-balance{padding:12px 14px}
+ .focus-side .sf-balance .section-head p{display:none}
+ .focus-side .sf-balance-main{padding-top:8px}
+ .focus-side .sf-balance>small{font-size:12px}
+ .focus-side .sf-update summary{min-height:29px;padding-block:4px}
+ .siri-shortcut{min-height:64px;padding:10px 12px}
+ .focus-stream .call{padding-block:9px}
+}
+@media(min-width:760px){
+ .overview{grid-template-areas:"status status" "stream side" "stream summary" "topology topology";grid-template-rows:auto auto 1fr auto;align-items:start}
+}
