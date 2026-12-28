@@ -19,7 +19,7 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
  const now=Date.now(),events=models.map((m,i)=>({id:'test'+i,tool:m.tool+'_ask',provider:m.provider,model:m.model,state:'success',started_at:now-30000-i*1000,updated_at:now-i*1000,dispatched:1,duration_ms:230,input_tokens:128,output_tokens:31}));
  const active={...events[0],id:'active',state:'running',client_family:'chatgpt',started_at:now-300,updated_at:now,duration_ms:null};
  const snapshot={events,latest:events,activeEvents:[active],serverTime:now,models,stats:{calls:207,success:192,errors:15,inputTokens:80310,outputTokens:11528,inputReported:1,outputReported:1},historyIncluded:true,settings:{legacyTools:false,siri:{mode:'auto',primary:null,reviewers:[]}},sfBalance:{balance:'12.3456…',checkedAt:now,stale:false,source:'official_console_snapshot'},siliconflow:{dailyCost:.002,monthlyCost:.027,unlimited:true,pending:0,models:[{name:'Example',cost:.027,calls:2}]}};
- const quotas={providers:await providerQuotas({}),serverTime:now};
+ const quotas={providers:(await providerQuotas({})).map(q=>["amd","cloudflare","openrouter","orcarouter","google","groq","siliconflow","nim"].includes(q.id)?{...q,state:"console"}:q),serverTime:Date.parse("2026-12-28T13:10:00Z")};
  const [js,css]=await Promise.all(['js','css'].map(ext=>readFile(new URL('../dist/app.'+ext,import.meta.url))));
  const frame='<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/app.css"><div id="root"></div><script>window.onerror=m=>window.failure=m</script><script type="module" src="/app.js"></script>';
  const harness=`<!doctype html><meta charset="utf-8"><body><pre id="result">loading</pre><script>
@@ -31,11 +31,11 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
   for(let i=0;i<35&&!one('.call');i++)await wait();
   const verify=tag=>{
    if(d().documentElement.scrollWidth>w+1)throw Error(tag+' page overflow '+w);
-   for(const n of all('header,section,article,.model-row,.orbit-head,summary,.call,.navigation,.metrics,.hero-head h1,.settings-card,.model-list,.tag')){
+   for(const n of all('header,section,article,.model-row,.orbit-head,summary,.call,.navigation,.metrics,.hero-head h1,.settings-card,.model-list,.tag,.quota-reset-row,.quota-reset-value')){
     if(n.offsetWidth&&n.scrollWidth>n.clientWidth+2)throw Error(tag+' '+w+' overflow '+n.className+' '+n.scrollWidth+'/'+n.clientWidth);
    }
   };
-  if(!one('.planet')||one('.topology').open||one('.spend')||!one('.sf-balance')||!one('.sf-balance').innerText.includes('12.3456')||!one('.focus-stream .call').innerText.includes('调用中')||!one('.focus-stream .call').innerText.includes('GPT'))throw Error('overview '+w+' '+d().body.innerText.slice(0,160)+' '+(el.contentWindow.failure||''));
+  if(one('.quota-reset-card')||!one('.planet')||one('.topology').open||one('.spend')||!one('.sf-balance')||!one('.sf-balance').innerText.includes('12.3456')||!one('.focus-stream .call').innerText.includes('调用中')||!one('.focus-stream .call').innerText.includes('GPT'))throw Error('overview '+w+' '+d().body.innerText.slice(0,160)+' '+(el.contentWindow.failure||''));
   if(!one('.vector-brand image')||!one('.brand-badge img'))throw Error('brand marks not rendered');
   if(d().documentElement.dataset.theme!=='auto'||el.contentWindow.localStorage.getItem('solar-theme'))throw Error('theme override');
   const bg=el.contentWindow.getComputedStyle(d().body).backgroundColor;const prefersDark=el.contentWindow.matchMedia('(prefers-color-scheme: dark)').matches;if(location.search.includes('dark=1')&&!prefersDark)throw Error('dark system emulation unavailable');if(bg!==(prefersDark?'rgb(11, 13, 18)':'rgb(243, 245, 249)'))throw Error('theme '+bg);
@@ -56,8 +56,14 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
     if(all('.model-row').length!==12||all('.model-row').some(n=>!n.innerText.includes('SiliconFlow')||!n.querySelector('[data-provider-brand=\"siliconflow\"] img')))throw Error('filter or provider mark');
    }
    if(i===2){if(!one('.siri-settings'))throw Error('Siri settings absent');one('[aria-label="Siri 模式"] button:nth-child(2)').click();await wait();if(!one('[aria-label="Siri 主模型"]')||!one('[aria-label="搜索协同模型"]'))throw Error('Siri selection absent');}
-   if(i===3){one('.spend summary').click();await wait();if(!one('.quota-row')||!one('.sf-balance'))throw Error('quota')}
-   if(i===4){one('.more').click();await wait();if(all('.history-item').length<=25)throw Error('history')}
+   if(i===3){one('.spend summary').click();for(let j=0;j<35&&!one('.quota-reset-card');j++)await wait();if(!one('.quota-row')||!one('.sf-balance'))throw Error('quota');
+    const rr=all('.quota-reset-row');if(rr.length!==5)throw Error('fixed reset count '+rr.length);
+    for(const [id,time] of [['amd','00:00'],['cloudflare','08:00'],['openrouter','08:00'],['orcarouter','08:00'],['google','16:00']]){
+     const row=one('[data-reset-provider="'+id+'"]');if(!row||!row.querySelector('time').innerText.includes(time)||!row.querySelector('[role="timer"]'))throw Error('reset '+id);
+    }
+    const timer=one('[data-reset-provider="amd"] [role="timer"]');const first=timer.textContent;for(let j=0;j<18&&timer.textContent===first;j++)await wait();if(timer.textContent===first)throw Error('countdown not ticking');
+   }
+   if(i===4){if(one('.quota-reset-card'))throw Error('countdown outside quota');one('.more').click();await wait();if(all('.history-item').length<=25)throw Error('history')}
    if(i===5){if(one('.siri-settings')||!one('.settings-card')||!d().body.innerText.includes('跟随系统'))throw Error('settings not separated');}
    verify('tab'+i);
   }
