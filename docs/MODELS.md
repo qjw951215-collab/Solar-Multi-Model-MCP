@@ -1,6 +1,6 @@
 # 模型目录与 API 配置 / Model catalog
 
-硅基流动优先模式合并 5 组同款，保留 48 个入口。旧编号仅作兼容别名，详见 README。
+硅基流动优先模式合并 9 组同款，保留 44 个入口。旧编号仅作兼容别名，详见 README。
 
 53 条固定 route_id（包含多个提供商的独立路线），不意味着全部已启用或永久免费。默认 MCP_ENABLED_TIERS=stable，MCP_LEGACY_PER_MODEL_TOOLS=false；分级不等于实时可用。
 

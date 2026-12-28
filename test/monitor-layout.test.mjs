@@ -15,7 +15,7 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
  try{await run(chrome,['--version'])}catch{return t.skip('Chrome unavailable')}
  const dir=await mkdtemp(join(tmpdir(),'solar-ui-'));
  const models=monitorModels({MCP_ENABLED_TIERS:'all',SOLAR_SF_PRIORITY:'paid',SILICONFLOW_FREE_CONFIRMED:'true',SILICONFLOW_PAID_CONFIRMED:'true',DB:{}}).map(m=>({...m,configured:true,state:'ready',health:{last_status:'ok'},budget:{calls:15,tokens:2345,usageOnly:true}}));
- assert.equal(models.length,48);assert.equal(models.some(m=>m.tool==='deepseek'),false);
+ assert.equal(models.length,44);assert.equal(models.some(m=>m.tool==='deepseek'),false);
  const now=Date.now(),events=models.map((m,i)=>({id:'test'+i,tool:m.tool+'_ask',provider:m.provider,model:m.model,state:'success',started_at:now-30000-i*1000,updated_at:now-i*1000,dispatched:1,duration_ms:230,input_tokens:128,output_tokens:31}));
  const snapshot={events,latest:events,activeEvents:[],serverTime:now,models,stats:{calls:207,success:192,errors:15,inputTokens:80310,outputTokens:11528,inputReported:1,outputReported:1},historyIncluded:true,settings:{legacyTools:false},siliconflow:{unlimited:true,pending:0,models:[{name:'Example',cost:.027,calls:2}]}};
  const quotas={providers:await providerQuotas({}),serverTime:now};
@@ -30,7 +30,7 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
   const verify=tag=>{
    if(d().documentElement.scrollWidth>w+1)throw Error(tag+' page overflow '+w);
    for(const n of all('header,section,article,.model-row,.orbit-head,summary,.call,.navigation,.metrics,.hero-head h1,.settings-card,.model-list,.tag')){
-    if(n.offsetWidth&&n.scrollWidth>n.clientWidth+2)throw Error(tag+' '+w+' overflow '+n.className);
+    if(n.offsetWidth&&n.scrollWidth>n.clientWidth+2)throw Error(tag+' '+w+' overflow '+n.className+' '+n.scrollWidth+'/'+n.clientWidth);
    }
   };
   if(!one('.planet')||one('.spend'))throw Error('overview '+w+' '+d().body.innerText.slice(0,160)+' '+(el.contentWindow.failure||''));

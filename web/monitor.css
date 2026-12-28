@@ -108,7 +108,7 @@ body:has(dialog[open]){overflow:hidden}
 .empty{text-align:center;padding:26px 14px}
 footer{margin:20px 0 0;text-align:center;font-size:12px}
 @media(max-width:600px){
- .sky{width:calc(100% + 32px);margin:0 -16px}
+ .sky{width:calc(100% + 24px);margin:0 -12px}
  .metrics{grid-template-columns:.92fr .8fr .8fr 1.35fr;gap:5px}
  .metrics small{font-size:12px}.metrics strong{font-size:17px}
  .summary,.recent{padding-inline:14px}
