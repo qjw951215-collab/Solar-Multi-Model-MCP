@@ -16,7 +16,7 @@ const mf=new Miniflare(convertV4MiniflareOptions({outboundService:async req=>{mo
  const frames=[{model,choices:[{index:0,delta:{reasoning_content:'private reasoning'}}]},{model,choices:[{index:0,delta:{content:'OK'},finish_reason:'stop'}]},{model,choices:[],usage:{prompt_tokens:3,completion_tokens:2}}];
  return new Response(frames.map(f=>'data: '+JSON.stringify(f)+'\n\n').join('')+'data: [DONE]\n\n',{headers:{'Content-Type':'text/event-stream'}});
  }if(url.hostname==='api.siliconflow.cn'){
- const body=await req.json();assert.equal(req.method,'POST');assert.equal(url.pathname,'/v1/chat/completions');assert.equal(body.model,'zai-org/GLM-5.3');assert.equal(req.headers.get('Authorization'),'Bearer sk-synthetic-siliconflow-test-not-real');sfProbeBodies.push(body);
+ const body=await req.json();sfProbeBodies.push({body,method:req.method,path:url.pathname,auth:req.headers.get('Authorization')});
  return Response.json({error:{message:'RPM limit reached'}},{status:429});
  }assert.equal(req.method,'POST');if(url.hostname==='api.cloudflare.com')return Response.json({success:true,result:{response:'synthetic Llama reply'}});if(url.hostname==='api.groq.com'){const body=await req.json();assert.equal(body.model,'openai/gpt-oss-20b');return Response.json({choices:[{message:{content:'synthetic GPT-OSS reply'}}]})}assert.equal(url.hostname,'generativelanguage.googleapis.com');return mockStatus===200?Response.json({candidates:[{content:{parts:[{text:'synthetic mock reply'}]}}]}):mockStatus===400?Response.json({error:{status:'FAILED_PRECONDITION',message:'User location is not supported for the API use.',details:[{secret:'synthetic-upstream-private'}]}},{status:400}):new Response('synthetic upstream response',{status:mockStatus})},modules:true,scriptPath:'.worker-build/index.js',compatibilityDate:'2026-05-15',compatibilityFlags:['nodejs_compat'],kvNamespaces:['OAUTH_KV'],d1Databases:['DB'],bindings:{MCP_ACCESS_TOKEN:owner,SIRI_ACCESS_TOKEN:siriToken,SIRI_CROSS_CHECK_TARGETS:"cf_llama_33,gpt_oss_20b",MCP_SETTINGS_ENCRYPTION_KEY:randomBytes(32).toString('hex')},serviceBindings:{ASSETS:async req=>{const path=new URL(req.url).pathname;return new Response(await readFile('dist'+(path==='/'?'/index.html':path)),{headers:{'Content-Type':path.endsWith('.html')?'text/html':'text/plain'}})}}}));
 const r=(path,opts={})=>mf.dispatchFetch(origin+path,{redirect:'manual',...opts});
@@ -213,13 +213,13 @@ try{
  assert.equal((await sfProbe('normal',{Origin:origin})).status,403);
  assert.equal((await sfProbe('unexpected')).status,400);
  assert.equal(mockCalls,beforeSF);
- const shortProbe=await sfProbe();assert.match(await shortProbe.text(),/HTTP 429/);
- assert.equal(mockCalls,beforeSF+1);assert.equal(sfProbeBodies[0].max_tokens,8);assert.equal(sfProbeBodies[0].messages[0].content,'Reply only OK');
+ const shortProbe=await sfProbe();assert.equal(sfProbeBodies.length,1,JSON.stringify({mockCalls,beforeSF}));assert.deepEqual({method:sfProbeBodies[0].method,path:sfProbeBodies[0].path,model:sfProbeBodies[0].body.model,auth:sfProbeBodies[0].auth},{method:'POST',path:'/v1/chat/completions',model:'zai-org/GLM-5.3',auth:'Bearer sk-synthetic-siliconflow-test-not-real'});assert.match(await shortProbe.text(),/HTTP 429/);
+ assert.equal(mockCalls,beforeSF+1);assert.equal(sfProbeBodies[0].body.max_tokens,8);assert.equal(sfProbeBodies[0].body.messages[0].content,'Reply only OK');
  const coolingProbe=await sfProbe('normal');assert.match(await coolingProbe.text(),/冷却/);assert.equal(mockCalls,beforeSF+1);
  // Only the mock D1 is advanced past cooldown; production never clears health.
  await db.prepare("UPDATE route_health SET cooldown_until=0 WHERE route_id='sf_glm'").run();
  const normalProbe=await sfProbe('normal');assert.match(await normalProbe.text(),/HTTP 429/);
- assert.equal(mockCalls,beforeSF+2);assert.equal(sfProbeBodies[1].max_tokens,128);assert.match(sfProbeBodies[1].messages[0].content,/sky looks blue/);
+ assert.equal(mockCalls,beforeSF+2);assert.equal(sfProbeBodies[1].body.max_tokens,128);assert.match(sfProbeBodies[1].body.messages[0].content,/sky looks blue/);
  const sfLedger=await db.prepare("SELECT COUNT(*) n,SUM(cost) cost,SUM(pending) pending FROM solar_sf_cost WHERE route='sf_glm'").first();
  assert.equal(sfLedger.n,2);assert.equal(sfLedger.cost,0);assert.equal(sfLedger.pending,0);
  console.log('Worker integration passed: owner login, D1, OAuth DCR/PKCE, CSRF, authenticated MCP, unauthorized denial, monitor, provider settings encryption/auth/toggles/restore/corruption, no external model calls.');
