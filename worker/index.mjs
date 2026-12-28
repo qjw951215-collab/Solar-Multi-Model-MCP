@@ -1,4 +1,5 @@
-import {sfTestMessage} from "../lib/siliconflow.mjs";
+import {sfTestMessage,paidSF} from "../lib/siliconflow.mjs";
+import {INTERNAL_PAID_DISPATCH} from "../lib/gemini-mcp.mjs";
 import {siriVoiceCandidates,siriVoiceReply,siriVoiceUnavailable} from "../lib/siri-voice.mjs";
 import {siriGoogleDiagnostic} from "../lib/google-diagnostics.mjs";
 import {clientFamily} from '../lib/client-display.mjs';
@@ -80,6 +81,9 @@ async function siri(req,env){
   if(mode==='ask'){
    if(!Object.keys(body).every(k=>['mode','model','prompt'].includes(k)))return fail('请求参数无效。',400);
    const model=body.model??'gemini';if(typeof model!=='string'||!/^[a-z0-9_]{1,64}$/.test(model))return fail('模型编号无效。',400);
+   // The Siri shortcut token is not a general paid-tool authorization. Only the
+   // guarded voice standby may spend within the owner's opted-in shared CNY cap.
+   if(Object.hasOwn(paidSF,model))return fail('该付费线路仅能在语音免费模型不可用时按授权备用。',403);
    name='ask_model';args={model,prompt};
   }else{
    if(!Object.keys(body).every(k=>['mode','prompt','targets'].includes(k)))return fail('请求参数无效。',400);
@@ -97,20 +101,21 @@ async function siri(req,env){
   // Within the voice-only feature, query the existing guarded status first,
   // then choose distinct ready providers; no retry, paid standby only if explicitly enabled and no free candidate.
   if(voice&&(mode==='voice'||mode==='cross_check')){
-   const call=async(name,arguments_,timeout)=>{
+   const call=async(name,arguments_,timeout,authorizedPaid=false)=>{
     const boundedFetch=(input,init={})=>fetch(input,{...init,signal:AbortSignal.any([init.signal??AbortSignal.timeout(timeout),AbortSignal.timeout(timeout)])});
     // One wall-clock deadline per guarded tool, shared across every outbound step.
     const deadline=AbortSignal.timeout(timeout);
     const fetchWithin=(input,init={})=>boundedFetch(input,{...init,signal:AbortSignal.any([deadline,...(init.signal?[init.signal]:[])])});
     const request=withOwner(new Request(new URL('/mcp',req.url),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:arguments_}})}));
-    const res=await monitoredMcp(request,state.env,fetchWithin,undefined,'solar');
+    const res=await monitoredMcp(request,authorizedPaid?{...state.env,[INTERNAL_PAID_DISPATCH]:true}:state.env,fetchWithin,undefined,'solar');
     const data=await res.json();
     if(!res.ok||data.error||data.result?.isError)return null;
     try{return JSON.parse(data.result.content[0].text)}catch{return null}
    };
    const statuses=await call('models_status',{include_disabled:false},2500);
-   const selected=statuses?siriVoiceCandidates(statuses,args.targets):[];
-   const result=await siriVoiceReply(args.prompt,selected,async(model,prompt,timeout)=>(await call('ask_model',{model,prompt},timeout))?.answer);
+   const selected=statuses?siriVoiceCandidates(statuses,args.targets,args.prompt,state.env):[];
+   const approvedStandby=selected.length===1&&!args.targets&&Object.hasOwn(paidSF,selected[0])?selected[0]:null;
+   const result=await siriVoiceReply(args.prompt,selected,async(model,prompt,timeout)=>(await call('ask_model',{model,prompt},timeout,model===approvedStandby))?.answer,{statuses,env:state.env});
    return siriJson({ok:result.answered,reply:result.reply});
   }
   const response=await monitoredMcp(internal,state.env,fetch,undefined,'solar');
@@ -150,6 +155,22 @@ async function siri(req,env){
 const defaultHandler={async fetch(req,env){
  const url=new URL(req.url),path=url.pathname,m=req.method;
  if(path==='/health')return respond('OK',200,{'Content-Type':'text/plain'});
+ if(path==='/ready'){
+  if(m!=='GET')return respond('Method not allowed',405);
+  const unavailable=()=>respond('UNAVAILABLE',503,{'Content-Type':'text/plain'});
+  if(!validToken(env))return unavailable();
+  // Public liveness remains cheap; readiness is owner-only to avoid read quota abuse.
+  const authorization=req.headers.get('Authorization')??'';
+  if(!await session(req,env)&&!await same(authorization,'Bearer '+env.MCP_ACCESS_TOKEN))return respond('Unauthorized',401);
+  if(!env.DB||!env.OAUTH_KV)return unavailable();
+  try{
+   // Binding/schema/readability probe only; no provider inference, writes or secret values.
+   for(const table of ['mcp_invocations','solar_provider_settings','route_health','route_preferences','panel_preferences','route_budget_limits','route_daily_usage','mcp_client_display'])await env.DB.prepare('SELECT 1 FROM '+table+' LIMIT 0').all();
+   await env.OAUTH_KV.get('solar-readiness-v1');
+   const state=await loadProviderSettings(env);
+   return state.error==='storage_unavailable'?unavailable():respond('READY',200,{'Content-Type':'text/plain'});
+  }catch{return unavailable()}
+ }
  if(path==='/api/siri')return siri(req,env);
  // Never honor a supplied identity header; the public route is independently authorized.
  if(!validToken(env))return html('尚未配置','<h1>Solar MCP 已部署</h1><p>管理员需要在 Worker Secrets 中设置访问口令后才能登录。</p>',503);
@@ -177,7 +198,7 @@ const defaultHandler={async fetch(req,env){
   try{const f=await form(req);if(!await same(f.get('token'),env.MCP_ACCESS_TOKEN))return html('登录失败','<p>访问口令错误。</p><a href="/">重试</a>',401);return respond(null,303,{Location:f.get('next')==='/setup'?'/setup':'/monitor','Set-Cookie':await setSession(env,f.get('remember')==='yes')})}catch{return respond('Invalid request',400)}
  }
  if(path==='/logout'&&m==='POST'&&sameOrigin(req))return respond(null,303,{Location:'/','Set-Cookie':sessionCookie+'=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0'});
- if(path==='/api/monitor'&&m==='GET'){if(!await session(req,env))return respond('Unauthorized',401);const state=await loadProviderSettings(env);return monitorSnapshot(withOwner(req),state.env)}
+ if(path==='/api/monitor'&&m==='GET'){if(!await session(req,env))return respond('Unauthorized',401);if(url.searchParams.get('view')==='live')return monitorSnapshot(withOwner(req),env);const state=await loadProviderSettings(env);return monitorSnapshot(withOwner(req),state.env)}
  if(path==='/api/quotas'&&m==='GET'){if(!await session(req,env)||!sameOrigin(req))return respond('Unauthorized',401);const state=await loadProviderSettings(env);return quotaSnapshot(withOwner(req),state.env)}
  if((path==='/api/routes'||path==='/api/settings'||path==='/api/budgets')&&m==='POST'){
   if(!await session(req,env))return respond('Unauthorized',401);
@@ -199,7 +220,7 @@ const defaultHandler={async fetch(req,env){
   if(!['sf_qwen3_8b','sf_kimi_26','sf_kimi_code','sf_glm','sf_glm_flash','sf_deepseek','sf_qwen'].includes(model))return respond('Invalid model',400);
   const state=await loadProviderSettings(env);
   const internal=withOwner(new Request(new URL('/mcp',req.url),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'ask_model',arguments:{model,prompt}}})}));
-  const result=await (await monitoredMcp(internal,{...state.env,INTERNAL_SMOKE_MAX_TOKENS:cap},fetch,undefined,'solar')).json();
+  const result=await (await monitoredMcp(internal,{...state.env,INTERNAL_SMOKE_MAX_TOKENS:cap,[INTERNAL_PAID_DISPATCH]:Object.hasOwn(paidSF,model)},fetch,undefined,'solar')).json();
   const ok=!result.error&&result.result&&!result.result.isError;
   return html('硅基流动测试','<h1>'+model+'</h1><p>'+(ok?'已收到有效模型响应':sfTestMessage(result))+'</p><a href="/setup">返回配置</a>');
  }
