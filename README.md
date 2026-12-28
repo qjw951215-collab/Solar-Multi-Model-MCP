@@ -2,7 +2,7 @@
 
 # Solar Multi-Model MCP · 太阳系 AI 助手
 
-**v2.3.0 · 自己部署、自己管理、默认只走已确认的免费 API。**
+**v2.3.1 · 自己部署、自己管理、默认只走已确认的免费 API。**
 
 Private self-hosted Model Context Protocol server · 48 model routes · BYOK · Cloudflare Workers · iOS
 
@@ -116,3 +116,8 @@ Deploy your own Workers Free instance ([guide](docs/CLOUDFLARE.md)) or use [Node
 [AI deployment prompts](docs/AI-DEPLOY.md) · [Model catalog and provider keys](docs/MODELS.md) · [Security](SECURITY.md) · [MIT license](LICENSE)
 
 **Keywords:** MCP server, Model Context Protocol, AI agent, free API, BYOK, Cloudflare Workers, Gemini, DeepSeek, NVIDIA NIM, AMD Token Factory, OpenRouter, Groq, Doubao, Qwen, GLM, LLM monitoring, iOS, 多模型聚合, 免费大模型 API, MCP 实时监控.
+
+
+### Siri 自适应语音和多模态（可选）
+
+保留原有 Siri 快捷指令，日常一主多专家、复杂任务最多四个免费模型协作；图片、PDF 和短媒体需要单独选择文件及确认发送。Node/Docker 与 Cloudflare Worker 使用同一私有接口，不影响三个普通 MCP 工具。见 [Siri 配置及图片/PDF 快捷指令](docs/SIRI.md)。

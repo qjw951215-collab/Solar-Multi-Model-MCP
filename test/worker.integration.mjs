@@ -14,7 +14,7 @@ const mf=new Miniflare(convertV4MiniflareOptions({outboundService:async req=>{mo
  const model='thinkingmachines/inkling-2-small',body=await req.json();assert.equal(req.method,'POST');assert.equal(url.pathname,'/v1/chat/completions');assert.equal(body.model,model);assert.equal(body.reasoning_effort,'low');assert.equal(body.stream,true);assert.equal(req.headers.get('Authorization'),'Bearer nvapi-synthetic-key-not-real');
  const frames=[{model,choices:[{index:0,delta:{reasoning_content:'private reasoning'}}]},{model,choices:[{index:0,delta:{content:'OK'},finish_reason:'stop'}]},{model,choices:[],usage:{prompt_tokens:3,completion_tokens:2}}];
  return new Response(frames.map(f=>'data: '+JSON.stringify(f)+'\n\n').join('')+'data: [DONE]\n\n',{headers:{'Content-Type':'text/event-stream'}});
- }assert.equal(req.method,'POST');if(url.hostname==='api.cloudflare.com')return Response.json({success:true,result:{response:'synthetic Llama reply'}});if(url.hostname==='api.groq.com'){const body=await req.json();assert.equal(body.model,'openai/gpt-oss-20b');return Response.json({choices:[{message:{content:'synthetic GPT-OSS reply'}}]})}assert.equal(url.hostname,'generativelanguage.googleapis.com');return mockStatus===200?Response.json({candidates:[{content:{parts:[{text:'synthetic mock reply'}]}}]}):mockStatus===400?Response.json({error:{status:'FAILED_PRECONDITION',message:'User location is not supported for the API use.',details:[{secret:'synthetic-upstream-private'}]}},{status:400}):new Response('synthetic upstream response',{status:mockStatus})},modules:true,scriptPath:'.worker-build/index.js',compatibilityDate:'2026-12-24',compatibilityFlags:['nodejs_compat'],kvNamespaces:['OAUTH_KV'],d1Databases:['DB'],bindings:{MCP_ACCESS_TOKEN:owner,SIRI_ACCESS_TOKEN:siriToken,SIRI_CROSS_CHECK_TARGETS:"cf_llama_33,gpt_oss_20b",MCP_SETTINGS_ENCRYPTION_KEY:randomBytes(32).toString('hex')},serviceBindings:{ASSETS:async req=>{const path=new URL(req.url).pathname;return new Response(await readFile('dist'+(path==='/'?'/index.html':path)),{headers:{'Content-Type':path.endsWith('.html')?'text/html':'text/plain'}})}}}));
+ }assert.equal(req.method,'POST');if(url.hostname==='api.cloudflare.com'){const body=await req.json();if(url.pathname.endsWith('/llama-4-scout-17b-16e-instruct')){assert.equal(body.messages[0].content[1].type,'image_url');assert.match(body.messages[0].content[1].image_url.url,/^data:image\/png;base64,/);return Response.json({success:true,result:{response:'synthetic image reply',usage:{prompt_tokens:50,completion_tokens:3}}})}return Response.json({success:true,result:{response:'synthetic Llama reply'}});}if(url.hostname==='api.groq.com'){const body=await req.json();assert.ok(['openai/gpt-oss-20b','qwen/qwen3.8-27b'].includes(body.model));return Response.json({choices:[{message:{content:'synthetic GPT-OSS reply'}}]})}assert.equal(url.hostname,'generativelanguage.googleapis.com');if(url.pathname.endsWith(':countTokens')){const b=await req.json();assert.ok(['image/png','application/pdf'].includes(b.contents[0].parts[1].inlineData.mimeType));return Response.json({totalTokens:20})}return mockStatus===200?Response.json({candidates:[{content:{parts:[{text:'synthetic mock reply'}]}}]}):mockStatus===400?Response.json({error:{status:'FAILED_PRECONDITION',message:'User location is not supported for the API use.',details:[{secret:'synthetic-upstream-private'}]}},{status:400}):new Response('synthetic upstream response',{status:mockStatus})},modules:true,scriptPath:'.worker-build/index.js',compatibilityDate:'2026-12-24',compatibilityFlags:['nodejs_compat'],kvNamespaces:['OAUTH_KV'],d1Databases:['DB'],bindings:{MCP_ACCESS_TOKEN:owner,SIRI_ACCESS_TOKEN:siriToken,SIRI_CROSS_CHECK_TARGETS:"cf_llama_33,gpt_oss_20b",MCP_SETTINGS_ENCRYPTION_KEY:randomBytes(32).toString('hex')},serviceBindings:{ASSETS:async req=>{const path=new URL(req.url).pathname;return new Response(await readFile('dist'+(path==='/'?'/index.html':path)),{headers:{'Content-Type':path.endsWith('.html')?'text/html':'text/plain'}})}}}));
 const r=(path,opts={})=>mf.dispatchFetch(origin+path,{redirect:'manual',...opts});
 const post=(path,data,headers={})=>r(path,{method:'POST',body:new URLSearchParams(data),headers});
 const json=(path,data,headers={})=>r(path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(data)});
@@ -165,9 +165,32 @@ try{
  const askSiri=await json('/api/siri',{mode:'ask',prompt:'Synthetic mock request'},siriAuth);
  assert.equal(askSiri.status,200,await askSiri.clone().text());assert.equal((await askSiri.json()).reply,'synthetic mock reply');assert.equal(mockCalls,beforeSiri+1);
  const budgetAfterSiri=await modelStatus();assert.equal(budgetAfterSiri.gemini.budget.calls,3);
+ const image='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3l8AAAAASUVORK5CYII=';
+ const mediaBefore=mockCalls;
+ const mediaReq={mode:'media',model:'gemini',prompt:'Synthetic image question',media:{mime_type:'image/png',data:image},consent:true};
+ assert.equal((await json('/api/siri',{...mediaReq,consent:false},siriAuth)).status,400);
+ assert.equal((await json('/api/siri',{...mediaReq,model:'sf_glm'},siriAuth)).status,400);
+ assert.equal(mockCalls,mediaBefore);
+ const mediaResult=await json('/api/siri',mediaReq,siriAuth);
+ assert.equal(mediaResult.status,200,await mediaResult.clone().text());assert.equal((await mediaResult.json()).reply,'synthetic mock reply');
+ assert.equal(mockCalls,mediaBefore+2); // one free countTokens, one inference.
+ assert.equal((await modelStatus()).gemini.budget.calls,4);
+ const pdfBefore=mockCalls;
+ const pdf=Buffer.from('%PDF-1.7\nsynthetic test file').toString('base64');
+ const pdfResult=await json('/api/siri',{...mediaReq,prompt:'Synthetic PDF question',media:{mime_type:'application/pdf',data:pdf}},siriAuth);
+ assert.equal(pdfResult.status,200,await pdfResult.clone().text());assert.equal((await pdfResult.json()).ok,true);assert.equal(mockCalls,pdfBefore+2);
+ const mediaLogs=await(await r('/api/monitor',{headers:{cookie:sess}})).json();
+ assert.ok(!JSON.stringify(mediaLogs).includes(image));assert.ok(!JSON.stringify(mediaLogs).includes('Synthetic image question'));assert.ok(!JSON.stringify(mediaLogs).includes(pdf));
+
  const cfCreds={...creds,provider:'cloudflare',key:'synthetic-cloudflare-token-not-real',account:'0123456789abcdef0123456789abcdef'};
  assert.match((await post('/setup/save',cfCreds,{cookie:sess,Origin:origin})).headers.get('location'),/saved/);
  assert.equal((await modelStatus()).cf_llama_33.ready,true);
+ assert.equal((await updateRoute('cf_llama4',true,true)).status,200);
+ const cfMediaBefore=mockCalls;
+ const cfMedia=await json('/api/siri',{...mediaReq,model:'cf_llama4'},siriAuth);
+ assert.equal(cfMedia.status,200,await cfMedia.clone().text());assert.equal((await cfMedia.json()).reply,'synthetic image reply');assert.equal(mockCalls,cfMediaBefore+1);
+ assert.equal((await updateRoute('cf_llama4',false)).status,200);
+
  mockStatus=400;
  const crossBefore=mockCalls;
  const partial=await json('/api/siri',{mode:'cross_check',prompt:'Synthetic diagnostic request',targets:['gemini','cf_llama_33']},siriAuth);
@@ -202,16 +225,19 @@ try{
  assert.equal(orcaSiri.status,200,await orcaSiri.clone().text());assert.equal((await orcaSiri.json()).reply,'synthetic Orca reply');
  assert.equal(mockCalls,beforeOrca+2);
  const orcaMonitor=await(await r('/api/monitor',{headers:{cookie:sess}})).json();assert.ok(orcaMonitor.events.some(e=>e.model==='deepseek/deepseek-v4.1-flash-1214-free'&&e.state==='success'&&e.dispatched===1));
+ const quickBefore=mockCalls;
+ const quick=await json('/api/siri',{mode:'voice',prompt:'你好'},siriAuth);
+ assert.equal((await quick.json()).reply,'synthetic Llama reply');assert.equal(mockCalls,quickBefore+1);
  const voiceBefore=mockCalls;
- const voice=await json('/api/siri',{mode:'voice',prompt:'Synthetic voice question'},siriAuth);
+ const voice=await json('/api/siri',{mode:'voice',depth:'deep',prompt:'Synthetic voice question'},siriAuth);
  assert.equal(voice.status,200,await voice.clone().text());assert.deepEqual(await voice.json(),{ok:true,reply:'synthetic Llama reply'});
- assert.equal(mockCalls,voiceBefore+4); // three inferences + one public catalog GET
+ assert.equal(mockCalls,voiceBefore+5); // four inferences + one public catalog GET
  orcaStatus=429;
- const degradedVoice=await json('/api/siri',{mode:'voice',prompt:'Synthetic fallback voice question'},siriAuth);
+ const degradedVoice=await json('/api/siri',{mode:'voice',depth:'deep',prompt:'Synthetic fallback voice question'},siriAuth);
  assert.equal(degradedVoice.status,200,await degradedVoice.clone().text());assert.deepEqual(await degradedVoice.json(),{ok:true,reply:'synthetic Llama reply'});
  const failedLogs=(await(await r('/api/monitor',{headers:{cookie:sess}})).json()).events;
  assert.ok(failedLogs.some(e=>e.model==='deepseek/deepseek-v4.1-flash-1214-free'&&e.error_code==='HTTP_429'));
- await db.prepare("UPDATE route_health SET cooldown_until=? WHERE route_id IN ('gpt_oss_20b','cf_llama_33','orca_deepseek')").bind(Date.now()+600000).run();
+ await db.prepare("UPDATE route_health SET cooldown_until=? WHERE route_id IN ('gpt_oss_20b','qwen_38','cf_llama_33','orca_deepseek')").bind(Date.now()+600000).run();
  const allUnavailable=await json('/api/siri',{mode:'voice',prompt:'Synthetic all unavailable'},siriAuth);
  assert.equal(allUnavailable.status,200);assert.deepEqual(await allUnavailable.json(),{ok:false,reply:'我暂时没能获得可靠答案，请稍后再问我。'});
  const nimCreds={...creds,provider:'nim',key:'nvapi-synthetic-key-not-real'};
@@ -243,5 +269,5 @@ try{
  assert.equal(mockCalls,beforeSF);
  const sfLedger=await db.prepare("SELECT COUNT(*) n FROM solar_sf_cost WHERE route='sf_glm'").first();
  assert.equal(sfLedger.n,0);
- console.log('Worker integration passed: owner login, D1, OAuth DCR/PKCE, CSRF, authenticated MCP, unauthorized denial, monitor, provider settings encryption/auth/toggles/restore/corruption, no external model calls.');
+ console.log('Worker integration passed: owner login, D1, OAuth DCR/PKCE, CSRF, MCP, provider settings, Siri quick/deep and private image/PDF mock, no external model calls.');
 }finally{await mf.dispose()}
