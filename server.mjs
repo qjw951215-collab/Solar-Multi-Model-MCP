@@ -6,7 +6,7 @@ import {createServer} from 'node:http';
 import {timingSafeEqual,createHmac} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath,pathToFileURL} from 'node:url';
-import {monitoredMcp,monitorSnapshot,quotaSnapshot} from './lib/mcp-monitor.mjs';
+import {monitoredMcp,monitorSnapshot,quotaSnapshot,resetMonitorFailures} from './lib/mcp-monitor.mjs';
 import {updateRouteBudget} from "./lib/route-budgets.mjs";
 import {updateRoutePreference,updatePanelPreference} from './lib/route-preferences.mjs';
 import {validAccessToken} from './lib/config-schema.mjs';
@@ -16,7 +16,7 @@ import {createDB} from './lib/sqlite.mjs';
 const localFile=(path)=>fileURLToPath(new URL(path,import.meta.url));
 function same(a,b){const x=Buffer.from(a||''),y=Buffer.from(b||'');return x.length===y.length&&timingSafeEqual(x,y)}
 const headers={"Cache-Control":"no-store, private","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","X-Frame-Options":"DENY","Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"};
-function html(title,body){return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+title+'</title><style>body{font:16px system-ui;background:#07101e;color:#e9f2ff;max-width:760px;margin:48px auto;padding:18px}a{color:#aaddff}input,button{padding:12px;border-radius:9px;font:inherit}input{width:min(90%,460px)}pre{white-space:pre-wrap;background:#16253b;padding:18px;border-radius:9px}:root{color-scheme:light dark}body{background:#f3f5f9;color:#151c2c;font-family:-apple-system,BlinkMacSystemFont,system-ui,sans-serif}a{color:#0964d8}input:not([type=checkbox]){background:#fff;color:#151c2c;border:1px solid #cbd4e2;border-radius:12px;min-height:44px}button{background:#0964d8;color:#fff;border:0;min-height:44px;border-radius:12px;font-weight:650}small{color:#58657b}@media(prefers-color-scheme:dark){body{background:#0b0d12;color:#f3f5fa}a{color:#70aaff}input:not([type=checkbox]){background:#1a1e27;color:#f3f5fa;border-color:#46536a}small{color:#a9b4c6}}</style>'+body}
+function html(title,body){return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+title+'</title><link rel="stylesheet" href="/design-tokens.css"><style>*{box-sizing:border-box}body{font:15px/1.55 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;background:var(--bg);color:var(--text);max-width:520px;margin:32px auto;padding:var(--space-4)}h1{font-size:var(--page-title);letter-spacing:-.035em}a{color:var(--blue)}input,button,select{font:inherit;padding:12px;border-radius:var(--control-radius);border:1px solid var(--line-hi);min-height:var(--tap)}input:not([type=checkbox]){width:100%;box-sizing:border-box;background:var(--panel);color:var(--text);margin:12px 0}label{display:block;margin-bottom:12px}input[type=checkbox]{accent-color:var(--blue);min-height:auto}button{background:var(--blue);color:var(--button-ink);margin-right:8px;cursor:pointer;border:0;font-weight:650}p{line-height:1.6}small{color:var(--muted)}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);padding:16px;border:1px solid var(--line);border-radius:var(--radius)}</style>'+body}
 const login=html('Solar MCP 登录','<h1>🪐 Solar MCP</h1><p>输入你自己部署时生成的访问密钥。它不是模型 API Key。</p><form method="post" action="/login"><input type="password" name="token" autocomplete="current-password" required placeholder="MCP_ACCESS_TOKEN"><button type="submit">登录</button></form>');
 const setup=html('模型配置','<h1>Solar MCP · 模型配置</h1><p><a href="/monitor">返回太阳系监控</a></p><p>在你自己的服务器 .env 或 Secret 管理器中设置 API Key。网页不会显示、接收或存储模型密钥。</p><pre>GEMINI_API_KEY / GEMINI_FREE_TIER_CONFIRMED\nARK_API_KEY / ARK_FREE_ONLY_CONFIRMED\nOPENROUTER_API_KEY / OPENROUTER_EXPANDED_FREE_CONFIRMED\nAMD_API_KEY / AMD_FREE_TIER_CONFIRMED\nNVIDIA_TRIAL_TERMS_CONFIRMED\nNVIDIA_API_KEY / NVIDIA_DIRECT_FREE_CONFIRMED\nZAI_API_KEY / ZAI_FREE_TIER_CONFIRMED\nGROQ_API_KEY / GROQ_FREE_TIER_CONFIRMED\nCLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN / CLOUDFLARE_FREE_TIER_CONFIRMED</pre><p>确认各提供商免费额度后再启用；重启服务。OpenRouter 必须使用 0 美元限额。调用 models_status 查看配置，默认只启用 stable 路由；设置 MCP_ENABLED_TIERS=all 才允许所有分级。</p><form method="post" action="/logout"><button>退出登录</button></form>');
 const assets={'/app.js':['dist/app.js','text/javascript; charset=utf-8'],'/app.css':['dist/app.css','text/css; charset=utf-8']};
@@ -44,11 +44,12 @@ export function makeServer(config=process.env,{fetcher=fetch,DB:providedDB}={}){
      if(!req.headers.origin)return true;
      try{const o=new URL(req.headers.origin);return o.host===req.headers.host&&['http:','https:'].includes(o.protocol)&&(config.COOKIE_SECURE!=='true'||o.protocol==='https:')}catch{return false}
    };
+   if(path==='/design-tokens.css'&&method==='GET')return respond(200,await readFile(localFile('dist/design-tokens.css')),{'Content-Type':'text/css; charset=utf-8'});
    if(path==='/health'&&method==='GET')return respond(200,'OK',{'Content-Type':'text/plain'});
    if(path==='/ready'&&method==='GET'){
      if(!browserAuth&&!bearerAuth)return respond(401,'Unauthorized');
      try{
-       for(const table of ['mcp_invocations','route_health','route_preferences','route_budget_limits','route_daily_usage','panel_preferences','mcp_client_display'])await env.DB.prepare('SELECT 1 FROM '+table+' LIMIT 0').bind().all();
+       for(const table of ['mcp_invocations','route_health','route_preferences','route_budget_limits','route_daily_usage','panel_preferences','mcp_client_display','monitor_failure_reset'])await env.DB.prepare('SELECT 1 FROM '+table+' LIMIT 0').bind().all();
        return respond(200,'READY',{'Content-Type':'text/plain'});
      }catch{return respond(503,'UNAVAILABLE',{'Content-Type':'text/plain'})}
    }
@@ -84,12 +85,13 @@ export function makeServer(config=process.env,{fetcher=fetch,DB:providedDB}={}){
      const result=await monitoredMcp(request,env,fetcher,undefined,safeClientFamily(req.headers['x-solar-client-family'])!=='other'?safeClientFamily(req.headers['x-solar-client-family']):clientFamily(req.headers['user-agent']));
      return respond(result.status,Buffer.from(await result.arrayBuffer()),{'Content-Type':result.headers.get('content-type')||'application/json'});
    }
-   if((path==='/api/routes'||path==='/api/settings'||path==='/api/budgets'||path==='/api/siri-settings'||path==='/api/sf-balance'||path==='/api/official-quotas')&&method==='POST'){
+   if((path==='/api/routes'||path==='/api/settings'||path==='/api/budgets'||path==='/api/siri-settings'||path==='/api/sf-balance'||path==='/api/official-quotas'||path==='/api/failure-reset')&&method==='POST'){
      if(!browserAuth)return respond(401,'Unauthorized');
      let origin;try{origin=new URL(req.headers.origin)}catch{return respond(403,'Forbidden')}
      if(origin.host!==req.headers.host||!['http:','https:'].includes(origin.protocol)||(config.COOKIE_SECURE==='true'&&origin.protocol!=='https:'))return respond(403,'Forbidden');
      if(!String(req.headers['content-type']||'').startsWith('application/json'))return respond(415,'JSON required');
-     const result=await (path==="/api/routes"?updateRoutePreference:path==="/api/budgets"?updateRouteBudget:path==="/api/siri-settings"?updateSiriPreference:path==="/api/sf-balance"?recordSFBalance:path==="/api/official-quotas"?recordOfficialQuotaSnapshot:updatePanelPreference)(env,JSON.parse((await bodyOf(req,path==="/api/official-quotas"?8192:2048)).toString()));
+     const payload=JSON.parse((await bodyOf(req,path==="/api/official-quotas"?8192:2048)).toString());
+     const result=path==="/api/failure-reset"?await resetMonitorFailures(new Request("http://localhost/api/failure-reset",{headers:{"x-solar-verified-owner":"local-owner"}}),env,payload):await (path==="/api/routes"?updateRoutePreference:path==="/api/budgets"?updateRouteBudget:path==="/api/siri-settings"?updateSiriPreference:path==="/api/sf-balance"?recordSFBalance:path==="/api/official-quotas"?recordOfficialQuotaSnapshot:updatePanelPreference)(env,payload);
      return respond(result.ok?200:result.reason==='storage_unavailable'?503:400,JSON.stringify(result),{'Content-Type':'application/json'});
    }
    if(path==='/api/monitor'||path==='/api/quotas'){

@@ -2,7 +2,7 @@
 
 # Solar Multi-Model MCP · 太阳系 AI 助手
 
-**v2.3.1 · 自己部署、自己管理、默认只走已确认的免费 API。**
+**SolarOS 1.0 正式版 · 自己部署、自己管理、默认只走已确认的免费 API。**
 
 Private self-hosted Model Context Protocol server · 53 model routes · BYOK · Cloudflare Workers · iOS
 
@@ -10,7 +10,7 @@ Private self-hosted Model Context Protocol server · 53 model routes · BYOK · 
 
 iOS 16+ · Developer Preview · 未签名，需自行签名安装
 
-[安装教程](docs/IOS-USER-GUIDE.md) · [AI 一键部署](docs/AI-PROMPTS.md) · [Cloudflare 部署](docs/CLOUDFLARE.md) · [模型目录](docs/MODELS.md) · [English](#english)
+[安装教程](docs/IOS-USER-GUIDE.md) · [AI 一键部署](docs/AI-PROMPTS.md) · [Cloudflare 部署](docs/CLOUDFLARE.md) · [模型目录](docs/MODELS.md) · [Solar UI V1.0 设计规范](docs/SOLAR-UI-V1.md) · [English](#english)
 
 [![CI](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/actions/workflows/ci.yml/badge.svg)](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/actions/workflows/ci.yml) [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
@@ -23,7 +23,7 @@ iOS 16+ · Developer Preview · 未签名，需自行签名安装
 ## 能做什么？
 
 - **53 条模型/提供商路由，3 个默认 MCP 工具**。接入 Gemini、DeepSeek、NVIDIA Nemotron、AMD、硅基流动、豆包、Qwen、GLM、Groq GPT-OSS 等。
-- **完整私人 Web 面板**：太阳系实时调用、按模型独立启停、免费额度、用量记录、API 密钥管理、连接地址一键复制与旧客户端兼容设置。采用轻量玻璃导航、深浅模式及真实发光传输隧道，空闲无连线。中心自动显示当前或最近连接的 MCP 客户端（如 GPT、Gemini、Claude）；无法识别时显示 Solar MCP，可在管理页手动标记。
+- **完整私人 Web 面板**：太阳系实时调用、按模型独立启停、免费额度、用量记录、API 密钥管理、连接地址一键复制与旧客户端兼容设置。采用 SolarOS 1.0 统一界面、跟随系统深浅模式及真实发光传输隧道，空闲无连线。中心自动显示当前或最近连接的 MCP 客户端（如 GPT、Gemini、Claude）；无法识别时显示 Solar MCP，可在管理页手动标记。
 - **免费护栏**：固定免费路线、免费账户确认、零美元检查、限流冷却、记录各模型请求和 Token 用量；不自动重试；此 Worker 已启用硅基流动优先。自动选模、同款映射、交叉验证和 Siri 可自动付费。硅基流动付费默认关闭。本仓库 Worker 配置取消所有本地配额，已启用的硅基流动付费模型在 MCP 点名、后台测试和 Siri 语音备用时都可能产生费用，没有本地消费上限。
 - **数据与密钥属于你**：Cloudflare Workers Free + OAuth 2.1 + D1/KV，或本地 Node.js 24+ / Docker + SQLite；监控仅保存最近 7 天调用元数据，不保存提问、回答或明文 API Key。
 - **原生 iOS 客户端**：登录自己的服务器，聊天、模型选择及用量查看。未签名 Developer Preview，不是 App Store 应用。

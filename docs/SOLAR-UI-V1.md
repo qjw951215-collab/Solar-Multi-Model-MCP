@@ -1,0 +1,14 @@
+# Solar UI V1.0 · 第一版
+
+This is the owner-approved design baseline for the Solar MCP web control center. UI versioning is independent of MCP/API versions and GitHub PR numbers.
+
+## Design contract
+- **Preview before change:** show the owner mobile light/dark page effects and any new interaction state; do not modify the approved visual system until they confirm. Never restyle unaffected pages to add a feature.
+- **Single styling source:** `web/design-tokens.css` defines system-adaptive semantic colors, type hierarchy, spacing, radii, and 44px touch targets. The React control center and the authenticated server-rendered provider/login pages use these tokens. No fixed-theme overrides or provider-specific decorative colors.
+- **Shared components:** `web/design-system.tsx` provides page and section headings, surfaces, groups, row values, semantic statuses and search fields. Reuse the existing brand badge, switch, disclosure, editor and navigation behaviors. Use a grouped list for more than one item rather than separate oversized cards. Put secondary metadata and maintenance controls inside the disclosure.
+- **Information architecture:** Overview (health, enabled/available/unavailable, recent calls, balance, optional real-call topology and usage details); Models (search, provider/status/billing, primary/backup and switches); Siri (auto/custom, main/reviewer selection, save); Quota (paid official balance rows, free provider original allowance/reset, tap for details); History (request metadata, filters, recent and historical views); Settings / API providers (connection, configuration, compatibility and security).
+- **Data semantics:** Display actual observed values or unknown, never invented zeros; no combining currencies, no inference from quota checking, no automatic top-ups. Retain the official balance snapshot time and distinction between account balance and local usage. Service online does not mean every model is ready. Use model-family and actual provider logos when available; unknown providers use an honest initial badge.
+- **Daily failure counter:** Beijing midnight starts a new count; owner-only manual reset creates a scoped checkpoint for presentation only. Existing error metadata, historical queries, cost, call totals, cooldown state and retention are unchanged.
+- **Responsive acceptance gate:** test all tabs and expanded details, real control interactions, no horizontal overflow at 320/390/768/1024/1440px, and light/dark preference. Retain API, route and Siri behaviors. Run Node suite and Worker mocked integration; never issue live model calls for visual verification.
+
+Do not introduce new themes, arbitrary gradients, inconsistent card dimensions, or duplicated style constants. A future feature that cannot fit a shared component requires an updated preview and owner approval first.
