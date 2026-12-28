@@ -4,13 +4,13 @@ const reasons={
  invalid_action:'无效操作。',confirm_restore:'请先确认恢复原部署密钥和原有启用状态。',
  confirm_free:'请先确认该提供商的免费保护条件。',invalid_key:'密钥格式不正确。请使用提供商颁发的 API Key。',
  missing_key:'请填写新的 API Key。',invalid_account:'Cloudflare 账户 ID 必须为 32 位十六进制字符。',
- storage_unavailable:'密钥管理存储暂不可用；请检查加密配置。',reauth:'访问口令错误，请重试。'
+ storage_unavailable:'密钥管理存储暂不可用；请检查加密配置。',provider_corrupt:'该提供商已隔离，请重新录入密钥或明确确认恢复原部署配置。',reauth:'访问口令错误，请重试。'
 };
 export function settingsBody(providers,state,message=''){
  const editable=state.editable;
  const cards=providers.map(p=>{
   const detail=p.models.map(m=>'<span class="model '+(m.ready?'ready':'off')+'">'+esc(m.name)+'</span>').join('');
-  const status=p.models.length===0?(p.configured?'备用密钥':'未配置'):p.enabled?'已启用':p.configured?'已停用':'未配置';
+  const status=p.corrupt?'配置损坏':p.models.length===0?(p.configured?'备用密钥':'未配置'):p.enabled?'已启用':p.configured?'已停用':'未配置';
   const nvidia=p.id==='openrouter'?'<label class="check"><input type="checkbox" name="nvidia" value="yes" '+(p.nvidia?'checked':'')+'> 已接受 NVIDIA 免费试用条款；不发送敏感信息</label>':'';
   const account=p.id==='cloudflare'?'<label>Account ID（留空不修改）<input name="account" type="text" autocomplete="off" maxlength="32" placeholder="32 位 Cloudflare Account ID"></label>':'';
   const restore=p.managed?'<div class="restore"><label class="check"><input type="checkbox" name="restore" value="yes"> 确认恢复原部署密钥和原启用状态</label><button name="action" value="restore" class="secondary" formnovalidate>恢复原部署配置</button></div>':'';
@@ -49,7 +49,7 @@ export function settingsBody(providers,state,message=''){
  </style>
  <header><div><small>SOLAR MCP · 私人管理</small><h1>API 密钥管理</h1></div><a class="topnav" href="/monitor">返回监控</a></header>
  ${message?'<p class="'+(message==='saved'?'success':'alert')+'">'+esc(message==='saved'?'操作已保存。模型配置已更新。':reasons[message]||'操作未完成，请重试。')+'</p>':''}
- ${state.error?'<p class="alert">加密存储异常，所有模型已安全停用。请检查 Worker 密钥和数据库。</p>':''}
+ ${state.error==='storage_unavailable'?'<p class="alert">加密存储异常，所有模型已安全停用。请检查 Worker 密钥和数据库。</p>':state.error==='provider_corrupt'?'<p class="alert">部分提供商加密配置损坏，已隔离该提供商；其他已验证配置仍可使用。请为损坏提供商重新录入密钥。</p>':''}
  <section class="hero"><div class="row"><div><strong>${providers.length}</strong><small>提供商</small></div><div><strong>${active}/${providers.length}</strong><small>已启用</small></div><div><strong>${models}/${providers.reduce((n,p)=>n+p.models.length,0)}</strong><small>已确认配置</small></div></div><p>每家提供商共享一套 API Key。单个模型启停请返回监控「模型」页。密钥只写不读，网页不会回显；新密钥在服务器端加密保存。每次修改都需要你的访问口令。免费条件需由所有者核实；未勾选付费授权时不会启用付费模型。</p></section>
  ${cards}<p class="foot">MCP 与监控地址保持不变。不要将密钥或口令粘贴至对话、截图或公共仓库。恢复功能仅用于本站，原 Cloudflare Worker Secrets 不会被修改。</p><form method="post" action="/logout"><button class="logout">退出登录</button></form>`;
 }

@@ -14,13 +14,18 @@ const mf=new Miniflare(convertV4MiniflareOptions({outboundService:async req=>{mo
  const model='thinkingmachines/inkling-2-small',body=await req.json();assert.equal(req.method,'POST');assert.equal(url.pathname,'/v1/chat/completions');assert.equal(body.model,model);assert.equal(body.reasoning_effort,'low');assert.equal(body.stream,true);assert.equal(req.headers.get('Authorization'),'Bearer nvapi-synthetic-key-not-real');
  const frames=[{model,choices:[{index:0,delta:{reasoning_content:'private reasoning'}}]},{model,choices:[{index:0,delta:{content:'OK'},finish_reason:'stop'}]},{model,choices:[],usage:{prompt_tokens:3,completion_tokens:2}}];
  return new Response(frames.map(f=>'data: '+JSON.stringify(f)+'\n\n').join('')+'data: [DONE]\n\n',{headers:{'Content-Type':'text/event-stream'}});
- }assert.equal(req.method,'POST');if(url.hostname==='api.cloudflare.com')return Response.json({success:true,result:{response:'synthetic Llama reply'}});if(url.hostname==='api.groq.com'){const body=await req.json();assert.equal(body.model,'openai/gpt-oss-20b');return Response.json({choices:[{message:{content:'synthetic GPT-OSS reply'}}]})}assert.equal(url.hostname,'generativelanguage.googleapis.com');return mockStatus===200?Response.json({candidates:[{content:{parts:[{text:'synthetic mock reply'}]}}]}):mockStatus===400?Response.json({error:{status:'FAILED_PRECONDITION',message:'User location is not supported for the API use.',details:[{secret:'synthetic-upstream-private'}]}},{status:400}):new Response('synthetic upstream response',{status:mockStatus})},modules:true,scriptPath:'.worker-build/index.js',compatibilityDate:'2026-05-15',compatibilityFlags:['nodejs_compat'],kvNamespaces:['OAUTH_KV'],d1Databases:['DB'],bindings:{MCP_ACCESS_TOKEN:owner,SIRI_ACCESS_TOKEN:siriToken,SIRI_CROSS_CHECK_TARGETS:"cf_llama_33,gpt_oss_20b",MCP_SETTINGS_ENCRYPTION_KEY:randomBytes(32).toString('hex')},serviceBindings:{ASSETS:async req=>{const path=new URL(req.url).pathname;return new Response(await readFile('dist'+(path==='/'?'/index.html':path)),{headers:{'Content-Type':path.endsWith('.html')?'text/html':'text/plain'}})}}}));
+ }assert.equal(req.method,'POST');if(url.hostname==='api.cloudflare.com')return Response.json({success:true,result:{response:'synthetic Llama reply'}});if(url.hostname==='api.groq.com'){const body=await req.json();assert.equal(body.model,'openai/gpt-oss-20b');return Response.json({choices:[{message:{content:'synthetic GPT-OSS reply'}}]})}assert.equal(url.hostname,'generativelanguage.googleapis.com');return mockStatus===200?Response.json({candidates:[{content:{parts:[{text:'synthetic mock reply'}]}}]}):mockStatus===400?Response.json({error:{status:'FAILED_PRECONDITION',message:'User location is not supported for the API use.',details:[{secret:'synthetic-upstream-private'}]}},{status:400}):new Response('synthetic upstream response',{status:mockStatus})},modules:true,scriptPath:'.worker-build/index.js',compatibilityDate:'2026-12-24',compatibilityFlags:['nodejs_compat'],kvNamespaces:['OAUTH_KV'],d1Databases:['DB'],bindings:{MCP_ACCESS_TOKEN:owner,SIRI_ACCESS_TOKEN:siriToken,SIRI_CROSS_CHECK_TARGETS:"cf_llama_33,gpt_oss_20b",MCP_SETTINGS_ENCRYPTION_KEY:randomBytes(32).toString('hex')},serviceBindings:{ASSETS:async req=>{const path=new URL(req.url).pathname;return new Response(await readFile('dist'+(path==='/'?'/index.html':path)),{headers:{'Content-Type':path.endsWith('.html')?'text/html':'text/plain'}})}}}));
 const r=(path,opts={})=>mf.dispatchFetch(origin+path,{redirect:'manual',...opts});
 const post=(path,data,headers={})=>r(path,{method:'POST',body:new URLSearchParams(data),headers});
 const json=(path,data,headers={})=>r(path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(data)});
 try{
- const db=await mf.getD1Database('DB');const sql=(await readFile('drizzle/0000_mcp_invocation_monitor.sql','utf8')).replaceAll('--> statement-breakpoint','');for(const stmt of sql.split(';'))if(stmt.trim())await db.prepare(stmt).run();await db.prepare(await readFile('drizzle/0001_solar_provider_settings.sql','utf8')).run();await db.prepare(await readFile('drizzle/0002_route_health.sql','utf8')).run();for(const migration of ['drizzle/0003_route_preferences.sql','drizzle/0004_daily_route_budgets.sql','drizzle/0005_client_display.sql'])for(const stmt of (await readFile(migration,'utf8')).split(';'))if(stmt.trim())await db.prepare(stmt).run();
  assert.equal((await r('/health')).status,200);
+ const readyHeaders={Authorization:'Bearer '+owner};
+ assert.equal((await r('/ready')).status,401);
+ assert.equal((await r('/ready',{headers:readyHeaders})).status,503); // no D1 migrations yet
+ const db=await mf.getD1Database('DB');const sql=(await readFile('drizzle/0000_mcp_invocation_monitor.sql','utf8')).replaceAll('--> statement-breakpoint','');for(const stmt of sql.split(';'))if(stmt.trim())await db.prepare(stmt).run();await db.prepare(await readFile('drizzle/0001_solar_provider_settings.sql','utf8')).run();await db.prepare(await readFile('drizzle/0002_route_health.sql','utf8')).run();for(const migration of ['drizzle/0003_route_preferences.sql','drizzle/0004_daily_route_budgets.sql','drizzle/0005_client_display.sql','drizzle/0006_monitor_indexes.sql'])for(const stmt of (await readFile(migration,'utf8')).split(';'))if(stmt.trim())await db.prepare(stmt).run();
+ assert.equal((await r('/health')).status,200);
+ assert.equal(await(await r('/ready',{headers:readyHeaders})).text(),'READY');assert.equal(mockCalls,0);
  assert.equal((await r('/monitor')).headers.get('referrer-policy'),'same-origin');
  const blocked=await json('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'},{'x-solar-verified-owner':'solar-owner'});
  assert.equal(blocked.status,401);assert.ok(blocked.headers.get('www-authenticate'));
@@ -33,7 +38,8 @@ try{
  const remembered=await post('/login',{token:owner,remember:'yes'},{Origin:origin});assert.equal(remembered.status,303);assert.match(remembered.headers.get('set-cookie'),/Max-Age=2592000/);
  const sess=remembered.headers.get('set-cookie').split(';')[0];assert.ok(!sess.includes(owner));assert.equal((await r('/monitor',{headers:{cookie:sess}})).status,200);
  const snap=await(await r('/api/monitor',{headers:{cookie:sess}})).json();assert.equal(snap.models.length,48);
- const quotas=await(await r('/api/quotas',{headers:{cookie:sess}})).json();assert.equal(quotas.providers.length,9);assert.equal(quotas.providers.find(p=>p.id==='amd').state,'unconfigured');assert.equal((await r('/api/quotas',{headers:{cookie:sess,Origin:'https://bad.example'}})).status,401);
+ const liveView=await(await r('/api/monitor?view=live',{headers:{cookie:sess}})).json();assert.equal(liveView.view,'live');assert.ok(Array.isArray(liveView.activeEvents)&&Array.isArray(liveView.events));assert.equal(liveView.recentCompleted,null);assert.equal(Object.hasOwn(liveView,'models'),false);assert.equal(Object.hasOwn(liveView,'stats'),false);assert.equal((await r('/api/monitor?view=live')).status,401);assert.equal(mockCalls,0);
+ const quotas=await(await r('/api/quotas',{headers:{cookie:sess}})).json();assert.equal(quotas.providers.length,10);assert.equal(quotas.providers.find(p=>p.id==='amd').state,'unconfigured');assert.equal((await r('/api/quotas',{headers:{cookie:sess,Origin:'https://bad.example'}})).status,401);
  assert.equal((await json('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'},{cookie:sess})).status,401);
  const meta=await(await r('/.well-known/oauth-authorization-server')).json();assert.equal(meta.issuer,origin);assert.ok(meta.registration_endpoint);
  const reg=await json('/oauth/register',{client_name:'Gemini CLI',redirect_uris:['https://client.example/callback'],token_endpoint_auth_method:'none',grant_types:['authorization_code','refresh_token'],response_types:['code']});assert.ok([200,201].includes(reg.status),await reg.clone().text());const client=await reg.json();
@@ -46,6 +52,13 @@ try{
  const approved=await post('/authorize',{handle,token:owner,decision:'approve'},{cookie});assert.equal(approved.status,200,await approved.clone().text());assert.equal(approved.headers.get('referrer-policy'),'no-referrer');const link=(await approved.text()).match(/href="([^"]+)"/)[1].replace(/&#(\d+);/g,(_,x)=>String.fromCharCode(Number(x)));const red=new URL(link);assert.equal(red.hostname,'client.example');const code=red.searchParams.get('code');assert.ok(code);
  const exchange=await post('/oauth/token',{grant_type:'authorization_code',client_id:client.client_id,code,code_verifier:verifier,redirect_uri:'https://client.example/callback',resource:origin+'/mcp'});assert.equal(exchange.status,200,await exchange.clone().text());
  const tok=await exchange.json();assert.equal((await r('/api/quotas',{headers:{Authorization:'Bearer '+tok.access_token}})).status,401);const result=await json('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'},{Authorization:'Bearer '+tok.access_token});assert.equal(result.status,200,await result.clone().text());assert.equal((await result.json()).result.tools.length,3);
+ const modernHeaders={Authorization:'Bearer '+tok.access_token,'MCP-Protocol-Version':'2026-07-28','Mcp-Method':'tools/list'};
+ const modernMeta={'io.modelcontextprotocol/protocolVersion':'2026-07-28','io.modelcontextprotocol/clientCapabilities':{}};
+ const modernList=await(await json('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list',params:{_meta:modernMeta}},modernHeaders)).json();
+ assert.equal(modernList.result.resultType,'complete');assert.equal(modernList.result.cacheScope,'private');
+ const modernMismatch=await(await json('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list',params:{_meta:modernMeta}},{...modernHeaders,'Mcp-Method':'ping'})).json();assert.equal(modernMismatch.error.code,-32020);
+ const noId=await json('/mcp',{jsonrpc:'2.0',method:'tools/call',params:{name:'ask_model',arguments:{model:'gemini',prompt:'Synthetic notification'}}},{Authorization:'Bearer '+tok.access_token});
+ assert.equal(noId.status,202);assert.equal(await noId.text(),'');assert.equal(mockCalls,0);
  const blockedOrigin=await json('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'},{Authorization:'Bearer '+tok.access_token,Origin:'https://bad.example'});assert.equal(blockedOrigin.status,403);
  const called=await json('/mcp',{jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'ask_model',arguments:{model:'gemini',prompt:'Synthetic, no external request'}}},{Authorization:'Bearer '+tok.access_token});assert.ok((await called.json()).result.isError);
  const data=await(await r('/api/monitor',{headers:{cookie:sess}})).json();assert.equal(data.stats.blocked,1);assert.equal(data.stats.calls,0);assert.equal(data.lastClient,'gemini');assert.equal(data.events[0].client_family,'gemini');
@@ -114,11 +127,21 @@ try{
  const stillBlocked=await json('/mcp',{jsonrpc:'2.0',id:8,method:'tools/call',params:{name:'ask_model',arguments:{model:'gemini',prompt:'Synthetic, blocked before external request'}}},{Authorization:'Bearer '+tok.access_token});assert.ok((await stillBlocked.json()).result.isError);
  const noRestore=await post('/setup/save',{provider:'gemini',action:'restore',token:owner},{cookie:sess,Origin:origin});assert.match(noRestore.headers.get('location'),/confirm_restore/);
  const restore=await post('/setup/save',{provider:'gemini',action:'restore',restore:'yes',token:owner},{cookie:sess,Origin:origin});assert.match(restore.headers.get('location'),/saved/);assert.equal((await modelStatus()).gemini.configured,false);
- // Ciphertext corruption is fail closed across the providers.
+ // A single corrupt ciphertext is isolated, while no verifiable managed row fails closed globally.
  await post('/setup/save',creds,{cookie:sess,Origin:origin});
- await db.prepare('UPDATE solar_provider_settings SET ciphertext=? WHERE provider=?').bind('tampered','gemini').run();assert.equal((await modelStatus()).gemini.ready,false);
+ await post('/setup/save',amdCreds,{cookie:sess,Origin:origin});
+ assert.equal((await updateRoute('deepseek',true,true)).status,200);
+ await db.prepare('UPDATE solar_provider_settings SET ciphertext=? WHERE provider=?').bind('tampered','gemini').run();
+ const partialCorruption=await modelStatus();assert.equal(partialCorruption.gemini.ready,false);assert.equal(partialCorruption.deepseek.ready,true);
+ assert.equal((await r('/ready',{headers:readyHeaders})).status,200);
+ const isolated=await(await r('/setup',{headers:{cookie:sess}})).text();assert.match(isolated,/已隔离/);
+ assert.match((await post('/setup/save',{...creds,key:''},{cookie:sess,Origin:origin})).headers.get('location'),/missing_key/);
+ await db.prepare('UPDATE solar_provider_settings SET ciphertext=? WHERE provider=?').bind('tampered','amd').run();
+ const wholeCorruption=await modelStatus();assert.equal(wholeCorruption.gemini.ready,false);assert.equal(wholeCorruption.deepseek.ready,false);
+ assert.equal((await r('/ready',{headers:readyHeaders})).status,503);
  const degraded=await(await r('/setup',{headers:{cookie:sess}})).text();assert.match(degraded,/加密存储异常/);
  await db.prepare('DELETE FROM solar_provider_settings').run();
+ await db.prepare('DELETE FROM route_preferences WHERE route_id=?').bind('deepseek').run();
 
  // Siri is scoped to the guarded tools, not owner management or OAuth.
  const siriAuth={Authorization:'Bearer '+siriToken};
@@ -205,6 +228,10 @@ try{
  assert.equal((await updateRoute('sf_glm',true,true)).status,200);
  const sfHeaders={cookie:sess,Origin:origin},beforeSF=mockCalls;
  const sfProbe=(mode,headers=sfHeaders)=>post('/setup/sf-test',{model:'sf_glm',...(mode?{test_mode:mode}:{})},headers);
+ const forged=await(await json('/mcp',{jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'ask_model',arguments:{model:'sf_glm',prompt:'Synthetic unauthorized paid call'}}},{Authorization:'Bearer '+tok.access_token,'x-solar-internal-paid-dispatch':'true'})).json();
+ assert.match(forged.result.content[0].text,/paid_authorization_required/);
+ assert.equal((await json('/api/siri',{mode:'ask',model:'sf_glm',prompt:'Synthetic unauthorized paid call'},siriAuth)).status,403);
+ assert.equal(mockCalls,beforeSF);
  assert.match(await(await r('/setup',{headers:{cookie:sess}})).text(),/128 Token/);
  assert.equal((await sfProbe('normal',{Origin:origin})).status,403);
  assert.equal((await sfProbe('unexpected')).status,400);

@@ -4,6 +4,7 @@ import {once} from 'node:events';
 import {makeServer} from '../server.mjs';
 import {createDB} from '../lib/sqlite.mjs';
 import {spawn} from 'node:child_process';
+import {createHmac} from 'node:crypto';
 const token='test-token-only-not-a-real-secret-000000000000';
 const auth={authorization:'Bearer '+token,'content-type':'application/json'};
 async function fixture(t,vars={},fetcher=()=>{throw Error('unexpected external call')}){
@@ -92,4 +93,27 @@ test("local authenticated handshake and model calls report only allowlisted disp
  await rpc(base,"initialize",{protocolVersion:"2025-11-25",clientInfo:{name:"unknown-secret-identity"}});
  data=await(await fetch(base+"/api/monitor",{headers:auth})).json();assert.equal(data.lastClient,"other");
  assert.ok(!JSON.stringify(data).includes("unknown-secret-identity"));
+});
+
+test('Node browser session expiration and readiness are server-enforced',async t=>{
+ const base=await fixture(t);
+ assert.equal((await fetch(base+'/health')).status,200);assert.equal((await fetch(base+'/ready')).status,401);assert.equal(await(await fetch(base+'/ready',{headers:auth})).text(),'READY');
+ const r=await fetch(base+'/login',{method:'POST',body:new URLSearchParams({token}),redirect:'manual'});const cookie=r.headers.get('set-cookie').split(';')[0];
+ assert.equal((await fetch(base+'/api/monitor',{headers:{cookie}})).status,200);
+ const expired=String(Date.now()-1000),mac=createHmac('sha256',token).update('solar-mcp-web-session-v2:'+expired).digest('hex');
+ assert.equal((await fetch(base+'/api/monitor',{headers:{cookie:'solar_session='+expired+'.'+mac}})).status,401);
+ const old=createHmac('sha256',token).update('solar-mcp-web-session-v1').digest('hex');
+ assert.equal((await fetch(base+'/api/monitor',{headers:{cookie:'solar_session='+old}})).status,401);
+ assert.equal((await fetch(base+'/login',{method:'POST',headers:{Origin:'https://evil.invalid'},body:new URLSearchParams({token}),redirect:'manual'})).status,403);
+});
+test('Node modern MCP headers survive transport and paid authorization cannot be forged',async t=>{
+ let calls=0;const base=await fixture(t,{MCP_ENABLED_TIERS:'all',SILICONFLOW_API_KEY:'sk-test-only-not-real',SILICONFLOW_FREE_CONFIRMED:'true',SILICONFLOW_PAID_CONFIRMED:'true',INTERNAL_PAID_DISPATCH:'true'},async()=>{calls++;throw Error('unexpected network')});
+ const meta={'io.modelcontextprotocol/protocolVersion':'2026-07-28','io.modelcontextprotocol/clientCapabilities':{}};
+ const p={_meta:meta};
+ const modern=await(await rpc(base,'tools/list',p,{...auth,'MCP-Protocol-Version':'2026-07-28','Mcp-Method':'tools/list'})).json();
+ assert.equal(modern.result.resultType,'complete');assert.equal(modern.result.cacheScope,'private');
+ const mismatch=await(await rpc(base,'tools/list',p,{...auth,'MCP-Protocol-Version':'2026-07-28','Mcp-Method':'ping'})).json();
+ assert.equal(mismatch.error.code,-32020);
+ const denied=await(await rpc(base,'tools/call',{name:'ask_model',arguments:{model:'sf_glm',prompt:'synthetic'}},{...auth,'x-solar-verified-owner':'local-owner','x-solar-internal-paid-dispatch':'true'})).json();
+ assert.match(denied.result.content[0].text,/paid_authorization_required/);assert.equal(calls,0);
 });

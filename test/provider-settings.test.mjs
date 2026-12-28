@@ -42,7 +42,15 @@ test('original env remains unchanged and missing or wrong encryption key fails c
   assert.equal(wrong.editable,false);assert.equal(modelsStatus(wrong.env).gemini.ready,false);
   const a=sqlite.prepare('SELECT iv,ciphertext FROM solar_provider_settings WHERE provider=?').get('gemini');
   sqlite.prepare('INSERT INTO solar_provider_settings VALUES (?,?,?,?)').run('ark',a.iv,a.ciphertext,Date.now());
-  assert.equal((await loadProviderSettings(env)).error,'storage_unavailable');
+  const partial=await loadProviderSettings(env);assert.equal(partial.error,'provider_corrupt');assert.equal(partial.editable,true);
+  const statuses=modelsStatus(partial.env);assert.equal(statuses.gemini.ready,true);assert.equal(statuses.doubao.ready,false);
+  assert.equal(publicProviderStatus(partial).find(p=>p.id==='ark').corrupt,true);
+  assert.equal((await applyProviderChange(env,form('ark',{key:''}))).reason,'missing_key');
+  await applyProviderChange(env,form('ark',{key:'replacement-test-only-key'}));
+  assert.equal((await loadProviderSettings(env)).error,null);
+  sqlite.prepare('UPDATE solar_provider_settings SET ciphertext=?').run('corrupt-all');
+  const all=await loadProviderSettings(env);assert.equal(all.error,'storage_unavailable');assert.equal(all.editable,false);
+  assert.equal(modelsStatus(all.env).gemini.ready,false);
  }finally{sqlite.close()}
 });
 test('invalid inputs, missing confirmations, malformed key or account cannot write provider settings',async()=>{

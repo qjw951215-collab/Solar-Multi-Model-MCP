@@ -76,9 +76,19 @@ export async function loadProviderSettings(env){
  try{
   const rows=await env.DB.prepare('SELECT provider, iv, ciphertext, updated_at FROM solar_provider_settings').all();
   const settings={};const merged={...env};
+  let valid=0,corrupt=0;
   for(const row of rows.results??[]){
    const id=row.provider;if(!validProvider(id))continue;
-   const d=defs[id],value=await open(env,id,row);
+   const d=defs[id];let value;
+   try{value=await open(env,id,row);valid++}
+   catch{
+    // An isolated corrupt ciphertext must not enable its historical Worker secret
+    // or suppress otherwise valid providers. Do not display the underlying error.
+    corrupt++;settings[id]={value:{enabled:false},updatedAt:row.updated_at,corrupt:true};
+    for(const flag of d.flags)merged[flag]='false';
+    delete merged[d.key];if(d.account)delete merged[d.account];
+    continue;
+   }
    settings[id]={value,updatedAt:row.updated_at};
    if(value.key!==undefined)merged[d.key]=value.key;
    if(d.account&&value.account!==undefined)merged[d.account]=value.account;
@@ -91,15 +101,18 @@ export async function loadProviderSettings(env){
     if(id==='openrouter')merged.NVIDIA_TRIAL_TERMS_CONFIRMED=value.nvidia===true?'true':'false';
    }else for(const flag of d.flags)merged[flag]='false';
   }
-  return {env:merged,settings,editable:true,error:null};
+  // When no managed record verifies, a wrong master key cannot be distinguished
+  // from pervasive corruption: fail closed globally rather than restoring secrets.
+  if(corrupt>0&&valid===0)return {env:disableAll(env),settings:{},editable:false,error:'storage_unavailable'};
+  return {env:merged,settings,editable:true,error:corrupt?'provider_corrupt':null};
  }catch{return {env:disableAll(env),settings:{},editable:false,error:'storage_unavailable'};}
 }
 export function publicProviderStatus(state){
  const statuses=modelsStatus(state.env);
  return Object.entries(defs).map(([id,d])=>{
   const setting=state.settings[id];const configured=typeof state.env[d.key]==='string'&&state.env[d.key].length>10&&(!d.account||validAccount(state.env[d.account]));
-  return {id,label:d.label,rule:d.rule,url:d.url,configured,source:setting?.value?.key?'网页加密配置':configured?'原部署密钥':'无密钥',
-   enabled:d.models.some(k=>statuses[k].ready===true),managed:!!setting,updatedAt:setting?.updatedAt??null,
+  return {id,label:d.label,rule:d.rule,url:d.url,configured,source:setting?.corrupt?'加密配置损坏（已隔离）':setting?.value?.key?'网页加密配置':configured?'原部署密钥':'无密钥',
+   enabled:d.models.some(k=>statuses[k].ready===true),managed:!!setting,corrupt:setting?.corrupt===true,updatedAt:setting?.updatedAt??null,
    paid:id==='siliconflow'&&state.env.SILICONFLOW_PAID_CONFIRMED==='true',
    nvidia:id==='openrouter'&&state.env.NVIDIA_TRIAL_TERMS_CONFIRMED==='true',
    models:d.models.map(k=>({name:extraFreeModels[k]?.label??({gemini:'Gemini 3.5 Flash-Lite',doubao:'豆包 Coze-2.2-Turbo',deepseek:'DeepSeek V4.1 Flash'})[k],configured:statuses[k].configured,ready:statuses[k].ready}))};
@@ -109,16 +122,19 @@ export async function applyProviderChange(env,form){
  const id=form.get('provider'),action=form.get('action');if(!validProvider(id)||!['save','disable','restore'].includes(action))return {ok:false,reason:'invalid_action'};
  const state=await loadProviderSettings(env);
  if(!state.editable)return {ok:false,reason:'storage_unavailable'};
- const d=defs[id],previous=state.settings[id]?.value??{};
+ const d=defs[id],previous=state.settings[id]?.value??{},corrupt=state.settings[id]?.corrupt===true;
  if(action==='restore'){
   if(form.get('restore')!=='yes')return {ok:false,reason:'confirm_restore'};
   await env.DB.prepare('DELETE FROM solar_provider_settings WHERE provider = ?').bind(id).run();
   return {ok:true};
  }
+ if(corrupt&&action==='disable')return {ok:false,reason:'provider_corrupt'};
  let updated={...previous,enabled:false};
  if(action==='save'){
   if(form.get('confirmed')!=='yes')return {ok:false,reason:'confirm_free'};
   const supplied=String(form.get('key')??'').trim(),account=String(form.get('account')??'').trim();
+  if(corrupt&&!supplied)return {ok:false,reason:'missing_key'};
+  if(corrupt&&d.account&&!account)return {ok:false,reason:'invalid_account'};
   if(supplied&&(!validKey(supplied)||(id==='amd'&&!validAMDKey(supplied))||(id==='nim'&&!validNVIDIAKey(supplied))))return {ok:false,reason:'invalid_key'};
   if(account&&(!d.account||!validAccount(account)))return {ok:false,reason:'invalid_account'};
   if(supplied)updated.key=supplied;

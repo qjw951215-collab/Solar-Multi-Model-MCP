@@ -2,9 +2,9 @@
 
 # Solar Multi-Model MCP · 太阳系 AI 助手
 
-**v2.2.0 · 自己部署、自己管理、只走已确认的免费 API。**
+**v2.3.0 · 自己部署、自己管理、默认只走已确认的免费 API。**
 
-Private self-hosted Model Context Protocol server · 42 model routes · BYOK · Cloudflare Workers · iOS
+Private self-hosted Model Context Protocol server · 48 model routes · BYOK · Cloudflare Workers · iOS
 
 ## [⬇️ 直接下载 iPhone IPA / Download IPA](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/latest/download/SolarMCP-iOS-beta-unsigned.ipa)
 
@@ -22,9 +22,9 @@ iOS 16+ · Developer Preview · 未签名，需自行签名安装
 
 ## 能做什么？
 
-- **42 条模型/提供商路由，3 个默认 MCP 工具**。接入 Gemini、DeepSeek、NVIDIA Nemotron、豆包、Qwen、GLM、Groq GPT-OSS 等。
+- **48 条模型/提供商路由，3 个默认 MCP 工具**。接入 Gemini、DeepSeek、NVIDIA Nemotron、AMD、硅基流动、豆包、Qwen、GLM、Groq GPT-OSS 等。
 - **完整私人 Web 面板**：太阳系实时调用、按模型独立启停、免费额度、用量记录、API 密钥管理、连接地址一键复制与旧客户端兼容设置。采用轻量玻璃导航、深浅模式及真实发光传输隧道，空闲无连线。中心自动显示当前或最近连接的 MCP 客户端（如 GPT、Gemini、Claude）；无法识别时显示 Solar MCP，可在管理页手动标记。
-- **免费护栏**：固定免费路线、免费账户确认、零美元检查、限流冷却、逐模型本地每日请求与 Token 预算；不自动回退到收费模型，不自动重试。
+- **免费护栏**：固定免费路线、免费账户确认、零美元检查、限流冷却、逐模型本地每日请求与 Token 预算；不自动重试；普通调用和交叉验证默认只用免费路线。可选硅基流动付费备用仅在明确授权后启用，共享每日 ¥0.65、每月 ¥20 本地保护上限，默认关闭。
 - **数据与密钥属于你**：Cloudflare Workers Free + OAuth 2.1 + D1/KV，或本地 Node.js 24+ / Docker + SQLite；监控仅保存最近 7 天调用元数据，不保存提问、回答或明文 API Key。
 - **原生 iOS 客户端**：登录自己的服务器，聊天、模型选择及用量查看。未签名 Developer Preview，不是 App Store 应用。
 
@@ -70,11 +70,11 @@ npm start
 2. 已有服务器：App 选择「登录自己的现有服务器」，输入自己的 HTTPS `/mcp` 地址和访问口令，无须重新部署。
 3. 没有服务器：按 [iOS 使用教程](docs/IOS-USER-GUIDE.md) 在自己的 Cloudflare 免费账户部署，或用上方 AI 提示词完成部署，再登录。
 
-新版 iOS 0.2.0 已通过未签名设备编译、Swift 单元测试、模拟器明暗模式及服务端 126 项测试；尚未进行真机签名安装或全新账户部署验证。App 连接旧/新版服务的要求见 [iOS 教程](docs/IOS-USER-GUIDE.md)。
+新版 iOS 0.2.0 已通过未签名设备编译、Swift 单元测试、模拟器明暗模式及当时的服务端测试；尚未进行真机签名安装或全新账户部署验证。App 连接旧/新版服务的要求见 [iOS 教程](docs/IOS-USER-GUIDE.md)。
 
 ## 接入与使用
 
-每个部署都有三个独立地址，以下 `YOUR-WORKER` 是示例，不可直接使用：
+每个部署都有三个常用独立地址，以下 `YOUR-WORKER` 是示例，不可直接使用：
 
 | 用途 | 地址 |
 | --- | --- |
@@ -96,22 +96,22 @@ npm start
 
 ## API 配置
 
-打开自己的 `/monitor` → 管理 → API 密钥管理，使用提供商官方页面申请自己的 Key，核实免费条件后启用。然后在「模型」页逐个启停；非主力路由需要明确确认，关闭模型不会删除密钥、历史或冷却状态。点击模型详情可调整每日请求数、Token 预算。空闲时智能降低刷新频率；监控不发起模型推理。本地通过 `.env` 配置。
+打开自己的 `/monitor` → 管理 → API 密钥管理，使用提供商官方页面申请自己的 Key，核实免费条件后启用。然后在「模型」页逐个启停；非主力路由需要明确确认，关闭模型不会删除密钥、历史或冷却状态。点击模型详情可调整每日请求数、Token 预算。前台自动刷新真实调用和最近记录，重型统计独立低频刷新；监控不发起模型推理。本地通过 `.env` 配置。
 
-[9 家提供商官方入口、免费条件、42 条 route_id 与分级说明](docs/MODELS.md)
+[10 家提供商官方入口、免费条件、48 条 route_id 与分级说明](docs/MODELS.md)
 
 ### 安全与维护
 
-- [安全说明](SECURITY.md) · [Cloudflare 升级与迁移](docs/CLOUDFLARE.md#5-版本更新而不是重新部署)
+- [稳定性架构与验收](docs/STABILITY.md) · [安全说明](SECURITY.md) · [Cloudflare 升级与迁移](docs/CLOUDFLARE.md#5-版本更新而不是重新部署)
 - 运行 `npm run build`、`npm test`、`npm run test:worker`。这些测试不调用真实模型、不消耗推理额度。
 - 更新自己的服务器时保留原地址、访问口令、加密主密钥、D1/KV 及 API 配置；只应用缺失迁移。
 - 不公开实例、密钥或访问口令。提供商可能另行记录请求，不能把敏感信息发给免费开发模型。
 
 ## English
 
-**Solar Multi-Model MCP** is a private, bring-your-own-key MCP gateway. It supports 42 pinned routes through three default tools: `models_status`, `ask_model`, and `cross_check`. A mobile-friendly solar-system dashboard visualizes real external calls, not ChatGPT internal routing. Use per-route switches, quota information, encrypted write-only Cloudflare key management and call metadata.
+**Solar Multi-Model MCP** is a private, bring-your-own-key MCP gateway. It supports 48 pinned routes through three default tools: `models_status`, `ask_model`, and `cross_check`. A mobile-friendly solar-system dashboard visualizes real external calls, not ChatGPT internal routing. Use per-route switches, quota information, encrypted write-only Cloudflare key management and call metadata.
 
-Deploy your own Workers Free instance ([guide](docs/CLOUDFLARE.md)) or use [Node.js/Docker/stdio](docs/LOCAL.md). Check your own free-tier eligibility; pricing and model availability change. No paid fallback or automatic retries. The unsigned iOS Developer Preview supports iOS 16+ and requires your own signing.
+Deploy your own Workers Free instance ([guide](docs/CLOUDFLARE.md)) or use [Node.js/Docker/stdio](docs/LOCAL.md). Check your own free-tier eligibility; pricing and model availability change. Free by default; no unauthorized paid fallback or automatic retries. Optional SiliconFlow paid standby requires explicit owner authorization and a shared capped budget; new installations leave it off. The unsigned iOS Developer Preview supports iOS 16+ and requires your own signing.
 
 [AI deployment prompts](docs/AI-DEPLOY.md) · [Model catalog and provider keys](docs/MODELS.md) · [Security](SECURITY.md) · [MIT license](LICENSE)
 

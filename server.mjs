@@ -20,29 +20,53 @@ export function makeServer(config=process.env,{fetcher=fetch,DB:providedDB}={}){
  const token=config.MCP_ACCESS_TOKEN?.trim();
  if(!validAccessToken(config))throw Error('Set your own MCP_ACCESS_TOKEN (at least 32 random characters).');
  const owned=providedDB?null:createDB(config.DB_PATH),env={...config,DB:providedDB??owned.DB};
- // This cookie is a derived credential, not the access token or API key. No client identity header is trusted.
- const cookie=createHmac('sha256',token).update('solar-mcp-web-session-v1').digest('hex');
- const flags='Path=/; HttpOnly; SameSite=Strict; Max-Age=86400'+(config.COOKIE_SECURE==='true'?'; Secure':'');
+ // A browser session is signed and expires on the server, independent of Cookie Max-Age.
+ const ttl=86400000, sign=exp=>createHmac('sha256',token).update('solar-mcp-web-session-v2:'+exp).digest('hex');
+ const flags='Path=/; HttpOnly; SameSite=Strict'+(config.COOKIE_SECURE==='true'?'; Secure':'');
+ const sessionValid=value=>{
+  const [exp,sig,...rest]=String(value??'').split('.');
+  const now=Date.now();
+  return !rest.length&&/^\d{13}$/.test(exp)&&Number(exp)>now&&Number(exp)<=now+ttl&&/^[0-9a-f]{64}$/.test(sig??'')&&same(sig,sign(exp));
+ };
  const server=createServer(async(req,res)=>{
  const respond=(status,body='',extra={})=>{res.writeHead(status,{...headers,...extra});res.end(body)};
  try {
-   const path=new URL(req.url,'http://localhost').pathname;
+   const url=new URL(req.url,'http://localhost'),path=url.pathname;
    const method=req.method;
-   const browserAuth=same((req.headers.cookie||'').split(';').map(v=>v.trim()).find(v=>v.startsWith('solar_session='))?.slice(14),cookie);
+   const browserAuth=sessionValid((req.headers.cookie||'').split(';').map(v=>v.trim()).find(v=>v.startsWith('solar_session='))?.slice(14));
    const bearerAuth=same(req.headers.authorization,'Bearer '+token);
+   const sameOrigin=()=>{
+     if(!req.headers.origin)return true;
+     try{const o=new URL(req.headers.origin);return o.host===req.headers.host&&['http:','https:'].includes(o.protocol)&&(config.COOKIE_SECURE!=='true'||o.protocol==='https:')}catch{return false}
+   };
+   if(path==='/health'&&method==='GET')return respond(200,'OK',{'Content-Type':'text/plain'});
+   if(path==='/ready'&&method==='GET'){
+     if(!browserAuth&&!bearerAuth)return respond(401,'Unauthorized');
+     try{
+       for(const table of ['mcp_invocations','route_health','route_preferences','route_budget_limits','route_daily_usage','panel_preferences','mcp_client_display'])await env.DB.prepare('SELECT 1 FROM '+table+' LIMIT 0').bind().all();
+       return respond(200,'READY',{'Content-Type':'text/plain'});
+     }catch{return respond(503,'UNAVAILABLE',{'Content-Type':'text/plain'})}
+   }
    if(path==='/login'&&method==='POST'){
+     if(!sameOrigin())return respond(403,'Forbidden');
      const data=new URLSearchParams((await bodyOf(req,4096)).toString());
      if(!same(data.get('token'),token))return respond(401,login,{'Content-Type':'text/html; charset=utf-8'});
-     return respond(303,'',{Location:'/monitor','Set-Cookie':'solar_session='+cookie+'; '+flags});
+     const exp=String(Date.now()+ttl);
+     return respond(303,'',{Location:'/monitor','Set-Cookie':'solar_session='+exp+'.'+sign(exp)+'; '+flags+'; Max-Age=86400'});
    }
-   if(path==='/logout'&&method==='POST')return respond(303,'',{Location:'/','Set-Cookie':'solar_session=; '+flags+'; Max-Age=0'});
+   if(path==='/logout'&&method==='POST'){
+     if(!sameOrigin())return respond(403,'Forbidden');
+     return respond(303,'',{Location:'/','Set-Cookie':'solar_session=; '+flags+'; Max-Age=0'});
+   }
    if(path==='/mcp'){
      // MCP uses bearer only; a website cookie cannot dispatch models, and cross-origin browser origins are rejected.
      if(!bearerAuth)return respond(401,'Unauthorized',{'WWW-Authenticate':'Bearer'});
      if(req.headers.origin)return respond(403,'Browser cross-origin MCP requests are disabled');
      if(method!=='POST')return respond(405,'POST required',{Allow:'POST'});
      if(!String(req.headers['content-type']||'').startsWith('application/json'))return respond(415,'JSON required');
-     const request=new Request('http://localhost/mcp',{method:'POST',headers:{'content-type':'application/json','x-solar-verified-owner':'local-owner'},body:await bodyOf(req)});
+     const mcpHeaders={'content-type':'application/json','x-solar-verified-owner':'local-owner'};
+     for(const name of ['mcp-protocol-version','mcp-method','mcp-name'])if(typeof req.headers[name]==='string')mcpHeaders[name]=req.headers[name];
+     const request=new Request('http://localhost/mcp',{method:'POST',headers:mcpHeaders,body:await bodyOf(req)});
      const result=await monitoredMcp(request,env,fetcher,undefined,safeClientFamily(req.headers['x-solar-client-family'])!=='other'?safeClientFamily(req.headers['x-solar-client-family']):clientFamily(req.headers['user-agent']));
      return respond(result.status,Buffer.from(await result.arrayBuffer()),{'Content-Type':result.headers.get('content-type')||'application/json'});
    }
@@ -57,7 +81,7 @@ export function makeServer(config=process.env,{fetcher=fetch,DB:providedDB}={}){
    if(path==='/api/monitor'||path==='/api/quotas'){
      if(!browserAuth&&!bearerAuth)return respond(401,'Unauthorized');
      if(method!=='GET')return respond(405,'GET required');
-     const result=await (path==='/api/quotas'?quotaSnapshot:monitorSnapshot)(new Request('http://localhost'+path,{headers:{'x-solar-verified-owner':'local-owner'}}),env,fetcher);
+     const result=await (path==='/api/quotas'?quotaSnapshot:monitorSnapshot)(new Request('http://localhost'+path+url.search,{headers:{'x-solar-verified-owner':'local-owner'}}),env,fetcher);
      return respond(result.status,Buffer.from(await result.arrayBuffer()),{'Content-Type':'application/json'});
    }
    if(method!=='GET')return respond(405,'GET required');
