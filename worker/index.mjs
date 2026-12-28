@@ -7,7 +7,7 @@ import {siriApi} from "../lib/siri-api.mjs";
 import {clientFamily} from '../lib/client-display.mjs';
 import {OAuthProvider,AuthorizationError} from '@cloudflare/workers-oauth-provider';
 import {monitoredMcp,monitorSnapshot,quotaSnapshot} from '../lib/mcp-monitor.mjs';
-import {loadProviderSettings,publicProviderStatus,applyProviderChange,testHubModels} from './provider-settings.mjs';
+import {loadProviderSettings,publicProviderStatus,applyProviderChange,testHubModels,testTackleModels} from './provider-settings.mjs';
 import {updateRouteBudget} from "../lib/route-budgets.mjs";
 import {updateRoutePreference,updatePanelPreference} from '../lib/route-preferences.mjs';
 import {validAccessToken} from '../lib/config-schema.mjs';
@@ -117,13 +117,14 @@ const defaultHandler={async fetch(req,env){
    return respond(JSON.stringify(result),result.ok?200:result.reason==='storage_unavailable'?503:400,{'Content-Type':'application/json'});
   }catch{return respond('Invalid request',400);}
  }
- if(path==='/setup/aihub-test'&&m==='POST'){
+ if(['/setup/aihub-test','/setup/tackle-test'].includes(path)&&m==='POST'){
   if(!await session(req,env)||req.headers.get('Origin')!==url.origin)return respond('Forbidden',403);
   try{
    const f=await form(req),ids=String(f.get('models')??'').split(',');
-   const result=await testHubModels(env,ids);
+   const tackle=path==='/setup/tackle-test',label=tackle?'TackleKey':'AIHubMix';
+   const result=await (tackle?testTackleModels:testHubModels)(env,ids);
    const rows=(result.results??[]).map(x=>'<li>'+escape(x.model)+'：'+(x.ok?'成功（已切换）':escape(x.error))+'；输入 '+escape(x.usage?.inputTokens??'未知')+'、输出 '+escape(x.usage?.outputTokens??'未知')+'</li>').join('');
-   return html('AIHubMix 测试','<h1>AIHubMix 同型号验证</h1><p>'+escape(result.ok?'成功路线已切换；其他原接口保持不变。':result.reason)+'</p><ul>'+rows+'</ul><a href="/setup">返回配置</a>',result.ok?200:400);
+   return html(label+' 测试','<h1>'+label+' 同型号验证</h1><p>'+escape(result.ok?'成功路线已切换；其他原接口保持不变。':result.reason)+'</p><ul>'+rows+'</ul><a href="/setup">返回配置</a>',result.ok?200:400);
   }catch{return respond('Invalid or unavailable test',400)}
  }
  if(path==='/setup/sf-test'&&m==='POST'){

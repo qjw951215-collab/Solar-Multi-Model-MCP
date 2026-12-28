@@ -16,11 +16,11 @@ test('all provider keys map to exactly their existing model groups; provider con
  const {sqlite,env}=fixture();
  try{
   for(const id of Object.keys(providerDefinitions)){
-   const opts=id==='aihubmix'?{key:'sk-'+fake}:id==='siliconflow'?{key:'sk-'+fake,paid:'yes'}:id==='cloudflare'?{account:'a'.repeat(32)}:id==='openrouter'?{nvidia:'yes'}:id==='amd'?{key:'rc-'+fake}:id==='nim'?{key:'nvapi-'+fake}:{};
+   const opts=['aihubmix','tacklekey'].includes(id)?{key:'sk-'+fake}:id==='siliconflow'?{key:'sk-'+fake,paid:'yes'}:id==='cloudflare'?{account:'a'.repeat(32)}:id==='openrouter'?{nvidia:'yes'}:id==='amd'?{key:'rc-'+fake}:id==='nim'?{key:'nvapi-'+fake}:{};
    assert.deepEqual(await applyProviderChange(env,form(id,opts)),{ok:true});
   }
   const state=await loadProviderSettings(env),status=modelsStatus(state.env),pub=publicProviderStatus(state);
-  assert.equal(pub.length,11);assert.equal(pub.flatMap(x=>x.models).length,53);assert.equal(pub.flatMap(x=>x.models).filter(m=>m.ready).length,53);
+  assert.equal(pub.length,12);assert.equal(pub.flatMap(x=>x.models).length,53);assert.equal(pub.flatMap(x=>x.models).filter(m=>m.ready).length,53);
   const visible=publicProviderStatus({...state,env:{...state.env,SOLAR_SF_PRIORITY:"paid"}});
   assert.equal(visible.flatMap(x=>x.models).length,44);assert.equal(visible.find(p=>p.id==="siliconflow").models.length,12);
   assert.ok(!JSON.stringify(pub).includes(fake));assert.equal(state.env.ARK_LIMIT_400000_CONFIRMED,'true');assert.equal(state.env.ARK_FREE_ONLY_CONFIRMED,'false');
@@ -98,5 +98,32 @@ test('AIHubMix saves no credentials in status, migrates only successful same-mod
   // Key replacement resets the independently verified migration set.
   await applyProviderChange(env,form('aihubmix',{key:'sk-'+fake+'-2'}));
   assert.equal(modelsStatus((await loadProviderSettings(env)).env).gemini.provider,undefined);
+ }finally{sqlite.close();}
+});
+test('TackleKey encrypted opt-in, strict exact model smoke test, migration and key rotation',async()=>{
+ const {sqlite,env}=fixture();
+ try{
+  const {testTackleModels}=await import('../worker/provider-settings.mjs');
+  const {tackleModels}=await import('../lib/tacklekey.mjs');
+  const {routeStatuses}=await import('../lib/config-schema.mjs');
+  assert.deepEqual(await applyProviderChange(env,form('tacklekey',{key:'sk-'+fake})),{ok:true});
+  assert.equal(modelsStatus((await loadProviderSettings(env)).env).amd_qwen4.provider,'AMD Radeon Cloud');
+  let calls=0;
+  const result=await testTackleModels(env,['amd_qwen4','amd_mimo'],async(url,init)=>{
+   calls++;assert.equal(url,'https://api.tacklekey.com/v1/chat/completions');
+   assert.equal(init.redirect,'manual');
+   const req=JSON.parse(init.body);assert.equal(req.max_tokens,128);
+   return Response.json({model:req.model===tackleModels.amd_qwen4?req.model:'wrong/model',choices:[{message:{content:'OK.'}}]});
+  });
+  assert.equal(calls,2);assert.deepEqual(result.verified,['amd_qwen4']);
+  const state=await loadProviderSettings(env);
+  assert.equal(routeStatuses(state.env).amd_qwen4.provider_id,'tacklekey');
+  assert.equal(routeStatuses(state.env).amd_mimo.provider_id,'amd');
+  const pub=publicProviderStatus(state);
+  assert.equal(pub.find(p=>p.id==='tacklekey').models.length,1);
+  assert.equal(pub.find(p=>p.id==='amd').models.length,7);
+  assert.ok(!JSON.stringify(pub).includes(fake));
+  await applyProviderChange(env,form('tacklekey',{key:'sk-'+fake+'-2'}));
+  assert.deepEqual((await loadProviderSettings(env)).env.TACKLEKEY_VERIFIED_IDS,[]);
  }finally{sqlite.close();}
 });

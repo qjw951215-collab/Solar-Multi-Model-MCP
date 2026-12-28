@@ -1,4 +1,5 @@
 import {hubModels} from '../lib/aihubmix.mjs';
+import {tackleModels} from '../lib/tacklekey.mjs';
 import {freeSF,paidSF} from '../lib/siliconflow.mjs';
 import {brandUri,providerMark} from '../web/brand-marks.mjs';
 // No scripts, third-party fonts, trackers, or client-side credential storage.
@@ -22,7 +23,8 @@ export function settingsBody(providers,state,message=''){
   const restore=p.managed?'<div class="restore"><label class="check"><input type="checkbox" name="restore" value="yes"> 确认恢复原部署密钥和原启用状态</label><button name="action" value="restore" class="secondary" formnovalidate>恢复原部署配置</button></div>':'';
   const paid=p.id==='siliconflow'?'<label class="check"><input type="checkbox" name="paid" value="yes" '+(p.paid?'checked':'')+'> 启用 9 条按量付费线路。开启硅基流动优先时，自动选模、同款请求、交叉验证和 Siri 都可能产生费用。' + paidNote + '按标准价预留，实际扣费以硅基流动账单为准。</label>':'';
   const probes=p.id==='siliconflow'&&p.enabled?'<details class="test-tools"><summary>模型连通性测试</summary><form method="post" action="/setup/sf-test"><p>每次仅发送一条测试，使用付费线路会产生费用。</p><label>测试长度 <select name="test_mode"><option value="short">8 Token（快速连通性）</option><option value="normal">128 Token（正常问答对照）</option></select></label>'+[...Object.keys(freeSF),...(p.paid?Object.keys(paidSF):[])].map(id=>'<button name="model" value="'+id+'">测试 '+id+'</button>').join(' ')+'</form></details>':'';
-  const hubProbes=p.id==='aihubmix'&&p.enabled?'<details class="test-tools" open><summary>AIHubMix 同型号测试与迁移</summary><form method="post" action="/setup/aihub-test"><p>每款发送一次 128 Token 上限短问题，付费型号可能扣费。成功后迁移相同型号，失败保留原接口。已验证 '+(p.verified?.length??0)+'/'+Object.keys(hubModels).length+'</p>'+Object.keys(hubModels).reduce((groups,id,i)=>{if(i%3===0)groups.push([]);groups.at(-1).push(id);return groups},[]).map((ids,i)=>'<button name="models" value="'+esc(ids.join(','))+'">测试第 '+(i+1)+' 组 · '+ids.map(id=>esc(hubModels[id])).join(' / ')+'</button>').join('')+'</form></details>':'';
+  const agg=p.id==='tacklekey'?{label:'TackleKey',models:tackleModels,path:'/setup/tackle-test'}:p.id==='aihubmix'?{label:'AIHubMix',models:hubModels,path:'/setup/aihub-test'}:null;
+  const hubProbes=agg&&p.enabled?'<details class="test-tools" open><summary>'+agg.label+' 同型号测试与迁移</summary><form method="post" action="'+agg.path+'"><p>每款发送一次 128 Token 上限短问题，付费型号可能扣费。成功后迁移相同型号，失败保留原接口。已验证 '+(p.verified?.length??0)+'/'+Object.keys(agg.models).length+'</p>'+Object.keys(agg.models).reduce((groups,id,i)=>{if(i%3===0)groups.push([]);groups.at(-1).push(id);return groups},[]).map((ids,i)=>'<button name="models" value="'+esc(ids.join(','))+'">测试第 '+(i+1)+' 组 · '+ids.map(id=>esc(agg.models[id])).join(' / ')+'</button>').join('')+'</form></details>':'';
   const form=editable?'<form method="post" action="/setup/save" autocomplete="off" class="edit"><input type="hidden" name="provider" value="'+esc(p.id)+'">'+
     '<label>新 API Key（留空保留当前密钥）<input name="key" type="password" autocomplete="new-password" spellcheck="false" autocapitalize="none" maxlength="512" placeholder="只填写新密钥"></label>'+account+
     '<p class="rule">'+esc(p.rule)+'</p><label class="check"><input type="checkbox" name="confirmed" value="yes"> 我已核实上述授权及计费条件</label>'+nvidia+paid+
@@ -31,8 +33,8 @@ export function settingsBody(providers,state,message=''){
     '<p class="rule">管理员尚未启用网页加密存储，现有密钥无法在这里修改。</p>';
   return '<details class="card"><summary>'+logo+'<span class="provider"><strong>'+esc(p.label)+'</strong><small>'+p.models.length+' 款模型 · '+esc(p.source)+'</small></span><span class="badge '+(p.enabled?'on':'off')+'">'+status+'</span><span class="chevron">›</span></summary><div class="inside"><div class="models">'+detail+'</div><small>这里只显示提供商配置；实际路由是否启用、是否冷却，请在监控的「模型」页查看。</small>'+form+probes+hubProbes+'<p class="providerLink"><a href="'+esc(p.url)+'" rel="noreferrer" target="_blank">前往官方密钥管理 ↗</a></p></div></details>';
  };
- const migrated=providers.some(p=>p.id==='aihubmix'&&p.verified?.length);
- const visible=providers.filter(p=>!migrated||p.id==='aihubmix'||p.models.length>0);
+ const migrated=providers.some(p=>['aihubmix','tacklekey'].includes(p.id)&&p.verified?.length);
+ const visible=providers.filter(p=>!migrated||['aihubmix','tacklekey'].includes(p.id)||p.models.length>0);
  const archived=providers.filter(p=>!visible.includes(p));
  const cards=visible.map(renderCard).join('')+(archived.length?'<details class="card"><summary>已归档重复供应商（'+archived.length+'）</summary><div class="inside">'+archived.map(renderCard).join('')+'</div></details>':'');
  const active=providers.filter(p=>p.enabled).length;
