@@ -1,4 +1,4 @@
-import {fingerprintedAsset,assetContentType,immutableAssetCache} from "../lib/web-assets.mjs";
+import {fingerprintedAsset,assetContentType,immutableAssetCache,dashboardPolicy} from "../lib/web-assets.mjs";
 import {recordOfficialQuotaSnapshot} from "../lib/official-quota-snapshots.mjs";
 import {recordSFBalance} from "../lib/sf-balance.mjs";
 import {updateSiriPreference} from "../lib/siri-preferences.mjs";
@@ -159,7 +159,7 @@ const defaultHandler={async fetch(req,env){
   if(path==='/setup'){
    const state=await loadProviderSettings(env);return html('API 密钥管理',settingsBody(publicProviderStatus(state),state,url.searchParams.get('result')||''));
   }
-  const a=await env.ASSETS.fetch(new Request(new URL('/index.html',url)));return new Response(a.body,{status:a.status,headers:secure(a.headers)});
+  const a=await env.ASSETS.fetch(new Request(new URL('/index.html',url))),h=secure(a.headers);h.set("Content-Security-Policy",dashboardPolicy(security["Content-Security-Policy"]));return new Response(a.body,{status:a.status,headers:h});
  }
  if((['/app.js','/app.css','/app.js.LEGAL.txt'].includes(path)||fingerprintedAsset(path))&&await session(req,env)){
   const a=await env.ASSETS.fetch(req),h=secure(a.headers);if(a.ok&&fingerprintedAsset(path)){h.set('Cache-Control',immutableAssetCache);h.set('Content-Type',assetContentType(path))}return new Response(a.body,{status:a.status,headers:h})

@@ -55,8 +55,10 @@ try{
  assert.equal((await json('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'},oldMiniHeaders)).status,401);
  assert.equal(mockCalls,0);
  const monitorResponse=await r('/monitor',{headers:{cookie:sess}});assert.match(monitorResponse.headers.get('cache-control'),/no-store/);
- const monitorHtml=await monitorResponse.text();const versioned=[...monitorHtml.matchAll(/\/(app\.[a-f0-9]{16}\.(?:js|css))/g)].map(m=>'/'+m[1]);assert.equal(versioned.length,2);
+ const monitorHtml=await monitorResponse.text();const inlineBootstrap=monitorHtml.match(/<script>(.*?)<\/script>/)[1];assert.ok(monitorResponse.headers.get("Content-Security-Policy").includes("sha256-"+createHash("sha256").update(inlineBootstrap).digest("base64")));const versioned=[...monitorHtml.matchAll(/\/(app\.[a-f0-9]{16}\.(?:js|css))/g)].map(m=>'/'+m[1]);assert.equal(versioned.length,2);
  for(const asset of versioned){const protectedAsset=await r(asset);assert.equal(protectedAsset.status,404);const a=await r(asset,{headers:{cookie:sess}});assert.equal(a.status,200);assert.match(a.headers.get('cache-control'),/private.*immutable/);assert.ok((await a.text()).length>100)}
+ const brand=(await readFile('dist/app.js','utf8')).match(/\/brand\.siliconflow\.[a-f0-9]{16}\.svg/)[0];assert.equal((await r(brand)).status,404);const brandAsset=await r(brand,{headers:{cookie:sess}});assert.equal(brandAsset.status,200);assert.match(brandAsset.headers.get('content-type'),/image\/svg\+xml/);assert.match(brandAsset.headers.get('cache-control'),/private.*immutable/);
+ const beforeQuick=mockCalls;assert.equal((await r('/api/quotas?view=quick')).status,401);assert.equal((await (await r('/api/quotas?view=quick',{headers:{cookie:sess}})).json()).view,'quick');assert.equal(mockCalls,beforeQuick);
  const plain=await r('/app.js',{headers:{cookie:sess}});assert.match(plain.headers.get('cache-control'),/no-store/);
  const snap=await(await r('/api/monitor',{headers:{cookie:sess}})).json();assert.equal(snap.models.length,53);
  assert.equal(snap.failureStats.count,0);assert.equal((await json('/api/failure-reset',{confirm:true})).status,401);

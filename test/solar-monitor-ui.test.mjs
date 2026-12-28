@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {mergeMonitorSnapshot,observedActive,modelDisplayState,liveInterval,summaryInterval,pollMode,quotaCacheFresh,quotaClock} from "../web/monitor-state.mjs";
+import {mergeMonitorSnapshot,observedActive,modelDisplayState,liveInterval,summaryInterval,pollMode,quotaCacheFresh,quotaClock,dashboardChanged,createMonitorClock} from "../web/monitor-state.mjs";
 const model={tool:"gemini",model:"gemini-3.5-flash-lite",provider:"Google AI Studio",state:"ready",configured:true,health:{last_status:null,consecutive_failures:0}};
 const event=(id,state,started,updated,client_family="chatgpt",dispatched=1)=>({id,tool:"gemini_ask",model:model.model,provider:model.provider,state,started_at:started,updated_at:updated,client_family,dispatched});
 const initial=(p={})=>({view:"summary",historyIncluded:false,models:[model],latest:[],events:[],activeEvents:[],recentCompleted:null,lastClient:null,stats:{calls:0},serverTime:1000,...p});
@@ -55,4 +55,31 @@ test("quota cache stays in memory and countdown continues; no reuse across Beiji
  assert.equal(quotaClock(value.serverTime,value.receivedAt,11000),value.serverTime+10000);
  assert.equal(quotaCacheFresh(value,11000),true);assert.equal(quotaCacheFresh(value,31000),false);assert.equal(quotaCacheFresh(value,121000),false);
  const utc={serverTime:Date.parse("2026-12-28T23:59:30Z"),receivedAt:1000};assert.equal(quotaCacheFresh(utc,31000),false)
+});
+
+test("idle live snapshots update the footer without invalidating dashboard content",()=>{
+ const e=event("idle","success",10000,10000);
+ let s=initial({events:[e],latest:[e],recentCompleted:e,lastClient:"chatgpt",serverTime:20000});
+ const clock=createMonitorClock();let clockUpdates=0;const unsub=clock.subscribe(()=>clockUpdates++);
+ let renders=0;
+ for(let i=1;i<=60;i++){
+   const n=mergeMonitorSnapshot(s,{view:"live",events:[{...e}],activeEvents:[],recentCompleted:{...e},lastClient:"chatgpt",serverTime:20000+i*4000});
+   if(dashboardChanged(s,n))renders++;
+   clock.set(n.serverTime);s=n;
+ }
+ assert.equal(renders,0);assert.equal(clockUpdates,60);assert.equal(clock.get(),260000);
+ unsub();clock.set(264000);assert.equal(clockUpdates,60);
+ const start=event("new","running",270000,270001);
+ const n=mergeMonitorSnapshot(s,{view:"live",events:[start],activeEvents:[start],recentCompleted:e,lastClient:"chatgpt",serverTime:270002});
+ assert.equal(dashboardChanged(s,n),true);
+});
+
+test("time-only live snapshots still invalidate on recent completion expiry and rolling history boundaries",()=>{
+ const e=event("recent","success",10000,10000);
+ const s=initial({events:[e],latest:[e],recentCompleted:e,lastClient:"chatgpt",serverTime:18500});
+ assert.equal(dashboardChanged(s,{...s,serverTime:19000}),true);
+ assert.equal(dashboardChanged({...s,serverTime:19000},{...s,serverTime:19500}),false);
+ assert.equal(dashboardChanged({...s,serverTime:86409999},{...s,serverTime:86410001}),true);
+ const pre=Date.parse("2026-12-28T15:59:59Z");
+ assert.equal(dashboardChanged({...s,serverTime:pre},{...s,serverTime:pre+2000}),true);
 });
