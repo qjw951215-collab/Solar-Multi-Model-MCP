@@ -36,7 +36,7 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
   const verify=tag=>{
    if(d().documentElement.scrollWidth>w+1)throw Error(tag+' page overflow '+w);
    for(const n of all('header,section,article,.model-row,.orbit-head,summary,.call,.navigation,.metrics,.hero-head h1,.settings-card,.model-list,.tag,.quota-reset-row,.quota-reset-value,.paid-quota-row,.paid-quota-list')){
-    if(n.offsetWidth&&n.scrollWidth>n.clientWidth+2)throw Error(tag+' '+w+' overflow '+n.className+' '+n.scrollWidth+'/'+n.clientWidth);
+    if(n.offsetWidth&&n.scrollWidth>n.clientWidth+2)throw Error(tag+' '+w+' overflow '+n.tagName+' '+n.className+' parent='+n.parentElement.className+' '+n.scrollWidth+'/'+n.clientWidth+' '+n.outerHTML.slice(0,180));
    }
   };
   if(one('.quota-reset-card')||!one('.planet')||one('.topology').open||one('.spend')||!one('.sf-balance')||!one('.sf-balance').innerText.includes('12.3456')||!one('.focus-stream .call').innerText.includes('调用中')||!one('.focus-stream .call').innerText.includes('GPT'))throw Error('overview '+w+' '+d().body.innerText.slice(0,160)+' '+(el.contentWindow.failure||''));
