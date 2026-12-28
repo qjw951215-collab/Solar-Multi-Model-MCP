@@ -1,3 +1,4 @@
+import {sfTestMessage} from "../lib/siliconflow.mjs";
 import {siriVoiceCandidates,siriVoiceReply,siriVoiceUnavailable} from "../lib/siri-voice.mjs";
 import {siriGoogleDiagnostic} from "../lib/google-diagnostics.mjs";
 import {clientFamily} from '../lib/client-display.mjs';
@@ -198,7 +199,7 @@ const defaultHandler={async fetch(req,env){
   const internal=withOwner(new Request(new URL('/mcp',req.url),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'ask_model',arguments:{model,prompt:'Reply only OK'}}})}));
   const result=await (await monitoredMcp(internal,{...state.env,INTERNAL_SMOKE_MAX_TOKENS:8},fetch,undefined,'solar')).json();
   const ok=!result.error&&result.result&&!result.result.isError;
-  return html('硅基流动测试','<h1>'+model+'</h1><p>'+(ok?'已收到有效模型响应':'未收到有效响应，请查看监控记录')+'</p><a href="/setup">返回配置</a>');
+  return html('硅基流动测试','<h1>'+model+'</h1><p>'+(ok?'已收到有效模型响应':sfTestMessage(result))+'</p><a href="/setup">返回配置</a>');
  }
  if(path==='/setup/save'&&m==='POST'){
   if(!await session(req,env))return respond('Unauthorized',401);
