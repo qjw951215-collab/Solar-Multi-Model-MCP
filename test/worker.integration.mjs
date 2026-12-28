@@ -199,5 +199,22 @@ try{
  const nimResult=await nimCall.json();assert.equal(JSON.parse(nimResult.result.content[0].text).answer,'OK');assert.equal(mockCalls,beforeNim+1);
  const nimStatus=await modelStatus();assert.equal(nimStatus.nim_inkling_small.health.last_status,'ok');assert.equal(nimStatus.nim_inkling_small.budget.tokens,5);
  assert.ok(!JSON.stringify(nimResult).includes('private reasoning'));
+ // Owner-only SiliconFlow diagnostic comparison: no live inference or budget changes.
+ const sfCreds={...creds,provider:'siliconflow',key:'sk-synthetic-siliconflow-test-not-real',paid:'yes'};
+ assert.match((await post('/setup/save',sfCreds,{cookie:sess,Origin:origin})).headers.get('location'),/saved/);
+ assert.equal((await updateRoute('sf_glm',true,true)).status,200);
+ const sfHeaders={cookie:sess,Origin:origin},beforeSF=mockCalls;
+ const sfProbe=(mode,headers=sfHeaders)=>post('/setup/sf-test',{model:'sf_glm',...(mode?{test_mode:mode}:{})},headers);
+ assert.match(await(await r('/setup',{headers:{cookie:sess}})).text(),/128 Token/);
+ assert.equal((await sfProbe('normal',{Origin:origin})).status,403);
+ assert.equal((await sfProbe('unexpected')).status,400);
+ assert.equal(mockCalls,beforeSF);
+ // Preseed only the mock D1 with a fresh 429; both modes must stop locally.
+ await db.prepare("INSERT INTO route_health(route_id,consecutive_failures,last_status,last_error_code,cooldown_until,updated_at) VALUES('sf_glm',1,'rate_limited',429,?,?)").bind(Date.now()+600000,Date.now()).run();
+ assert.match(await(await sfProbe()).text(),/冷却/);
+ assert.match(await(await sfProbe('normal')).text(),/冷却/);
+ assert.equal(mockCalls,beforeSF);
+ const sfLedger=await db.prepare("SELECT COUNT(*) n FROM solar_sf_cost WHERE route='sf_glm'").first();
+ assert.equal(sfLedger.n,0);
  console.log('Worker integration passed: owner login, D1, OAuth DCR/PKCE, CSRF, authenticated MCP, unauthorized denial, monitor, provider settings encryption/auth/toggles/restore/corruption, no external model calls.');
 }finally{await mf.dispose()}

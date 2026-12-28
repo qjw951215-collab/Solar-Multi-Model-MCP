@@ -193,11 +193,13 @@ const defaultHandler={async fetch(req,env){
  }
  if(path==='/setup/sf-test'&&m==='POST'){
   if(!await session(req,env)||req.headers.get('Origin')!==url.origin)return respond('Forbidden',403);
-  const model=(await form(req)).get('model');
+  const testForm=await form(req),model=testForm.get('model'),mode=testForm.get('test_mode')??'short';
+  if(!['short','normal'].includes(mode))return respond('Invalid test mode',400);
+  const cap=mode==='normal'?128:8,prompt=mode==='normal'?'Explain in two short sentences why the sky looks blue.':'Reply only OK';
   if(!['sf_qwen3_8b','sf_kimi_26','sf_kimi_code','sf_glm','sf_glm_flash','sf_deepseek','sf_qwen'].includes(model))return respond('Invalid model',400);
   const state=await loadProviderSettings(env);
-  const internal=withOwner(new Request(new URL('/mcp',req.url),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'ask_model',arguments:{model,prompt:'Reply only OK'}}})}));
-  const result=await (await monitoredMcp(internal,{...state.env,INTERNAL_SMOKE_MAX_TOKENS:8},fetch,undefined,'solar')).json();
+  const internal=withOwner(new Request(new URL('/mcp',req.url),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'ask_model',arguments:{model,prompt}}})}));
+  const result=await (await monitoredMcp(internal,{...state.env,INTERNAL_SMOKE_MAX_TOKENS:cap},fetch,undefined,'solar')).json();
   const ok=!result.error&&result.result&&!result.result.isError;
   return html('硅基流动测试','<h1>'+model+'</h1><p>'+(ok?'已收到有效模型响应':sfTestMessage(result))+'</p><a href="/setup">返回配置</a>');
  }
