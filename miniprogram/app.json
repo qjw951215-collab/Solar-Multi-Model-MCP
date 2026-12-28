@@ -1,8 +1,0 @@
-{
-  "pages":["pages/index/index"],
-  "window":{"navigationBarTitleText":"SolarOS 1.0","navigationBarBackgroundColor":"@navBg","navigationBarTextStyle":"@navText","backgroundColor":"@bg","backgroundTextStyle":"@bgText"},
-  "darkmode":true,
-  "themeLocation":"theme.json",
-  "style":"v2",
-  "sitemapLocation":"sitemap.json"
-}
