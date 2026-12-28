@@ -8,7 +8,7 @@ const providers={
  groq:"groq","groq 免费层":"groq",cloudflare:"cloudflare","cloudflare workers ai":"cloudflare",
  openrouter:"openrouter","openrouter 免费模型":"openrouter",
  amd:"amd","amd radeon cloud":"amd",nvidia:"nvidia","nvidia nim":"nvidia",
- orcarouter:"orcarouter"
+ aihubmix:"aihubmix",orcarouter:"orcarouter"
 };
 const routeFamilies={
  gemini:"gemini",gemini_helium:"gemini",gemini_hydrogen:"gemini",doubao:"coze",

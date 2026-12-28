@@ -1,3 +1,5 @@
+import {hubActive,hubModels,hubConfigured,validHubKey,hubChat} from '../lib/aihubmix.mjs';
+import {recordRouteOutcome} from '../lib/route-health.mjs';
 import {isDuplicate} from "../lib/selection.mjs";
 /**
  * Independent Worker only. Provider credentials in D1 are encrypted using AES-GCM;
@@ -8,6 +10,7 @@ import {freeSF,paidSF,schema} from '../lib/siliconflow.mjs';
 import { validSiliconFlowKey, modelsStatus, extraFreeModels, validAMDKey, validNVIDIAKey } from '../lib/config-schema.mjs';
 const enc=new TextEncoder(), dec=new TextDecoder();
 const defs={
+ aihubmix:{label:'AIHubMix 推理时代',key:'AIHUBMIX_API_KEY',flags:['AIHUBMIX_CONFIRMED'],models:Object.keys(hubModels),rule:'确认已手动充值、关闭自动充值、专用密钥仅允许这些同型号。可使用已充值余额按量付费；仅在真实同型号测试成功后替换原接口。',url:'https://console.aihubmix.com/token?lang=zh-CN'},
  gemini:{label:'Google AI Studio',key:'GEMINI_API_KEY',flags:['GEMINI_FREE_TIER_CONFIRMED'],models:['gemini','gemma_26','gemini_helium','gemini_hydrogen'],rule:'确认密钥来自 Google AI Studio 免费项目，未启用计费。',url:'https://aistudio.google.com/api-keys'},
  nim:{label:'NVIDIA NIM 官方直连',key:'NVIDIA_API_KEY',flags:['NVIDIA_DIRECT_FREE_CONFIRMED'],models:['nim_bolt','nim_ultra','nim_lightning','nim_super_vl','nim_minimax_m31','nim_step5','nim_inkling_small','nim_inkling_mini','nim_nano_omni'],rule:'确认已加入免费的 NVIDIA Developer Program，使用官方 API Catalog 免费原型端点。仅本人非生产开发、学习和评估，不共享，不提交个人或机密信息；服务可能限流或下架，不启用付费。',url:'https://build.nvidia.com/nvidia/nemotron-3.5-bolt-e4b'},
  ark:{label:'火山方舟 / 豆包',key:'ARK_API_KEY',flags:['ARK_FREE_ONLY_CONFIRMED','ARK_LIMIT_400000_CONFIRMED'],models:['doubao'],rule:'确认 Coze-2.2-Turbo 已设累计 400,000 Token 硬上限且仍在一次性免费推理额度内（非每日重置）；不充值，不开启联网。',url:'https://console.volcengine.com/ark'},
@@ -43,8 +46,9 @@ function validateRecord(id,value){
  if(value.account!==undefined&&(!defs[id].account||!validAccount(value.account)))throw Error('invalid_record');
  if(value.confirmed!==undefined&&typeof value.confirmed!=='boolean')throw Error('invalid_record');
  if(value.paid!==undefined&&(id!=='siliconflow'||typeof value.paid!=='boolean'))throw Error('invalid_record');
+ if(value.verified!==undefined&&(id!=='aihubmix'||!Array.isArray(value.verified)||value.verified.some(x=>!Object.hasOwn(hubModels,x))||new Set(value.verified).size!==value.verified.length))throw Error('invalid_record');
  if(value.nvidia!==undefined&&(id!=='openrouter'||typeof value.nvidia!=='boolean'))throw Error('invalid_record');
- for(const k of Object.keys(value))if(!['enabled','key','account','confirmed','nvidia','paid'].includes(k))throw Error('invalid_record');
+ for(const k of Object.keys(value))if(!['enabled','key','account','confirmed','nvidia','paid','verified'].includes(k))throw Error('invalid_record');
  return value;
 }
 async function open(env,id,row){
@@ -97,6 +101,7 @@ export async function loadProviderSettings(env){
    if(!value.enabled)for(const flag of d.flags)merged[flag]='false';
    else if(value.confirmed===true){
     for(const flag of d.flags)merged[flag]='true';
+    if(id==='aihubmix')merged.AIHUBMIX_VERIFIED_IDS=value.verified??[];
     if(id==='siliconflow')merged.SILICONFLOW_PAID_CONFIRMED=value.paid===true?'true':'false';
     if(id==='ark')merged.ARK_FREE_ONLY_CONFIRMED='false'; // require the 400k hard limit
     if(id==='openrouter')merged.NVIDIA_TRIAL_TERMS_CONFIRMED=value.nvidia===true?'true':'false';
@@ -111,13 +116,13 @@ export async function loadProviderSettings(env){
 export function publicProviderStatus(state){
  const statuses=modelsStatus(state.env);
  return Object.entries(defs).map(([id,d])=>{
-  const models=d.models.filter(key=>!isDuplicate(key,state.env));
+  const models=d.models.filter(key=>!isDuplicate(key,state.env)&&(id==='aihubmix'?hubActive(state.env,key):!hubActive(state.env,key)));
   const setting=state.settings[id];const configured=typeof state.env[d.key]==='string'&&state.env[d.key].length>10&&(!d.account||validAccount(state.env[d.account]));
   return {id,label:d.label,rule:d.rule,url:d.url,configured,source:setting?.corrupt?'加密配置损坏（已隔离）':setting?.value?.key?'网页加密配置':configured?'原部署密钥':'无密钥',
-   enabled:models.some(k=>statuses[k].ready===true),managed:!!setting,corrupt:setting?.corrupt===true,updatedAt:setting?.updatedAt??null,
+   enabled:id==='aihubmix'?hubConfigured(state.env):models.some(k=>statuses[k].ready===true),managed:!!setting,corrupt:setting?.corrupt===true,updatedAt:setting?.updatedAt??null,
    paid:id==='siliconflow'&&state.env.SILICONFLOW_PAID_CONFIRMED==='true',
    nvidia:id==='openrouter'&&state.env.NVIDIA_TRIAL_TERMS_CONFIRMED==='true',
-   models:models.map(k=>({name:extraFreeModels[k]?.label??({gemini:'Gemini 3.5 Flash-Lite',doubao:'豆包 Coze-2.2-Turbo',deepseek:'DeepSeek V4.1 Flash'})[k],configured:statuses[k].configured,ready:statuses[k].ready}))};
+   verified:id==='aihubmix'?(state.env.AIHUBMIX_VERIFIED_IDS??[]):undefined,models:models.map(k=>({name:extraFreeModels[k]?.label??({gemini:'Gemini 3.5 Flash-Lite',doubao:'豆包 Coze-2.2-Turbo',deepseek:'DeepSeek V4.1 Flash'})[k],configured:statuses[k].configured,ready:statuses[k].ready}))};
  });
 }
 export async function applyProviderChange(env,form){
@@ -139,12 +144,13 @@ export async function applyProviderChange(env,form){
   if(corrupt&&d.account&&!account)return {ok:false,reason:'invalid_account'};
   if(supplied&&(!validKey(supplied)||(id==='amd'&&!validAMDKey(supplied))||(id==='nim'&&!validNVIDIAKey(supplied))))return {ok:false,reason:'invalid_key'};
   if(account&&(!d.account||!validAccount(account)))return {ok:false,reason:'invalid_account'};
-  if(supplied)updated.key=supplied;
+  if(supplied){if(id==='aihubmix'&&supplied!==updated.key)updated.verified=[];updated.key=supplied;}
   if(d.account&&account)updated.account=account;
   if(!validKey(updated.key??env[d.key]))return {ok:false,reason:'missing_key'};
   if(id==='nim'&&!validNVIDIAKey(updated.key??env[d.key]))return {ok:false,reason:'invalid_key'};
   if(id==='amd'&&!validAMDKey(updated.key??env[d.key]))return {ok:false,reason:'invalid_key'};
   if(d.account&&!validAccount(updated.account??env[d.account]))return {ok:false,reason:'invalid_account'};
+  if(id==='aihubmix'&&!validHubKey(updated.key??env[d.key]))return {ok:false,reason:'invalid_key'};
   if(id==='siliconflow'){
    if(!validSiliconFlowKey(updated.key??env[d.key]))return {ok:false,reason:'invalid_key'};
    updated.paid=form.get('paid')==='yes';
@@ -157,4 +163,33 @@ export async function applyProviderChange(env,form){
  const data=await seal(env,id,updated);
  await env.DB.prepare('INSERT INTO solar_provider_settings (provider, iv, ciphertext, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(provider) DO UPDATE SET iv=excluded.iv, ciphertext=excluded.ciphertext, updated_at=excluded.updated_at').bind(id,data.iv,data.ciphertext,Date.now()).run();
  return {ok:true};
+}
+
+// Session-authenticated, owner-triggered smoke checks. Each fixed model receives
+// one short question; no keys, prompts, responses or arbitrary upstream IDs are stored.
+// Success alone migrates the logical route. A failed test leaves its old provider intact.
+export async function testHubModels(env,ids,fetcher=fetch){
+ const state=await loadProviderSettings(env),record=state.settings.aihubmix;
+ if(!state.editable||!hubConfigured(state.env)||!record?.value?.key||!Array.isArray(ids)||ids.length<1||ids.length>4||new Set(ids).size!==ids.length||ids.some(id=>!Object.hasOwn(hubModels,id)))return {ok:false,reason:'invalid_test'};
+ const key=state.env.AIHUBMIX_API_KEY;
+ const results=[];
+ // Bound parallelism; callers never issue tests in a normal monitoring request.
+ for(const id of ids){
+  const result=await hubChat({id,key,prompt:'Reply exactly OK.',maxTokens:128,fetcher,timeoutMs:20000});
+  const ok=!result.error&&typeof result.answer==='string'&&result.answer.trim().toUpperCase()==='OK';
+  results.push({id,model:hubModels[id],ok,usage:result.usage??null,error:ok?null:result.error??'未收到预期短答'});
+  if(result.httpStatus===402)break;
+ }
+ const fresh=await loadProviderSettings(env),current=fresh.settings.aihubmix;
+ if(!hubConfigured(fresh.env)||fresh.env.AIHUBMIX_API_KEY!==key||!current)return {ok:false,reason:'settings_changed',results};
+ const previously=new Set(current.value.verified??[]),verified=[...new Set([...previously,...results.filter(x=>x.ok).map(x=>x.id)])];
+ const value={...current.value,verified},sealed=await seal(env,'aihubmix',value);
+ const saved=await env.DB.prepare('UPDATE solar_provider_settings SET iv=?,ciphertext=?,updated_at=? WHERE provider=? AND updated_at=?').bind(sealed.iv,sealed.ciphertext,Date.now(),'aihubmix',current.updatedAt).run();
+ if(Number(saved.meta?.changes??saved.changes??0)!==1)return {ok:false,reason:'settings_changed',results};
+ // A new backend has different health; do not inherit the retired route cooldown.
+ for(const id of verified)if(!previously.has(id)){
+  await env.DB.prepare('DELETE FROM route_health WHERE route_id=?').bind(id).run().catch(()=>{});
+  await recordRouteOutcome(env.DB,id,200,true).catch(()=>{});
+ }
+ return {ok:true,results,verified};
 }

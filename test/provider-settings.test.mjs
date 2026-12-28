@@ -6,21 +6,21 @@ import {loadProviderSettings,applyProviderChange,publicProviderStatus,providerDe
 import {modelsStatus} from '../lib/gemini-mcp.mjs';
 const fake='test-only-key-not-a-real-credential';
 function fixture(){
- const sqlite=new DatabaseSync(':memory:');sqlite.exec('CREATE TABLE solar_provider_settings(provider TEXT PRIMARY KEY,iv TEXT NOT NULL,ciphertext TEXT NOT NULL,updated_at INTEGER NOT NULL)');
+ const sqlite=new DatabaseSync(':memory:');sqlite.exec('CREATE TABLE solar_provider_settings(provider TEXT PRIMARY KEY,iv TEXT NOT NULL,ciphertext TEXT NOT NULL,updated_at INTEGER NOT NULL); CREATE TABLE route_health(route_id TEXT PRIMARY KEY,consecutive_failures INTEGER,last_status TEXT,last_error_code INTEGER,cooldown_until INTEGER,updated_at INTEGER)');
  const DB={prepare(sql){let args=[];const stmt=sqlite.prepare(sql);return {bind(...v){args=v;return this},async all(){return {results:stmt.all(...args)}},async first(){return stmt.get(...args)},async run(){return stmt.run(...args)}}}};
  const env={DB,MCP_SETTINGS_ENCRYPTION_KEY:randomBytes(32).toString('hex'),GEMINI_API_KEY:fake+'-original',GEMINI_FREE_TIER_CONFIRMED:'true'};
  return {sqlite,env};
 }
 const form=(provider,options={})=>new URLSearchParams({provider,action:'save',confirmed:'yes',key:fake,...options});
-test('all ten provider keys map to exactly their existing model groups; provider confirmations stay isolated',async()=>{
+test('all provider keys map to exactly their existing model groups; provider confirmations stay isolated',async()=>{
  const {sqlite,env}=fixture();
  try{
   for(const id of Object.keys(providerDefinitions)){
-   const opts=id==='siliconflow'?{key:'sk-'+fake,paid:'yes'}:id==='cloudflare'?{account:'a'.repeat(32)}:id==='openrouter'?{nvidia:'yes'}:id==='amd'?{key:'rc-'+fake}:id==='nim'?{key:'nvapi-'+fake}:{};
+   const opts=id==='aihubmix'?{key:'sk-'+fake}:id==='siliconflow'?{key:'sk-'+fake,paid:'yes'}:id==='cloudflare'?{account:'a'.repeat(32)}:id==='openrouter'?{nvidia:'yes'}:id==='amd'?{key:'rc-'+fake}:id==='nim'?{key:'nvapi-'+fake}:{};
    assert.deepEqual(await applyProviderChange(env,form(id,opts)),{ok:true});
   }
   const state=await loadProviderSettings(env),status=modelsStatus(state.env),pub=publicProviderStatus(state);
-  assert.equal(pub.length,10);assert.equal(pub.flatMap(x=>x.models).length,53);assert.equal(pub.flatMap(x=>x.models).filter(m=>m.ready).length,53);
+  assert.equal(pub.length,11);assert.equal(pub.flatMap(x=>x.models).length,53);assert.equal(pub.flatMap(x=>x.models).filter(m=>m.ready).length,53);
   const visible=publicProviderStatus({...state,env:{...state.env,SOLAR_SF_PRIORITY:"paid"}});
   assert.equal(visible.flatMap(x=>x.models).length,44);assert.equal(visible.find(p=>p.id==="siliconflow").models.length,12);
   assert.ok(!JSON.stringify(pub).includes(fake));assert.equal(state.env.ARK_LIMIT_400000_CONFIRMED,'true');assert.equal(state.env.ARK_FREE_ONLY_CONFIRMED,'false');
@@ -73,4 +73,30 @@ test('current SiliconFlow key format survives encrypted storage, no paid opt-in 
   assert.equal(models.sf_kimi_26.ready,false);
   assert.ok(!JSON.stringify(publicProviderStatus(current)).includes(key));
  }finally{sqlite.close()}
+});
+test('AIHubMix saves no credentials in status, migrates only successful same-model tests, and old models survive failed tests',async()=>{
+ const {sqlite,env}=fixture();
+ try{
+  await applyProviderChange(env,form('ark'));
+  const {testHubModels}=await import('../worker/provider-settings.mjs');
+  assert.deepEqual(await applyProviderChange(env,form('aihubmix',{key:'sk-'+fake})),{ok:true});
+  let state=await loadProviderSettings(env);
+  assert.equal(modelsStatus(state.env).gemini.provider,undefined);
+  const result=await testHubModels(env,['gemini','doubao'],async(url,init)=>{
+   const model=JSON.parse(init.body).model;
+   assert.equal(url,'https://aihubmix.com/v1/chat/completions');
+   return model==='gemini-3.5-flash-lite'?Response.json({model,choices:[{message:{content:'OK'}}]}):new Response('fail',{status:429});
+  });
+  assert.equal(result.ok,true);assert.deepEqual(result.verified,['gemini']);assert.deepEqual(result.results.map(x=>x.ok),[true,false]);
+  state=await loadProviderSettings(env);
+  assert.equal(modelsStatus(state.env).gemini.provider,'AIHubMix');
+  assert.equal(modelsStatus(state.env).doubao.provider,'火山方舟');
+  const pub=publicProviderStatus(state);
+  assert.equal(pub.find(p=>p.id==='aihubmix').models.length,1);
+  assert.equal(pub.find(p=>p.id==='gemini').models.length,3);
+  assert.ok(!JSON.stringify(pub).includes(fake));
+  // Key replacement resets the independently verified migration set.
+  await applyProviderChange(env,form('aihubmix',{key:'sk-'+fake+'-2'}));
+  assert.equal(modelsStatus((await loadProviderSettings(env)).env).gemini.provider,undefined);
+ }finally{sqlite.close();}
 });
