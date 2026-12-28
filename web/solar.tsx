@@ -5,6 +5,7 @@ import {brandUri,brandInitials,modelMarks,providerMark,clientMark} from "./brand
 import {routes} from "../lib/config-schema.mjs";
 import {modelGroups,orbitPrimary,orbitFleet} from "../lib/orbit-primary.mjs";
 import {mergeMonitorSnapshot,observedActive,modelDisplayState,summaryInterval,liveInterval} from "./monitor-state.mjs";
+import {fixedQuotaRows} from "./quota-reset.mjs";
 type Budget={usageOnly?:boolean;unlimited?:boolean;utcDay:string;maxCalls:number|null;maxTokens:number|null;calls:number;tokens:number;callsRemaining:number|null;tokensRemaining:number|null;exhausted:boolean;warning:boolean};
 type Model={tool:string;model:string;label:string;short:string;provider:string;group:string;configured:boolean;keyConfigured?:boolean;ownerEnabled?:boolean;enabledByTier?:boolean;tierOptIn?:boolean;siriSelectable?:boolean;paid?:boolean;tier?:string;state?:string;health?:{cooldown_seconds:number;last_status?:string|null;consecutive_failures?:number;updated_at?:number|null};budget?:Budget};
 type Event={client_family?:string;id:string;tool:string;model:string;provider:string;state:string;started_at:number;updated_at:number;dispatched:number;duration_ms:number|null;input_tokens:number|null;output_tokens:number|null;cost_usd:number|null;error_code:string|null};
@@ -67,6 +68,29 @@ function QuotaRow({q}:{q:Quota}){
  <small>{q.note}</small><a href={q.url} target="_blank" rel="noreferrer">官方额度 ↗</a></div>
  </details>;
 }
+// Calendar countdowns are derived from the most recent server timestamp.
+ // No additional polling, model calls or inferred balances.
+function DailyQuotaResets({data}:{data:QuotaData}){
+ const [now,setNow]=useState(data.serverTime);
+ useEffect(()=>{
+  const received=Date.now();
+  const tick=()=>setNow(data.serverTime+Math.max(0,Date.now()-received));
+  tick();const interval=window.setInterval(()=>{if(document.visibilityState==="visible")tick()},1000);
+  document.addEventListener("visibilitychange",tick);
+  return()=>{clearInterval(interval);document.removeEventListener("visibilitychange",tick)};
+ },[data.serverTime]);
+ const rows=fixedQuotaRows(data.providers,now);
+ if(!rows.length)return null;
+ return <section className="surface quota-reset-card" aria-label="每日固定额度重置">
+  <div className="section-head"><div><h2>每日额度重置</h2><p>北京时间 · 官方计划时间</p></div><span className="reset-clock-label">倒计时</span></div>
+  <div className="quota-reset-list">{rows.map(({provider:q,reset})=><div className="quota-reset-row" data-reset-provider={q.id} key={q.id}>
+   <BrandBadge provider={q.provider} compact/>
+   <div className="quota-reset-name"><a href={reset.source} target="_blank" rel="noreferrer"><b>{q.provider}</b></a><small>{reset.scope}{q.state==="disabled"?" · 当前不可用":""}</small></div>
+   <div className="quota-reset-value"><time dateTime={new Date(reset.nextAt).toISOString()} title={reset.beijingDate+" "+reset.beijingTime+"（北京时间）"}>每日 {reset.beijingTime}</time><strong role="timer" aria-live="off">{reset.countdown}</strong></div>
+  </div>)}</div>
+  <small className="reset-disclaimer">Gemini 随美国太平洋时区自动调整夏令时。倒计时仅表示计划重置，不代表额度已恢复或模型可用。</small>
+ </section>;
+}
 function QuotaPanel({paused,children}:{paused:boolean;children:React.ReactNode}){
  const [data,setData]=useState<QuotaData|null>(null),[loading,setLoading]=useState(false),[err,setErr]=useState("");
  const refresh=useCallback(async(signal?:AbortSignal)=>{setLoading(true);try{const r=await fetch("/api/quotas",{credentials:"same-origin",cache:"no-store",signal});if(!r.ok)throw Error(r.status===401?"请先登录":"额度读取失败 "+r.status);const v=await r.json();if(!signal?.aborted){setData(v);setErr("")}}catch(e){if(!signal?.aborted)setErr(e instanceof Error?e.message:"额度读取失败")}finally{if(!signal?.aborted)setLoading(false)}},[]);
@@ -76,7 +100,7 @@ function QuotaPanel({paused,children}:{paused:boolean;children:React.ReactNode})
  <div className="section-head"><div><h2>额度</h2><p>按提供商查看用量和剩余额度</p></div><button disabled={loading} onClick={()=>void refresh()}>{loading?"读取中…":"刷新"}</button></div>
  {children}
  {err&&<p className="alert" role="alert">{err}；{data?"下方为上次快照。":"余额未知。"}</p>}
- {data?<><div className="surface quota-list">{ordered.map(q=><QuotaRow key={q.id} q={q}/>)}</div><p className="page-note">更新 {clock(data.serverTime)} · 只读查询，不调用模型。Token、次数、点数不可相加；本地统计不是账户剩余。</p></>:<p className="empty">{loading?"正在读取提供商余额…":"点击刷新额度。"}</p>}
+ {data?<><DailyQuotaResets data={data}/><div className="surface quota-list">{ordered.map(q=><QuotaRow key={q.id} q={q}/>)}</div><p className="page-note">更新 {clock(data.serverTime)} · 只读查询，不调用模型。Token、次数、点数不可相加；本地统计不是账户剩余。</p></>:<p className="empty">{loading?"正在读取提供商余额…":"点击刷新额度。"}</p>}
  </section>;
 }
 function ModelDetail({m,e,onClose,onHistory,onRefresh,onToggle,pending}:{m:Model;e?:Event;onClose:()=>void;onHistory:()=>void;onRefresh:()=>Promise<unknown>;onToggle:()=>void;pending:boolean}){
