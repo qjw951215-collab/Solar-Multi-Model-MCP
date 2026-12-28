@@ -131,8 +131,8 @@ function Details({children,close}:{children:React.ReactNode;close:()=>void}){
 const stamp=(v:number)=>new Date(v).toLocaleDateString("zh-CN",{month:"2-digit",day:"2-digit"})+" "+clock(v);
 export default function Solar(){
  const [provider,setProvider]=useState(""),[availability,setAvailability]=useState(""),[pageSize,setPageSize]=useState(25);
- useEffect(()=>setPageSize(25),[filter,historyModel,tab]);
  const [data,setData]=useState<Snapshot|null>(null),[online,setOnline]=useState(false),[paused,setPaused]=useState(false),[error,setError]=useState(""),[selected,setSelected]=useState(""),[tab,setTab]=useState<Tab>("overview"),[filter,setFilter]=useState("all"),[historyModel,setHistoryModel]=useState(""),[search,setSearch]=useState(""),[expanded,setExpanded]=useState<Record<string,boolean>>({stable:true}),[pending,setPending]=useState(""),[toggleError,setToggleError]=useState(""),[copyState,setCopyState]=useState(""),[settingsPending,setSettingsPending]=useState(false),[settingsError,setSettingsError]=useState("");
+ useEffect(()=>setPageSize(25),[filter,historyModel,tab]);
  const [centerMode,setCenterMode]=useState(()=>{try{const v=localStorage.getItem("solar-center-mode")??"auto";return v==="auto"||Object.hasOwn(clientLabels,v)&&!["other","multi"].includes(v)?v:"auto"}catch{return "auto"}});
  const selectCenter=(v:string)=>{setCenterMode(v);try{localStorage.setItem("solar-center-mode",v)}catch{}};
  const view=tab==="history"?"history":"summary";

@@ -20,7 +20,9 @@ test('all ten provider keys map to exactly their existing model groups; provider
    assert.deepEqual(await applyProviderChange(env,form(id,opts)),{ok:true});
   }
   const state=await loadProviderSettings(env),status=modelsStatus(state.env),pub=publicProviderStatus(state);
-  assert.equal(pub.length,10);assert.equal(pub.flatMap(x=>x.models).length,48);assert.equal(pub.flatMap(x=>x.models).filter(m=>m.ready).length,48);
+  assert.equal(pub.length,10);assert.equal(pub.flatMap(x=>x.models).length,53);assert.equal(pub.flatMap(x=>x.models).filter(m=>m.ready).length,53);
+  const visible=publicProviderStatus({...state,env:{...state.env,SOLAR_SF_PRIORITY:"paid"}});
+  assert.equal(visible.flatMap(x=>x.models).length,48);assert.equal(visible.find(p=>p.id==="siliconflow").models.length,12);
   assert.ok(!JSON.stringify(pub).includes(fake));assert.equal(state.env.ARK_LIMIT_400000_CONFIRMED,'true');assert.equal(state.env.ARK_FREE_ONLY_CONFIRMED,'false');
   assert.equal(state.env.CLOUDFLARE_ACCOUNT_ID,'a'.repeat(32));assert.equal(status.doubao.ready,true);
   for(const row of sqlite.prepare('SELECT * FROM solar_provider_settings').all())assert.ok(!JSON.stringify(row).includes(fake));

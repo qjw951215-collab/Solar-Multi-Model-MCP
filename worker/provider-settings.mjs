@@ -1,3 +1,4 @@
+import {isDuplicate} from "../lib/selection.mjs";
 /**
  * Independent Worker only. Provider credentials in D1 are encrypted using AES-GCM;
  * neither browser reads nor MCP responses expose credentials. Worker secrets remain
@@ -110,12 +111,13 @@ export async function loadProviderSettings(env){
 export function publicProviderStatus(state){
  const statuses=modelsStatus(state.env);
  return Object.entries(defs).map(([id,d])=>{
+  const models=d.models.filter(key=>!isDuplicate(key,state.env));
   const setting=state.settings[id];const configured=typeof state.env[d.key]==='string'&&state.env[d.key].length>10&&(!d.account||validAccount(state.env[d.account]));
   return {id,label:d.label,rule:d.rule,url:d.url,configured,source:setting?.corrupt?'加密配置损坏（已隔离）':setting?.value?.key?'网页加密配置':configured?'原部署密钥':'无密钥',
-   enabled:d.models.some(k=>statuses[k].ready===true),managed:!!setting,corrupt:setting?.corrupt===true,updatedAt:setting?.updatedAt??null,
+   enabled:models.some(k=>statuses[k].ready===true),managed:!!setting,corrupt:setting?.corrupt===true,updatedAt:setting?.updatedAt??null,
    paid:id==='siliconflow'&&state.env.SILICONFLOW_PAID_CONFIRMED==='true',
    nvidia:id==='openrouter'&&state.env.NVIDIA_TRIAL_TERMS_CONFIRMED==='true',
-   models:d.models.map(k=>({name:extraFreeModels[k]?.label??({gemini:'Gemini 3.5 Flash-Lite',doubao:'豆包 Coze-2.2-Turbo',deepseek:'DeepSeek V4.1 Flash'})[k],configured:statuses[k].configured,ready:statuses[k].ready}))};
+   models:models.map(k=>({name:extraFreeModels[k]?.label??({gemini:'Gemini 3.5 Flash-Lite',doubao:'豆包 Coze-2.2-Turbo',deepseek:'DeepSeek V4.1 Flash'})[k],configured:statuses[k].configured,ready:statuses[k].ready}))};
  });
 }
 export async function applyProviderChange(env,form){

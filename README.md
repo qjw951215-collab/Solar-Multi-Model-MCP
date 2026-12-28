@@ -97,7 +97,7 @@ npm start
 | `cross_check` | `{"prompt":"非敏感问题","targets":["gemini","qwen_38"],"max_models":2}`：仅 2–3 个不同提供商的可用主力模型，比较回答 |
 
 ## 硅基流动优先
-Worker 的 `SOLAR_SF_PRIORITY=paid` 仅在已确认硅基流动免费和付费授权时生效。普通请求按同款映射，未覆盖的型号仍走原供应商。显式 provider 锁定原接口。已关闭或冷却的线路不会绕过保护，失败不重试。默认交叉验证只选一个硅基流动模型，其余来自其他供应商。
+Worker 的 `SOLAR_SF_PRIORITY=paid` 仅在已确认硅基流动免费和付费授权时生效。普通请求按同款映射，未覆盖的型号仍走原供应商。5 个旧入口从模型目录、监控、供应商设置和自动选模中移除，共保留 48 个入口。旧编号即使携带原 provider 也按下表转到硅基流动，可能产生费用。已关闭或冷却的线路不会绕过保护，失败不重试。默认交叉验证只选一个硅基流动模型，其余来自其他供应商。
 - deepseek → sf_deepseek
 - amd_hy → sf_hy_flash
 - amd_glm_53_flash → sf_glm_flash

@@ -14,12 +14,13 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
  const chrome=process.env.CHROME_BIN||'google-chrome';
  try{await run(chrome,['--version'])}catch{return t.skip('Chrome unavailable')}
  const dir=await mkdtemp(join(tmpdir(),'solar-ui-'));
- const models=monitorModels({MCP_ENABLED_TIERS:'all'}).map(m=>({...m,configured:true,state:'ready',health:{last_status:'ok'},budget:{calls:15,tokens:2345,usageOnly:true}}));
+ const models=monitorModels({MCP_ENABLED_TIERS:'all',SOLAR_SF_PRIORITY:'paid',SILICONFLOW_FREE_CONFIRMED:'true',SILICONFLOW_PAID_CONFIRMED:'true',DB:{}}).map(m=>({...m,configured:true,state:'ready',health:{last_status:'ok'},budget:{calls:15,tokens:2345,usageOnly:true}}));
+ assert.equal(models.length,48);assert.equal(models.some(m=>m.tool==='deepseek'),false);
  const now=Date.now(),events=models.map((m,i)=>({id:'test'+i,tool:m.tool+'_ask',provider:m.provider,model:m.model,state:'success',started_at:now-30000-i*1000,updated_at:now-i*1000,dispatched:1,duration_ms:230,input_tokens:128,output_tokens:31}));
  const snapshot={events,latest:events,activeEvents:[],serverTime:now,models,stats:{calls:207,success:192,errors:15,inputTokens:80310,outputTokens:11528,inputReported:1,outputReported:1},historyIncluded:true,settings:{legacyTools:false},siliconflow:{unlimited:true,pending:0,models:[{name:'Example',cost:.027,calls:2}]}};
  const quotas={providers:await providerQuotas({}),serverTime:now};
  const [js,css]=await Promise.all(['js','css'].map(ext=>readFile(new URL('../dist/app.'+ext,import.meta.url))));
- const frame='<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/app.css"><div id="root"></div><script type="module" src="/app.js"></script>';
+ const frame='<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/app.css"><div id="root"></div><script>window.onerror=m=>window.failure=m</script><script type="module" src="/app.js"></script>';
  const harness=`<!doctype html><meta charset="utf-8"><body><pre id="result">loading</pre><script>
  const wait=()=>new Promise(r=>setTimeout(r,80));
  async function check(w){
@@ -32,14 +33,14 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
     if(n.offsetWidth&&n.scrollWidth>n.clientWidth+2)throw Error(tag+' '+w+' overflow '+n.className);
    }
   };
-  if(!one('.planet')||one('.spend'))throw Error('overview '+w);
+  if(!one('.planet')||one('.spend'))throw Error('overview '+w+' '+d().body.innerText.slice(0,160)+' '+(el.contentWindow.failure||''));
   verify('home');one('.planet').dispatchEvent(new MouseEvent('click',{bubbles:true}));await wait();
   if(!one('dialog[open]'))throw Error('dialog');one('.selected-head button').click();await wait();
   for(const i of [1,2,3,4]){
    (i===4?one('.settings-link'):all('nav button')[i]).click();await wait();
    if(i===1){
     const p=one('[aria-label="供应商"]');p.value='SiliconFlow';p.dispatchEvent(new Event('change',{bubbles:true}));await wait();
-    if(all('.model-row').length<7||all('.model-row').some(n=>!n.innerText.includes('SiliconFlow')))throw Error('filter');
+    if(all('.model-row').length!==12||all('.model-row').some(n=>!n.innerText.includes('SiliconFlow')))throw Error('filter');
    }
    if(i===2){one('.spend summary').click();await wait();if(!one('.quota-row'))throw Error('quota')}
    if(i===3){one('.more').click();await wait();if(all('.history-item').length<=25)throw Error('history')}
