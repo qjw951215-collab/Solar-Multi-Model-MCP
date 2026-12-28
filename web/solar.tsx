@@ -171,8 +171,8 @@ export default function Solar(){
  {data?.siliconflow&&(tab==="quota"||tab==="overview")&&<section className="surface settings-card">
  <h3>硅基流动 · 付费预算</h3>
  <p>今日剩余 ¥{data.siliconflow.dayLeft.toFixed(4)} / 0.65　 本月剩余 ¥{data.siliconflow.monthLeft.toFixed(4)} / 20</p>
- {data.siliconflow.models.map(m=><p key={m.name}>{m.name} · 本月 {m.calls} 次 · 约 ¥{m.cost.toFixed(5)}</p>)}
- <small>北京时间 · 本地按标准价估算，含 {data.siliconflow.pending} 笔未结算预留。实际金额以供应商账单为准。</small>
+ {data.siliconflow.models.map(m=><p key={m.name}>{m.name} · 本月 {m.calls} 次请求 · 约 ¥{m.cost.toFixed(5)}</p>)}
+ <small>北京时间 · 按上报用量、缓存和低谷价估算，含 {data.siliconflow.pending} 笔未结算预留。实际金额以供应商账单为准。</small>
  </section>}
  {tab==="overview"&&<>
  <section className="hero surface"><div className="orbit-head"><div><p className="eyebrow">LIVE ORBIT</p><h2>{realActive.length?realActive.length+" 个模型调用中":recent?"响应返回":activeModels.length?"正在检查免费条件":data?"星系空闲":"连接中"}</h2><p>{activeModels.length?activeModels.slice(0,3).map(m=>m.short).join(" · "):recent?lastModel?.short+" · "+stateLabel(lastCompleted):"按可用性展示常用模型 · 真实调用才点亮"}</p></div><button onClick={()=>navigate("models")} className="text-button">{models.length||"—"} 个模型 ›</button></div>
