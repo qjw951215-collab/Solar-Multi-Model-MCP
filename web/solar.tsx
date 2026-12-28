@@ -49,7 +49,7 @@ function Icon({id}:{id:string}){
 // remain distinct even when a third-party router serves the model.
 function Mark({mark,label=""}:{mark:string|null;label?:string}){
  const uri=brandUri(mark);
- return uri?<img src={uri} alt="" draggable={false} decoding="async"/>:<span>{brandInitials(mark,label)}</span>;
+ return uri?<img src={uri} alt="" draggable={false} decoding="async" loading="lazy"/>:<span>{brandInitials(mark,label)}</span>;
 }
 const BrandBadge=memo(function BrandBadge({provider,route,lit=false,compact=false}:{provider:string;route?:string;lit?:boolean;compact?:boolean}){
  const {main,via}=route?modelMarks(route,provider):{main:providerMark(provider),via:null};
@@ -101,11 +101,11 @@ function FreeQuotaRow({q,onSaved,clock}:{q:Quota;clock:QuotaClockData;onSaved:(p
  const [expanded,setExpanded]=useState(false),hasReset=fixedQuotaRows([q],clock.serverTime).length>0;
  const live=q.state==="live",unit=units[q.unit??""]??"",local=q.local24h;
  const observed=local&&(local.inputTokens!=null||local.outputTokens!=null)?fmt((local.inputTokens??0)+(local.outputTokens??0))+" Token":"暂无已报告 Token";
- const primary=q.id==="siliconflow"&&q.localPaidBudget?.available&&q.localPaidBudget.dayLeft!=null?"¥"+q.localPaidBudget.dayLeft.toFixed(4):q.id==="siliconflow"&&q.state==="console"?"官方余额未知":live?qfmt(q.remaining,q.unit)+" "+unit:q.state==="limit_only"?qfmt(q.limit,q.unit)+" "+unit:q.state==="unconfigured"?"未配置":q.state==="disabled"?"未启用":q.state==="standby"?"备用":q.state==="unavailable"?"未知":q.state==="unprotected"?"非零美元限额":"查看官方";
+ const primary=q.id==="siliconflow"&&q.localPaidBudget?.available&&q.localPaidBudget.dayLeft!=null?"¥"+q.localPaidBudget.dayLeft.toFixed(4):q.id==="siliconflow"&&q.state==="console"?"官方余额未知":live?qfmt(q.remaining,q.unit)+" "+unit:q.state==="limit_only"?qfmt(q.limit,q.unit)+" "+unit:q.state==="unconfigured"?"未配置":q.state==="disabled"?"未启用":q.state==="standby"?"备用":q.state==="pending_live"?"待读取":q.state==="unavailable"?"未知":q.state==="unprotected"?"非零美元限额":"查看官方";
  return <details className="quota-row" data-quota-id={q.id} onToggle={e=>setExpanded(e.currentTarget.open)}>
  <summary><BrandBadge provider={q.provider}/><div><b>{q.provider}</b><small>{q.id==="siliconflow"&&q.localPaidBudget?q.localPaidBudget.unlimited?"按量计费 · 本地无上限":"本地今日预算 · 官方余额未知":live?"实际剩余":q.state==="limit_only"?"已确认上限 · 余额未知":"账户额度"}</small>{q.officialSnapshot&&<small>{q.officialSnapshot.stale?"官方上次核对":"官方今日已核对"}</small>}</div><strong className={live?"quota-live":q.state==="unprotected"?"quota-warn":""}>{primary}</strong><span className="chevron">›</span></summary>
  {live&&q.limit!=null&&q.limit>0&&<div className="quota-track" aria-label="剩余额度"><span style={{width:Math.max(0,Math.min(100,100*(q.remaining??0)/q.limit))+"%"}}/></div>}
- <div className="quota-detail"><small>{live?"总额 "+qfmt(q.limit,q.unit)+" "+unit+" · 已用 "+qfmt(q.used,q.unit):q.state==="limit_only"?"已确认上限 · 实际余额未知":q.state==="console"?"实时余额未开放给本服务":q.state==="unprotected"?"请确认零美元保护，否则禁止调用":q.state==="unavailable"?"未将未知余额显示为 0":""}{q.reset&&!hasReset?" · "+q.reset+" 重置":""}</small>
+ <div className="quota-detail"><small>{live?"总额 "+qfmt(q.limit,q.unit)+" "+unit+" · 已用 "+qfmt(q.used,q.unit):q.state==="limit_only"?"已确认上限 · 实际余额未知":q.state==="console"?"实时余额未开放给本服务":q.state==="pending_live"?"官方实时余额尚待读取":q.state==="unprotected"?"请确认零美元保护，否则禁止调用":q.state==="unavailable"?"未将未知余额显示为 0":""}{q.reset&&!hasReset?" · "+q.reset+" 重置":""}</small>
  {expanded&&hasReset&&<QuotaResetDetail q={q} clock={clock}/>}
  {q.usedTokens!=null&&<small>账户今日已用 {fmt(q.usedTokens)} Token</small>}
   {q.localPaidBudget&&<small>{q.localPaidBudget.unlimited?"本地只记录费用。Siri 付费备用、后台测试和 MCP 点名付费均不设金额上限。":q.localPaidBudget.available?"仅语音备用与后台测试受预算约束（北京时间）：今日剩余 ¥"+(q.localPaidBudget.dayLeft??0).toFixed(4)+" / 0.65 · 本月剩余 ¥"+(q.localPaidBudget.monthLeft??0).toFixed(4)+" / 20 · "+(q.localPaidBudget.pending??0)+" 笔未结算预留":"本地付费预算未知，不能视为有余额。官方账户实际额度未知。"}</small>}
@@ -136,7 +136,23 @@ function QuotaResetDetail({q,clock}:{q:Quota;clock:QuotaClockData}){
 function QuotaPanel({paused,sfSnapshot,sfUsage,sfBudgetAvailable,onSFSave,cache}:{paused:boolean;sfSnapshot:SFBalance|null;sfUsage:Snapshot["siliconflow"];sfBudgetAvailable?:boolean;onSFSave:()=>Promise<unknown>;cache:React.MutableRefObject<QuotaData|null>}){
  const [data,setData]=useState<QuotaData|null>(()=>cache.current),[loading,setLoading]=useState(false),[err,setErr]=useState("");
  const busy=useRef(false),controller=useRef<AbortController|null>(null);
- const refresh=useCallback(async()=>{if(busy.current)return;busy.current=true;setLoading(true);const req=new AbortController();controller.current=req;try{const r=await fetch("/api/quotas",{credentials:"same-origin",cache:"no-store",signal:req.signal});if(!r.ok)throw Error(r.status===401?"请先登录":"额度读取失败 "+r.status);const v={...await r.json(),receivedAt:Date.now()};if(!req.signal.aborted){cache.current=v;setData(v);setErr("")}}catch(e){if(!req.signal.aborted)setErr(e instanceof Error?e.message:"额度读取失败")}finally{if(controller.current===req){busy.current=false;controller.current=null;if(!req.signal.aborted)setLoading(false)}}},[cache]);
+ const refresh=useCallback(async()=>{
+  if(busy.current)return;busy.current=true;setLoading(true);
+  const req=new AbortController();controller.current=req;let fullFinished=false;
+  // On a cold quota page, show local/official saved metadata first. The full
+  // read runs in parallel and is the only request that probes official APIs.
+  if(!cache.current)void (async()=>{try{
+   const r=await fetch("/api/quotas?view=quick",{credentials:"same-origin",cache:"no-store",signal:req.signal});if(!r.ok)return;
+   const quick=await r.json();if(!fullFinished&&!req.signal.aborted&&controller.current===req)setData({...quick,receivedAt:Date.now()});
+  }catch{/* full response remains authoritative */}})();
+  const timeout=setTimeout(()=>req.abort(),15000);
+  try{
+   const r=await fetch("/api/quotas",{credentials:"same-origin",cache:"no-store",signal:req.signal});if(!r.ok)throw Error(r.status===401?"请先登录":"额度读取失败 "+r.status);
+   const v={...await r.json(),receivedAt:Date.now()};fullFinished=true;
+   if(!req.signal.aborted){cache.current=v;setData(v);setErr("")}
+  }catch(e){if(controller.current===req)setErr(req.signal.aborted?"额度读取超时":e instanceof Error?e.message:"额度读取失败")}
+  finally{clearTimeout(timeout);fullFinished=true;if(controller.current===req){busy.current=false;controller.current=null;setLoading(false)}}
+ },[cache]);
  useEffect(()=>()=>{controller.current?.abort();controller.current=null;busy.current=false},[]);
  useEffect(()=>{if(paused)return;let stop=false,t:ReturnType<typeof setTimeout>,generation=0;async function tick(){const g=++generation;if(stop||document.visibilityState!=="visible")return;if(!quotaCacheFresh(cache.current,Date.now()))await refresh();if(!stop&&g===generation&&document.visibilityState==="visible"){const remaining=QUOTA_INTERVAL-(Date.now()-(cache.current?.receivedAt??0));t=setTimeout(tick,remaining>0?Math.max(1000,remaining):QUOTA_INTERVAL)}}void tick();const visible=()=>{clearTimeout(t);generation++;if(document.visibilityState==="visible")void tick()};document.addEventListener("visibilitychange",visible);return()=>{stop=true;generation++;clearTimeout(t);document.removeEventListener("visibilitychange",visible)}},[paused,refresh,cache]);
  const onSaved=(provider:string,snapshot:OfficialQuotaSnapshot)=>{const d=cache.current;if(d){const next={...d,providers:d.providers.map(p=>p.id===provider?{...p,officialSnapshot:snapshot}:p)};cache.current=next;setData(next)}};
@@ -144,7 +160,7 @@ function QuotaPanel({paused,sfSnapshot,sfUsage,sfBudgetAvailable,onSFSave,cache}
  const sf=ordered.find(q=>q.id==="siliconflow");
  const paid=ordered.filter(q=>q.id!=="siliconflow"&&q.billingMode==="paid");
  const showSF=!data||sf?.billingMode==="paid";
- const free=data?[...data.providers].filter(q=>q.billingMode!=="paid").sort((a,b)=>Number(b.state==="live")-Number(a.state==="live")):[];
+ const free=data?[...data.providers].filter(q=>q.billingMode!=="paid").sort((a,b)=>Number(["live","pending_live"].includes(b.state))-Number(["live","pending_live"].includes(a.state))):[];
  return <section className="page-panel" aria-label="额度">
  <PageHeading title="额度" description="官方余额与免费额度分开显示" action={<button disabled={loading} onClick={()=>void refresh()}>{loading?"读取中…":"刷新"}</button>}/>
  {err&&<p className="alert" role="alert">{err}；{data?"下方为上次快照。":"余额未知。"}</p>}
@@ -334,10 +350,13 @@ export default function Solar(){
    // Foreground navigation/manual refresh should not wait behind a slow
    // background metadata read. Abort obsolete reads, never a settings write.
    old?.controller.abort();liveInFlight.current?.controller.abort();
-   const controller=new AbortController();let timedOut=false;
+   const queued=requested==="summary"&&!dataRef.current?(window as any).__solarBoot:null;
+   if(queued)delete (window as any).__solarBoot;
+   const boot=queued?.controller.signal.aborted?null:queued;
+   const controller:AbortController=boot?.controller??new AbortController();let timedOut=false;
    const timeout=setTimeout(()=>{timedOut=true;controller.abort()},15000);
    const task=(async()=>{try{
-     const r=await fetch("/api/monitor?view="+requested,{cache:"no-store",credentials:"same-origin",signal:controller.signal});if(!r.ok)throw Error(r.status===401?"请先登录":"监控数据暂不可用 "+r.status);
+     const r=boot?await boot.response:await fetch("/api/monitor?view="+requested,{cache:"no-store",credentials:"same-origin",signal:controller.signal});if(!r){if(!controller.signal.aborted)throw Error("监控数据暂不可用");if(viewRef.current===requested){setOnline(false);setError("监控读取超时")}return null}if(!r.ok)throw Error(r.status===401?"请先登录":"监控数据暂不可用 "+r.status);
      const next=await r.json();if(controller.signal.aborted||viewRef.current!==requested)return null;lastSummaryAt.current=Date.now();return accept(next);
    }catch(e){if(viewRef.current===requested&&(!controller.signal.aborted||timedOut)){setOnline(false);setError(timedOut?"监控读取超时":e instanceof Error?e.message:"刷新失败")}return null}finally{clearTimeout(timeout)}})();
    inFlight.current={view:requested,task,controller};try{return await task}finally{if(inFlight.current?.task===task)inFlight.current=null}
