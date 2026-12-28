@@ -254,34 +254,26 @@ footer{margin-top:24px;font-size:12px}.footer-brand{font:650 11px/1.8 -apple-sys
 .official-quota-form textarea,.official-quota-form select{box-sizing:border-box;width:100%;max-width:100%;resize:vertical;background:var(--bg);color:inherit;border:1px solid var(--line);border-radius:8px;padding:8px;font:inherit}
 .official-quota-form>div:last-child{display:flex;gap:8px;justify-content:flex-end}
 
-/* One provider balance card, one visible headline, no nested provider collapse.
-   Uses the same system-adaptive surface, type and spacing as SiliconFlow. */
-.quota-card-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}
-.quota-provider-card{min-width:0;display:grid;align-content:start;gap:8px}
-.quota-provider-card .section-head{margin:0;gap:10px}
-.quota-provider-card .brand-title{line-height:1.35;overflow-wrap:anywhere}
-.quota-provider-card .section-head p{margin-top:3px}
-.quota-provider-card .sf-balance-main{padding-block:4px;gap:7px}
-.quota-provider-card .sf-balance-main strong{font-size:clamp(25px,6vw,34px);font-variant-numeric:tabular-nums;max-width:100%;line-height:1.25}
-.quota-provider-card .sf-balance-main strong[data-kind="unknown"]{font-size:22px;letter-spacing:-.025em;color:var(--muted)}
-.quota-provider-card .quota-checked,.quota-provider-card .quota-qualifier{font-size:12px}
-.quota-provider-card .quota-metrics,.quota-provider-card .quota-local{margin:1px 0;padding:10px 0;gap:12px}
-.quota-provider-card .quota-local b{font-size:16px}
-.quota-provider-card .quota-track{margin:0 0 3px}
-.quota-provider-card .official-quota-inline{padding:0;border:0;border-radius:0}
-.quota-provider-card .official-quota-inline .official-quota-line{border-bottom:1px solid var(--line);padding:7px 0;align-items:flex-start;flex-wrap:nowrap}
-.quota-provider-card .official-quota-inline .official-quota-line small{flex:0 1 43%}
-.quota-provider-card .official-quota-inline .official-quota-line b{flex:1;text-align:right}
-.quota-provider-card .official-quota button{min-height:40px;font-size:13px}
-.quota-provider-card .quota-note{font-size:12px}
-.quota-sf-breakdown{border-block:1px solid var(--line)}
-.quota-sf-breakdown>summary{min-height:48px;padding:8px 0}
-.quota-sf-breakdown .quota-detail{padding-inline:0}
-.quota-sf-breakdown summary small{font-size:11px}
-.focus-side .quota-provider-card{gap:4px}
-@media(min-width:700px){.quota-card-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}}
-@media(min-width:1150px){.quota-card-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:370px){.quota-provider-card{padding:13px}.quota-provider-card .section-head a{max-width:68px}.quota-provider-card .sf-balance-main strong{font-size:27px}}
+/* Paid suppliers use the same disclosure pattern as the free quota rows.
+   The visible balance is always separate from local usage and official details. */
 .quota-paid-header{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:6px}
 .quota-paid-header h3{font-size:17px}
 .quota-paid-header small{font-size:12px}
+.paid-quota-list{min-width:0}
+.paid-quota-row>summary{display:grid;grid-template-columns:34px minmax(0,1fr) minmax(0,42%) 10px;min-height:88px;gap:10px;padding:12px 15px;align-items:center}
+.paid-quota-row>summary .brand-badge{width:34px;height:34px;margin:0}
+.paid-quota-name,.paid-quota-value{min-width:0;overflow-wrap:anywhere}
+.paid-quota-name b{font-size:15px;line-height:1.4}
+.paid-quota-name small,.paid-quota-value small{font-size:11px;line-height:1.4;margin-top:3px}
+.paid-quota-name .paid-fresh{color:var(--green)}
+.paid-quota-name .paid-stale{color:var(--amber,var(--muted))}
+.paid-quota-value{text-align:right}
+.paid-quota-row .paid-quota-value strong{display:block;max-width:none;font:720 clamp(17px,4.6vw,23px)/1.2 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;letter-spacing:-.035em;font-variant-numeric:tabular-nums;color:var(--text);overflow-wrap:anywhere}
+.paid-quota-row .paid-quota-value strong[data-kind="unknown"]{font-size:15px;color:var(--muted)}
+.paid-quota-detail .quota-track{margin:0}
+.paid-quota-detail .sf-spend{margin:0}
+.paid-quota-detail .official-quota{min-width:0}
+.quota-sf-breakdown{border-block:1px solid var(--line)}
+.quota-sf-breakdown>summary{min-height:48px;padding:8px 0}
+.quota-sf-breakdown .quota-detail{padding-inline:0}
+@media(max-width:370px){.paid-quota-row>summary{grid-template-columns:30px minmax(0,1fr) minmax(0,43%) 9px;gap:8px;padding-inline:12px}.paid-quota-row>summary .brand-badge{width:30px;height:30px}.paid-quota-name b{font-size:14px}.paid-quota-name small,.paid-quota-value small{font-size:10px}}

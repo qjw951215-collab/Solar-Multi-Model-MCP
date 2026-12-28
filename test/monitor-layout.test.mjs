@@ -20,6 +20,7 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
  const active={...events[0],id:'active',state:'running',client_family:'chatgpt',started_at:now-300,updated_at:now,duration_ms:null};
  const snapshot={events,latest:events,activeEvents:[active],serverTime:now,models,stats:{calls:207,success:192,errors:15,inputTokens:80310,outputTokens:11528,inputReported:1,outputReported:1},historyIncluded:true,settings:{legacyTools:false,siri:{mode:'auto',primary:null,reviewers:[]}},sfBalance:{balance:'12.3456…',checkedAt:now,stale:false,source:'official_console_snapshot'},siliconflow:{dailyCost:.002,monthlyCost:.027,unlimited:true,pending:0,models:[{name:'Example',cost:.027,calls:2}]}};
  const quotas={providers:(await providerQuotas({})).map(q=>["amd","cloudflare","openrouter","orcarouter","google","groq","siliconflow","nim"].includes(q.id)?{...q,state:"console"}:q),serverTime:Date.parse("2026-12-28T13:10:00Z")};
+ quotas.providers.find(q=>q.id==="siliconflow").billingMode="paid";
  const groqQuota=quotas.providers.find(q=>q.id==="groq");groqQuota.officialSnapshot={source:"official_console",checkedAt:quotas.serverTime,stale:true,rows:[{label:"日上限",value:"100 次"}]};
  quotas.providers.push({id:"test_future_provider",provider:"Future API",billingMode:"paid",url:"https://example.invalid/console",note:"Synthetic provider",state:"console",officialSnapshotWritable:true,officialSnapshot:{source:"official_console",checkedAt:quotas.serverTime,stale:false,rows:[{label:"账户可用余额",value:"¥27.65（显示精度）"},{label:"总消耗",value:"¥0.0042"}]}});
  quotas.providers.push({id:"test_future_free",provider:"Future Free API",billingMode:"free",url:"https://example.invalid/free",note:"Synthetic free provider",state:"limit_only",limit:500,unit:"requests",officialSnapshotWritable:false});
@@ -34,7 +35,7 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
   for(let i=0;i<35&&!one('.call');i++)await wait();
   const verify=tag=>{
    if(d().documentElement.scrollWidth>w+1)throw Error(tag+' page overflow '+w);
-   for(const n of all('header,section,article,.model-row,.orbit-head,summary,.call,.navigation,.metrics,.hero-head h1,.settings-card,.model-list,.tag,.quota-reset-row,.quota-reset-value,.quota-provider-card,.quota-card-grid')){
+   for(const n of all('header,section,article,.model-row,.orbit-head,summary,.call,.navigation,.metrics,.hero-head h1,.settings-card,.model-list,.tag,.quota-reset-row,.quota-reset-value,.paid-quota-row,.paid-quota-list')){
     if(n.offsetWidth&&n.scrollWidth>n.clientWidth+2)throw Error(tag+' '+w+' overflow '+n.className+' '+n.scrollWidth+'/'+n.clientWidth);
    }
   };
@@ -59,13 +60,20 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
     if(all('.model-row').length!==12||all('.model-row').some(n=>!n.innerText.includes('SiliconFlow')||!n.querySelector('[data-provider-brand=\"siliconflow\"] img')))throw Error('filter or provider mark');
    }
    if(i===2){if(!one('.siri-settings'))throw Error('Siri settings absent');one('[aria-label="Siri 模式"] button:nth-child(2)').click();await wait();if(!one('[aria-label="Siri 主模型"]')||!one('[aria-label="搜索协同模型"]'))throw Error('Siri selection absent');}
-   if(i===3){one('.spend summary').click();for(let j=0;j<35&&!one('.quota-reset-card');j++)await wait();if(!one('.quota-card-grid')||!one('.sf-balance')||all('.quota-card-grid [data-quota-provider="SiliconFlow"]').length!==1)throw Error('quota');
+   if(i===3){for(let j=0;j<35&&!one('.quota-reset-card');j++)await wait();
+    const sf=one('[data-quota-provider="SiliconFlow"]');
+    if(!one('.paid-quota-list')||!sf||sf.open||all('.paid-quota-list [data-quota-provider="SiliconFlow"]').length!==1||!sf.querySelector('[data-quota-primary]').innerText.includes('12.3456'))throw Error('paid quota collapsed');
+    sf.querySelector('summary').click();await wait();if(!sf.open||!sf.innerText.includes('今日 MCP 费用预估'))throw Error('SF details');
+    sf.querySelector('.spend summary').click();await wait();if(!sf.innerText.includes('Example'))throw Error('SF monthly details');sf.open=false;
     const rr=all('.quota-reset-row');if(rr.length!==5)throw Error('fixed reset count '+rr.length);
     for(const [id,time] of [['amd','00:00'],['cloudflare','08:00'],['openrouter','08:00'],['orcarouter','08:00'],['google','16:00']]){
      const row=one('[data-reset-provider="'+id+'"]');if(!row||!row.querySelector('time').innerText.includes(time)||!row.querySelector('[role="timer"]'))throw Error('reset '+id);
     }
     const groq=all('.quota-row').find(x=>x.querySelector('summary').innerText.includes('Groq'));groq.open=true;await wait();if(!groq||!groq.querySelector('.official-quota').innerText.includes('100 次'))throw Error('free quota row retained');
-    const future=one('[data-quota-provider="Future API"]');if(!future||!future.querySelector('[data-quota-primary]').innerText.includes('¥27.65')||!future.innerText.includes('显示精度')||!future.innerText.includes('¥0.0042'))throw Error('generic provider card');
+    const future=one('[data-quota-provider="Future API"]');if(!future||future.open||!future.querySelector('[data-quota-primary]').innerText.includes('¥27.65')||future.innerText.includes('¥0.0042'))throw Error('generic paid row');
+    future.querySelector('summary').click();await wait();if(!future.open||!future.innerText.includes('¥0.0042')||!future.innerText.includes('显示精度'))throw Error('provider details');
+    future.querySelector('.official-quota button').click();await wait();if(!future.querySelector('textarea[aria-label="官方额度记录 — Future API"]'))throw Error('paid editor');
+    future.querySelector('button[type=submit]').click();for(let j=0;j<35&&future.querySelector('textarea');j++)await wait();if(future.querySelector('textarea'))throw Error('paid save failed');future.open=false;
     if(!all('.quota-row').some(x=>x.querySelector('summary').innerText.includes('Future Free API'))||one('[data-quota-provider="Future Free API"]'))throw Error('future free provider row');
     if(!groq.innerText.includes('100 次')||!groq.innerText.includes('上次核对'))throw Error('official snapshot');
     if(w===390){groq.querySelector('.official-quota button').click();await wait();if(!groq.querySelector('textarea'))throw Error('official edit form missing');groq.querySelector('button[type=submit]').click();for(let j=0;j<35&&groq.querySelector('textarea');j++)await wait();if(groq.querySelector('textarea')||!groq.innerText.includes('今日核对'))throw Error('official save failed')}

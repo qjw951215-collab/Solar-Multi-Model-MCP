@@ -68,26 +68,29 @@ function OfficialQuotaEditor({q,onSaved,primaryIndex=-1,inline=false}:{q:Quota;o
  </div>
 }
 type QuotaMetric={value:string;label:string;status:string;source?:string|null;checkedAt?:number|null;qualifier?:string|null;kind?:string};
-function ProviderQuotaFrame({provider,title,url,metric,children,linkLabel="官方额度 ›"}:{provider:string;title:string;url:string;metric:QuotaMetric;children:React.ReactNode;linkLabel?:string}){
- return <section className="surface quota-provider-card sf-balance" aria-label={title} data-quota-provider={provider}>
-  <div className="section-head"><div><h2 className="brand-title"><BrandBadge provider={provider} compact/>{title}</h2><p>{metric.label}</p></div><a href={url} target="_blank" rel="noreferrer">{linkLabel}</a></div>
-  <div className="sf-balance-main"><strong data-quota-primary data-kind={metric.kind??"balance"}>{metric.value}</strong><small>{metric.status}</small></div>
-  {metric.qualifier&&<small className="quota-qualifier">{metric.qualifier}</small>}
-  {metric.checkedAt!=null&&<small className="quota-checked">核对时间：{quotaChecked(metric.checkedAt)}（北京时间）{metric.source?" · "+metric.source:""}</small>}
-  {children}
- </section>
+function PaidQuotaRow({provider,title=provider,url,metric,children}:{provider:string;title?:string;url:string;metric:QuotaMetric;children:React.ReactNode}){
+ const fresh=metric.status==="今日已核对"||metric.status==="实时只读";
+ const stale=metric.status.includes("待更新")||metric.status.includes("更新失败");
+ const label=metric.kind==="balance"?"官方余额":metric.kind==="live"||metric.kind==="remaining"?"官方剩余":metric.kind==="limit"?"官方上限":metric.kind==="rate"?"官方速率":"官方余额未知";
+ return <details className="quota-row paid-quota-row" data-quota-provider={provider}>
+ <summary><BrandBadge provider={provider}/><div className="paid-quota-name"><b>{title}</b><small className={fresh?"paid-fresh":stale?"paid-stale":""}>{metric.status}</small><small>{metric.checkedAt!=null?new Date(metric.checkedAt).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false})+" 核对":"尚未核对"}</small></div><div className="paid-quota-value"><strong data-quota-primary data-kind={metric.kind??"balance"}>{metric.value}</strong><small>{label}</small></div><span className="chevron">›</span></summary>
+ <div className="quota-detail paid-quota-detail">
+ {metric.checkedAt!=null&&<small>核对时间：{quotaChecked(metric.checkedAt)} 北京时间</small>}
+ <small>{metric.source??"官方数据待核对"} · {metric.label}{metric.qualifier?" · "+metric.qualifier:""}</small>
+ {children}<a href={url} target="_blank" rel="noreferrer">官方额度 ↗</a>
+ </div></details>
 }
 function ProviderQuotaCard({q,serverTime,onSaved,refreshFailed=false}:{q:Quota;serverTime:number;refreshFailed?:boolean;onSaved:(provider:string,snapshot:OfficialQuotaSnapshot)=>void}){
  const metric=quotaPresentation(q,serverTime),live=q.state==="live"&&metric.kind==="live",unit=units[q.unit??""]??"",local=q.local24h;
- const observed=local&&(local.inputTokens!=null||local.outputTokens!=null)?fmt((local.inputTokens??0)+(local.outputTokens??0)):"—";
- return <ProviderQuotaFrame provider={q.provider} title={q.provider+" 额度"} url={q.url} metric={live&&refreshFailed?{...metric,status:"上次读取 · 更新失败"}:metric}>
- {live&&q.limit!=null&&q.limit>0&&<><div className="sf-spend quota-metrics"><div><small>官方上限</small><b>{qfmt(q.limit,q.unit)} {unit}</b></div><div><small>官方已用</small><b>{qfmt(q.used,q.unit)} {unit}</b></div></div><div className="quota-track" aria-label="剩余额度"><span style={{width:Math.max(0,Math.min(100,100*(q.remaining??0)/q.limit))+"%"}}/></div></>}
+ const observed=local&&(local.inputTokens!=null||local.outputTokens!=null)?fmt((local.inputTokens??0)+(local.outputTokens??0))+" Token":"暂无已报告 Token";
+ return <PaidQuotaRow provider={q.provider} url={q.url} metric={live&&refreshFailed?{...metric,status:"上次读取 · 更新失败"}:metric}>
+ {live&&q.limit!=null&&q.limit>0&&<><div className="quota-track" aria-label="剩余额度"><span style={{width:Math.max(0,Math.min(100,100*(q.remaining??0)/q.limit))+"%"}}/></div><small>总额 {qfmt(q.limit,q.unit)} {unit} · 已用 {qfmt(q.used,q.unit)} {unit}</small></>}
  {q.state==="limit_only"&&metric.kind!=="limit"&&q.limit!=null&&<small>官方上限 {qfmt(q.limit,q.unit)} {unit} · 实际剩余以官方为准</small>}
  {q.usedTokens!=null&&<small>账户今日已用 {fmt(q.usedTokens)} Token</small>}
- {q.officialSnapshotWritable&&<OfficialQuotaEditor q={q} onSaved={onSaved} primaryIndex={metric.primaryIndex} inline/>}
- <div className="sf-spend quota-local"><div><small>本 MCP 近24小时调用</small><b>{local==null?"—":fmt(local.calls)} 次</b></div><div><small>本 MCP 近24小时 Token</small><b>{observed}</b></div></div>
- <small className="quota-note">{q.note}{q.reset?" · "+q.reset+" 重置":""}</small>
- </ProviderQuotaFrame>
+ <small>本 MCP 最近24小时：{observed}{local==null?"":" · "+fmt(local.calls)+" 次调用"}</small>
+ <small>{q.note}{q.reset?" · "+q.reset+" 重置":""}</small>
+ {q.officialSnapshotWritable&&<OfficialQuotaEditor q={q} onSaved={onSaved}/>}
+ </PaidQuotaRow>
 }
 function FreeQuotaRow({q,onSaved}:{q:Quota;onSaved:(provider:string,snapshot:OfficialQuotaSnapshot)=>void}){
  const live=q.state==="live",unit=units[q.unit??""]??"",local=q.local24h;
@@ -134,17 +137,18 @@ function QuotaPanel({paused,sfSnapshot,sfUsage,sfBudgetAvailable,onSFSave}:{paus
  const ordered=data?quotaOrder(data.providers,data.serverTime):[];
  const sf=ordered.find(q=>q.id==="siliconflow");
  const paid=ordered.filter(q=>q.id!=="siliconflow"&&q.billingMode==="paid");
- const free=data?[...data.providers].filter(q=>q.id!=="siliconflow"&&q.billingMode!=="paid").sort((a,b)=>Number(b.state==="live")-Number(a.state==="live")):[];
+ const showSF=!data||sf?.billingMode==="paid";
+ const free=data?[...data.providers].filter(q=>q.billingMode!=="paid").sort((a,b)=>Number(b.state==="live")-Number(a.state==="live")):[];
  return <section className="page-panel" aria-label="额度">
  <div className="section-head"><div><h2>额度</h2><p>统一查看官方余额、每日额度与查询时间</p></div><button disabled={loading} onClick={()=>void refresh()}>{loading?"读取中…":"刷新"}</button></div>
  {err&&<p className="alert" role="alert">{err}；{data?"下方为上次快照。":"余额未知。"}</p>}
- <div className="quota-paid-header"><h3>付费平台余额</h3><small>独立预付余额 · 不合计不同币种</small></div>
- <div className="quota-card-grid">
- <SFBalanceCard snapshot={sfSnapshot} usage={sfUsage} onSaved={onSFSave} quota={sf} onQuotaSaved={onSaved} full/>
+ {(showSF||paid.length>0)&&<><div className="quota-paid-header"><h3>付费平台余额</h3><small>官方余额 · 北京时间</small></div>
+ <div className="surface quota-list paid-quota-list">
+ {showSF&&<SFBalanceCard snapshot={sfSnapshot} usage={sfUsage} onSaved={onSFSave} quota={sf} onQuotaSaved={onSaved} full/>}
  {paid.map(q=><ProviderQuotaCard key={q.id} q={q} onSaved={onSaved} serverTime={data!.serverTime} refreshFailed={!!err}/>)}
- </div>
+ </div></>}
  {sfBudgetAvailable===false&&<p className="alert">暂时无法读取硅基流动用量。</p>}
- {data?<>{free.length>0&&<><div className="quota-paid-header"><h3>免费 API 额度</h3><small>保留原官方额度与重置方式</small></div><DailyQuotaResets data={data}/><div className="surface quota-list">{free.map(q=><FreeQuotaRow key={q.id} q={q} onSaved={onSaved}/>)}</div></>}<p className="page-note">更新 {clock(data.serverTime)} · 只读查询，不调用模型。余额不同币种不相加；本地统计不等同官方账单。</p></>:<p className="empty">{loading?"正在读取提供商余额…":"点击刷新额度。"}</p>}
+ {data?<>{free.length>0&&<><div className="quota-paid-header"><h3>免费 API 额度</h3></div><DailyQuotaResets data={data}/><div className="surface quota-list">{free.map(q=><FreeQuotaRow key={q.id} q={q} onSaved={onSaved}/>)}</div></>}<p className="page-note">更新 {clock(data.serverTime)} · 只读查询，不调用模型。余额不同币种不相加；本地统计不等同官方账单。</p></>:<p className="empty">{loading?"正在读取提供商余额…":"点击刷新额度。"}</p>}
  </section>;
 }
 function ModelDetail({m,e,onClose,onHistory,onRefresh,onToggle,pending}:{m:Model;e?:Event;onClose:()=>void;onHistory:()=>void;onRefresh:()=>Promise<unknown>;onToggle:()=>void;pending:boolean}){
@@ -232,16 +236,28 @@ function SFBalanceCard({snapshot,usage,onSaved,quota,onQuotaSaved,full=false}:{s
    setEditing(false);setNotice("余额已更新");
   }catch(e){setNotice(e instanceof Error?e.message:"保存失败")}finally{setSaving(false)}
  };
+ const date=snapshot?new Date(snapshot.checkedAt).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai",hour12:false}):"";
  const local=(v?:number)=>v==null?"—":"¥"+v.toFixed(5);
- return <ProviderQuotaFrame provider="SiliconFlow" title="硅基流动额度" url="https://cloud.siliconflow.cn/me/expensebill" linkLabel="官方余额 ›" metric={{value:snapshot?"¥"+snapshot.balance:"待查询",label:"官方账户余额快照",status:snapshot?(snapshot.stale?"上次记录 · 今日待更新":"今日已核对"):"官方余额待查询",checkedAt:snapshot?.checkedAt,source:snapshot?"官方控制台":null,kind:"balance"}}>
- <div className="sf-spend"><div><small>今日 MCP 费用预估</small><b>{local(usage?.dailyCost)}</b></div><div><small>本月 MCP 费用预估</small><b>{local(usage?.monthlyCost)}</b></div></div>
- <small>费用含未结算预留，仅本 MCP 记录；不等同于官方余额或账单。</small>
+ const editor=<>
  <details className="sf-update" open={editing} onToggle={e=>setEditing(e.currentTarget.open)}><summary>记录官方余额</summary><form onSubmit={save}><label>官方显示余额（人民币）<input aria-label="官方显示余额（人民币）" inputMode="decimal" placeholder="12.3456…" value={value} onChange={e=>setValue(e.target.value)} required/></label><button type="submit" disabled={saving}>{saving?"保存中…":"保存余额快照"}</button></form></details>
- {notice&&<p role="status">{notice}</p>}
- {full&&usage?.models?.length>0&&<details className="spend quota-sf-breakdown"><summary><div><b>本月预估费用明细</b><small>按用量估算，非账户余额</small></div><strong>{local(usage.monthlyCost)}</strong><span className="chevron">›</span></summary><div className="quota-detail">{usage.models.map(m=><div className="spend-row" key={m.name}><span>{m.name}</span><small>{m.calls} 次</small><b>¥{m.cost.toFixed(5)}</b></div>)}<small>含 {usage.pending} 笔预留，以官方账单为准。</small></div></details>}
- {full&&quota?.localPaidBudget&&<small>{quota.localPaidBudget.unlimited?"本地只记录费用，不设本地消费上限；官方余额以平台为准。":quota.localPaidBudget.available?"本地语音及后台剩余预算：今日 ¥"+(quota.localPaidBudget.dayLeft??0).toFixed(4)+"，本月 ¥"+(quota.localPaidBudget.monthLeft??0).toFixed(4):"本地付费预算暂不可读，不视为有余额。"}</small>}
- {full&&quota?.officialSnapshotWritable&&onQuotaSaved&&<OfficialQuotaEditor q={quota} onSaved={onQuotaSaved}/>}
- </ProviderQuotaFrame>;
+ {notice&&<p role="status">{notice}</p>}</>;
+ const spend=<>
+ <div className="sf-spend"><div><small>今日 MCP 费用预估</small><b>{local(usage?.dailyCost)}</b></div><div><small>本月 MCP 费用预估</small><b>{local(usage?.monthlyCost)}</b></div></div>
+ <small>费用含未结算预留，仅本 MCP 记录；不等同于官方余额或账单。</small></>;
+ if(full)return <PaidQuotaRow provider="SiliconFlow" title="硅基流动" url="https://cloud.siliconflow.cn/me/expensebill" metric={{value:snapshot?"¥"+snapshot.balance:"待查询",label:"官方账户余额快照",status:snapshot?(snapshot.stale?"上次记录 · 今日待更新":"今日已核对"):"待查询",checkedAt:snapshot?.checkedAt,source:snapshot?"官方控制台":null,kind:snapshot?"balance":"unknown"}}>
+ {spend}
+ {usage?.models?.length>0&&<details className="spend quota-sf-breakdown"><summary><div><b>本月预估费用明细</b><small>按用量估算，非账户余额</small></div><strong>{local(usage.monthlyCost)}</strong><span className="chevron">›</span></summary><div className="quota-detail">{usage.models.map(m=><div className="spend-row" key={m.name}><span>{m.name}</span><small>{m.calls} 次</small><b>¥{m.cost.toFixed(5)}</b></div>)}<small>含 {usage.pending} 笔预留，以官方账单为准。</small></div></details>}
+ {quota?.localPaidBudget&&<small>{quota.localPaidBudget.unlimited?"本地只记录费用，不设本地消费上限；官方余额以平台为准。":quota.localPaidBudget.available?"本地语音及后台剩余预算：今日 ¥"+(quota.localPaidBudget.dayLeft??0).toFixed(4)+"，本月 ¥"+(quota.localPaidBudget.monthLeft??0).toFixed(4):"本地付费预算暂不可读，不视为有余额。"}</small>}
+ <div className="official-quota"><div className="official-quota-line"><small>官方账户余额</small><b>{snapshot?"¥"+snapshot.balance:"待查询"}</b></div><small>仅记录官方显示的数据，不代表实时剩余。</small>{editor}</div>
+ {quota?.officialSnapshotWritable&&onQuotaSaved&&<OfficialQuotaEditor q={quota} onSaved={onQuotaSaved}/>}
+ </PaidQuotaRow>;
+ return <section className="surface sf-balance" aria-label="硅基流动额度">
+ <div className="section-head"><div><h2 className="brand-title"><BrandBadge provider="SiliconFlow" compact/>硅基流动额度</h2><p>官方账户余额快照</p></div><a href="https://cloud.siliconflow.cn/me/expensebill" target="_blank" rel="noreferrer">官方余额 ›</a></div>
+ <div className="sf-balance-main"><strong>{snapshot?"¥"+snapshot.balance:"待查询"}</strong><small>{snapshot?(snapshot.stale?"上次记录 · 今日待更新":"今日已核对"):"官方余额接口已停止服务"}</small></div>
+ {snapshot&&<small>核对时间：{date}（北京时间）</small>}
+ {spend}
+ {editor}
+ </section>;
 }
 function SiriPanel({config,models,onSaved}:{config:SiriSettings|null;models:Model[];onSaved:()=>Promise<unknown>}){
  const [mode,setMode]=useState(config?.mode??"auto"),[main,setMain]=useState(config?.primary??""),[reviewers,setReviewers]=useState<string[]>(config?.reviewers??[]),[saving,setSaving]=useState(false),[notice,setNotice]=useState(""),[reviewSearch,setReviewSearch]=useState("");
