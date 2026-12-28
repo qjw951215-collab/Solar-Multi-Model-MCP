@@ -4,7 +4,7 @@ import {clientLabels,displayClient} from "../lib/client-display.mjs";
 import {routes} from "../lib/config-schema.mjs";
 import {orbitPrimary,orbitVisible} from "../lib/orbit-primary.mjs";
 import {mergeMonitorSnapshot,observedActive,modelDisplayState,summaryInterval,liveInterval} from "./monitor-state.mjs";
-type Budget={utcDay:string;maxCalls:number;maxTokens:number;calls:number;tokens:number;callsRemaining:number;tokensRemaining:number;exhausted:boolean;warning:boolean};
+type Budget={unlimited?:boolean;utcDay:string;maxCalls:number|null;maxTokens:number|null;calls:number;tokens:number;callsRemaining:number|null;tokensRemaining:number|null;exhausted:boolean;warning:boolean};
 type Model={tool:string;model:string;label:string;short:string;provider:string;group:string;configured:boolean;keyConfigured?:boolean;ownerEnabled?:boolean;enabledByTier?:boolean;tierOptIn?:boolean;tier?:string;state?:string;health?:{cooldown_seconds:number;last_status?:string|null;consecutive_failures?:number;updated_at?:number|null};budget?:Budget};
 type Event={client_family?:string;id:string;tool:string;model:string;provider:string;state:string;started_at:number;updated_at:number;dispatched:number;duration_ms:number|null;input_tokens:number|null;output_tokens:number|null;cost_usd:number|null;error_code:string|null};
 type Stats={attempts:number;calls:number;success:number;errors:number;blocked:number;inputTokens:number;outputTokens:number;inputReported:number;outputReported:number;knownCostUSD:number|null;costReported:number};
@@ -40,7 +40,7 @@ function QuotaRow({q}:{q:Quota}){
  {live&&q.limit!=null&&q.limit>0&&<div className="quota-track" aria-label="剩余额度"><span style={{width:Math.max(0,Math.min(100,100*(q.remaining??0)/q.limit))+"%"}}/></div>}
  <div className="quota-detail"><small>{live?"总额 "+qfmt(q.limit,q.unit)+" "+unit+" · 已用 "+qfmt(q.used,q.unit):q.state==="limit_only"?"已确认上限 · 实际余额未知":q.state==="console"?"实时余额未开放给本服务":q.state==="unprotected"?"请确认零美元保护，否则禁止调用":q.state==="unavailable"?"未将未知余额显示为 0":""}{q.reset?" · "+q.reset+" 重置":""}</small>
  {q.usedTokens!=null&&<small>账户今日已用 {fmt(q.usedTokens)} Token</small>}
-  {q.localPaidBudget&&<small>{q.localPaidBudget.available?"本地付费预算（北京时间）：今日剩余 ¥"+(q.localPaidBudget.dayLeft??0).toFixed(4)+" / 0.65 · 本月剩余 ¥"+(q.localPaidBudget.monthLeft??0).toFixed(4)+" / 20 · "+(q.localPaidBudget.pending??0)+" 笔未结算预留":"本地付费预算未知，不能视为有余额。官方账户实际额度未知。"}</small>}
+  {q.localPaidBudget&&<small>{q.localPaidBudget.available?"仅语音备用与后台测试受预算约束（北京时间）：今日剩余 ¥"+(q.localPaidBudget.dayLeft??0).toFixed(4)+" / 0.65 · 本月剩余 ¥"+(q.localPaidBudget.monthLeft??0).toFixed(4)+" / 20 · "+(q.localPaidBudget.pending??0)+" 笔未结算预留":"本地付费预算未知，不能视为有余额。官方账户实际额度未知。"}</small>}
  <small>本 MCP 最近24小时：{observed}{local==null?"":" · "+fmt(local.calls)+" 次调用"}</small>
  <small>{q.note}</small><a href={q.url} target="_blank" rel="noreferrer">官方额度 ↗</a></div>
  </details>;
@@ -64,8 +64,8 @@ function ModelDetail({m,e,onClose,onHistory,onRefresh,onToggle,pending}:{m:Model
  }catch(e){setError(e instanceof Error?e.message:"保存失败")}finally{setSaving(false)}};
  return <div className="selected surface"><div className="selected-head"><div><b>{m.label}</b><small>{m.provider} · {modelState(m,e)}{m.state==="cooldown"?" · 剩余 "+(m.health?.cooldown_seconds??0)+" 秒":""}</small></div><button aria-label="关闭模型详情" onClick={onClose}>×</button></div>
  <div className="selected-stats"><span>上次耗时<strong>{duration(e?.duration_ms)}</strong></span><span>Token<strong>{fmt(e?.input_tokens)} / {fmt(e?.output_tokens)}</strong></span><span>费用<strong>{cost(e?.cost_usd)}</strong></span></div>
- {b&&<section className="budget-detail" aria-label="本地每日预算"><div className="budget-head"><b>每日保护预算</b><button className="text-button" onClick={()=>{setCalls(String(b.maxCalls));setTokens(String(b.maxTokens));setEditing(v=>!v)}}>{editing?"取消":"编辑"}</button></div>
- <div className="budget-meters"><div><small>调用次数</small><strong>{fmt(b.calls)} / {fmt(b.maxCalls)}</strong><div className={"meter "+(b.warning?"warn":"")}><span style={{width:Math.min(100,b.calls/b.maxCalls*100)+"%"}}/></div></div><div><small>计入 Token</small><strong>{fmt(b.tokens)} / {fmt(b.maxTokens)}</strong><div className={"meter "+(b.warning?"warn":"")}><span style={{width:Math.min(100,b.tokens/b.maxTokens*100)+"%"}}/></div></div></div>
+ {b&&<section className="budget-detail" aria-label="本地每日预算"><div className="budget-head"><b>每日保护预算</b><button className="text-button" onClick={()=>{setCalls(String(b.maxCalls??20));setTokens(String(b.maxTokens??50000));setEditing(v=>!v)}}>{editing?"取消":"编辑"}</button></div>
+ {b.maxCalls==null||b.maxTokens==null?<p>今日已调用 {fmt(b.calls)} 次 · {fmt(b.tokens)} Token · 本地不限次数和每日 Token</p>:<div className="budget-meters"><div><small>调用次数</small><strong>{fmt(b.calls)} / {fmt(b.maxCalls)}</strong><div className={"meter "+(b.warning?"warn":"")}><span style={{width:Math.min(100,b.calls/b.maxCalls*100)+"%"}}/></div></div><div><small>计入 Token</small><strong>{fmt(b.tokens)} / {fmt(b.maxTokens)}</strong><div className={"meter "+(b.warning?"warn":"")}><span style={{width:Math.min(100,b.tokens/b.maxTokens*100)+"%"}}/></div></div></div>}
  {b.warning&&<p className="budget-warning">{b.exhausted?"预算不足，已阻止新调用。":"预算即将用尽。"}</p>}
  <small className="budget-note">UTC 00:00 重置 · 本 MCP 本地保护预算，非提供商真实余额。未知用量保留估算额度。</small>
  {editing&&<form className="budget-form" onSubmit={save}><label>每日调用上限<input type="number" min="1" max="1000" required value={calls} onChange={e=>setCalls(e.target.value)}/></label><label>每日 Token 上限<input type="number" min="1" max="2000000" required value={tokens} onChange={e=>setTokens(e.target.value)}/></label><button disabled={saving} type="submit">{saving?"保存中…":"保存预算"}</button></form>}
@@ -201,7 +201,8 @@ export default function Solar(){
  <div className="signal"><span><i className={online&&!paused?"green":""}/>{connText}</span><div><button onClick={()=>setPaused(v=>!v)}>{paused?"继续":"暂停"}</button><button onClick={()=>void refresh()}>刷新</button></div></div>
  {error&&<p className="alert" role="alert">{error}，保留上次数据。</p>}
  {data?.siliconflow&&tab==="overview"&&<section className="surface settings-card">
- <h3>硅基流动 · 付费预算</h3>
+ <h3>硅基流动 · 付费用量</h3>
+ <p>MCP 明确点名付费按量计费，不设本地金额上限。以下剩余额度仅限制语音备用和后台测试。</p>
  <p>今日剩余 ¥{data.siliconflow.dayLeft.toFixed(4)} / 0.65　 本月剩余 ¥{data.siliconflow.monthLeft.toFixed(4)} / 20</p>
  {data.siliconflow.models.map(m=><p key={m.name}>{m.name} · 本月 {m.calls} 次请求 · 约 ¥{m.cost.toFixed(5)}</p>)}
  <small>北京时间 · 按上报用量、缓存和低谷价估算，含 {data.siliconflow.pending} 笔未结算预留。实际金额以供应商账单为准。</small>

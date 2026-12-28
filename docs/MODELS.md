@@ -2,9 +2,9 @@
 
 48 条固定 route_id（包含多个提供商的独立路线），不意味着全部已启用或永久免费。默认 MCP_ENABLED_TIERS=stable，MCP_LEGACY_PER_MODEL_TOOLS=false；分级不等于实时可用。
 
-- **stable（5）**：默认主力候选，仍需自有密钥和免费确认。
+- **stable（6）**：默认主力候选，仍需自有密钥和免费确认。
 - **flaky（21）**：共享额度或易限流，需要明确启用。
-- **experimental（22）**：实验性、一次性或易变动路线，需审慎启用。
+- **experimental（21）**：实验性、一次性或易变动路线，需审慎启用。
 
 在 Web 面板「模型」页逐个启停，确认非主力路线时只授权该路由，不批量启用其他同级模型。所有路线仍需经过 Key、费用授权和冷却检查。关闭模型不删除密钥、记录或冷却状态。也可通过 MCP_ENABLED_TIERS=stable,flaky 或 all 设置初始分级；无效值拒绝全部路线。旧客户端确有需要时，在管理中心启用兼容开关，或设置 MCP_LEGACY_PER_MODEL_TOOLS=true，仅已允许路线暴露对应 *_ask 别名。
 
@@ -19,7 +19,7 @@
 | [OrcaRouter](https://www.orcarouter.ai/console/token) | ORCAROUTER_API_KEY | ORCAROUTER_FREE_TIER_CONFIRMED=true；零美元余额且不绑定支付方式、仅允许固定 -free 型号，禁用付费工具，目录动态核实，并校验响应中官方 cost_usd 为零及正确模型。 |
 | [OpenRouter](https://openrouter.ai/settings/keys) | OPENROUTER_API_KEY | OPENROUTER_EXPANDED_FREE_CONFIRMED=true，key 限额严格 $0；NVIDIA 另设 NVIDIA_TRIAL_TERMS_CONFIRMED=true（自行核实同意条款） |
 | [NVIDIA NIM](https://build.nvidia.com/nvidia/nemotron-3.5-bolt-e4b) | NVIDIA_API_KEY | NVIDIA_DIRECT_FREE_CONFIRMED=true；免费的 Developer Program 会员仅本人非生产开发评估。使用官方免费端点，禁止付费、共享、敏感资料。 |
-| [硅基流动 SiliconFlow](https://cloud.siliconflow.cn/me/account/ak) | SILICONFLOW_API_KEY | SILICONFLOW_FREE_CONFIRMED=true（仅 Qwen/Qwen3-8B 零价确认）；SILICONFLOW_PAID_CONFIRMED=false 默认关闭。六款付费备用须明确授权，日 ¥0.65、月 ¥20 共享本地金额保护；官方余额未知时不猜测。 |
+| [硅基流动 SiliconFlow](https://cloud.siliconflow.cn/me/account/ak) | SILICONFLOW_API_KEY | SILICONFLOW_FREE_CONFIRMED=true（仅 Qwen/Qwen3-8B 零价确认）；SILICONFLOW_PAID_CONFIRMED=false 默认关闭。点名付费需明确授权，MCP 点名不设本地金额上限。日 ¥0.65、月 ¥20 只拦截后台测试和语音备用；官方余额未知时不猜测。 |
 | [Z.ai](https://z.ai/manage-apikey/apikey-list) | ZAI_API_KEY | ZAI_FREE_TIER_CONFIRMED=true（固定免费模型、关闭自动充值） |
 | [Groq](https://console.groq.com/keys) | GROQ_API_KEY | GROQ_FREE_TIER_CONFIRMED=true（Free 计划，不升级） |
 | [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/get-started/rest-api/) | CLOUDFLARE_ACCOUNT_ID、CLOUDFLARE_API_TOKEN | CLOUDFLARE_FREE_TIER_CONFIRMED=true；确认 Workers Free 当前套餐为 $0，每日共享 10000 Neurons。只用限定账户的 Workers AI API token，不绑定卡、不开通付费计划。 |
@@ -77,7 +77,7 @@
 | sf_kimi_26 | siliconflow | Pro/moonshotai/Kimi-K2.6 | experimental | 可选按量付费（默认停用） |
 | sf_kimi_code | siliconflow | moonshotai/Kimi-K2.7-Code | experimental | 可选按量付费（默认停用） |
 | sf_qwen | siliconflow | Qwen/Qwen3.8-27B | experimental | 可选按量付费（默认停用） |
-| sf_qwen3_8b | siliconflow | Qwen/Qwen3-8B | experimental | 须核实免费条件 |
+| sf_qwen3_8b | siliconflow | Qwen/Qwen3-8B | stable | 须核实免费条件 |
 
 具体状态以 `models_status({include_disabled:true})`、自己的模型管理面板和上游官方信息为准。本接口只接收文本，即使路线所对应的模型具有多模态能力。GLM 5.3 Flash 是独立轻量版本，并非完整 GLM 5.3。官方 NVIDIA NIM 与 OpenRouter 路线使用各自独立授权，禁止自动切换；Z.ai 直连配置保留备用，目前无固定模型走该密钥。
 
