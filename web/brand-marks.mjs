@@ -1,6 +1,7 @@
 // Provider marks identify the actual route; model marks identify the model
 // family. Never infer a client identity from a provider or a model.
-import {brandAssets} from "./brand-assets.mjs";
+import * as brandBundle from "./brand-assets.mjs";
+const {brandAssets}=brandBundle;
 const providers={
  siliconflow:"siliconflow", "siliconflow 免费模型":"siliconflow", "硅基流动":"siliconflow",
  gemini:"google","google ai studio":"google","google ai studio 免费项目":"google",
@@ -37,4 +38,28 @@ export function brandInitials(key,label=""){
 export function modelMarks(route,provider){
  const main=modelMark(route,provider),via=providerMark(provider);
  return {main,via:via&&via!==main?via:null};
+}
+
+
+// At most one shared fetch per successful fallback load. Never fetch a provider,
+// send user data, or block rendering on the fallback bundle.
+let fallbackRequest=null;
+export function makeBrandFallbackLoader(url,fetcher=fetch){
+ let pending=null;
+ return async key=>{
+  if(!key||!url)return null;
+  if(!pending){
+   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),10000);
+   pending=Promise.resolve().then(()=>fetcher(url,{credentials:"same-origin",cache:"force-cache",signal:controller.signal})).then(r=>r.ok?r.json():null).catch(()=>null).then(value=>{if(!value||typeof value!=="object")pending=null;return value}).finally(()=>clearTimeout(timeout));
+  }
+  const rows=await pending;
+  const uri=rows&&Object.hasOwn(rows,key)?rows[key]:null;
+  return typeof uri==="string"&&/^data:image\/(?:svg\+xml|png);base64,[A-Za-z0-9+/=]+$/.test(uri)?uri:null;
+ };
+}
+export async function brandFallbackUri(key){
+ const original=brandUri(key);
+ if(!original||original.startsWith("data:"))return original;
+ fallbackRequest??=makeBrandFallbackLoader(brandBundle.brandFallbackUrl);
+ return fallbackRequest(key);
 }
