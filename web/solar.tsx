@@ -9,7 +9,7 @@ type Event={client_family?:string;id:string;tool:string;model:string;provider:st
 type Stats={attempts:number;calls:number;success:number;errors:number;blocked:number;inputTokens:number;outputTokens:number;inputReported:number;outputReported:number;knownCostUSD:number|null;costReported:number};
 type Quota={id:string;provider:string;url:string;note:string;state:string;unit?:string;limit?:number;used?:number;remaining?:number;usedTokens?:number|null;reset?:string;zeroDollarLimit?:boolean;local24h?:{calls:number;inputTokens:number|null;outputTokens:number|null}|null};
 type QuotaData={providers:Quota[];serverTime:number};
-type Snapshot={lastClient?:string|null;models:Model[];events:Event[];latest:Event[];stats:Stats;serverTime:number;historyDays:number;settings?:{legacyTools:boolean}};
+type Snapshot={siliconflow?:{day:string;dayLeft:number;monthLeft:number;pending:number;models:{name:string;calls:number;cost:number}[]};lastClient?:string|null;models:Model[];events:Event[];latest:Event[];stats:Stats;serverTime:number;historyDays:number;settings?:{legacyTools:boolean}};
 type Tab="overview"|"models"|"quota"|"history"|"settings";
 const tabs:{id:Tab;label:string}[]=[{id:"overview",label:"星系"},{id:"models",label:"模型"},{id:"quota",label:"额度"},{id:"history",label:"记录"}];
 const labels:Record<string,string>={checking:"检查额度",running:"调用中",success:"成功",error:"失败",blocked:"已拦截",interrupted:"中断"};
@@ -168,6 +168,12 @@ export default function Solar(){
 
  <div className="signal"><span><i className={online&&!paused?"green":""}/>{connText}</span><div><button onClick={()=>setPaused(v=>!v)}>{paused?"继续":"暂停"}</button><button onClick={()=>void refresh()}>刷新</button></div></div>
  {error&&<p className="alert" role="alert">{error}，保留上次数据。</p>}
+ {data?.siliconflow&&(tab==="quota"||tab==="overview")&&<section className="surface settings-card">
+ <h3>硅基流动 · 付费预算</h3>
+ <p>今日剩余 ¥{data.siliconflow.dayLeft.toFixed(4)} / 0.65　 本月剩余 ¥{data.siliconflow.monthLeft.toFixed(4)} / 20</p>
+ {data.siliconflow.models.map(m=><p key={m.name}>{m.name} · 本月 {m.calls} 次 · 约 ¥{m.cost.toFixed(5)}</p>)}
+ <small>北京时间 · 本地按标准价估算，含 {data.siliconflow.pending} 笔未结算预留。实际金额以供应商账单为准。</small>
+ </section>}
  {tab==="overview"&&<>
  <section className="hero surface"><div className="orbit-head"><div><p className="eyebrow">LIVE ORBIT</p><h2>{realActive.length?realActive.length+" 个模型调用中":recent?"响应返回":activeModels.length?"正在检查免费条件":data?"星系空闲":"连接中"}</h2><p>{activeModels.length?activeModels.slice(0,3).map(m=>m.short).join(" · "):recent?lastModel?.short+" · "+stateLabel(lastCompleted):"按可用性展示常用模型 · 真实调用才点亮"}</p></div><button onClick={()=>navigate("models")} className="text-button">{models.length||"—"} 个模型 ›</button></div>
  <Sky models={skyModels} primaryIds={primaryIds} latest={latest} online={online&&!paused} selected={selected} choose={choose} recentRoute={recent?lastModel?.tool??"":""} center={centerLabel}/>

@@ -14,13 +14,15 @@ export function settingsBody(providers,state,message=''){
   const nvidia=p.id==='openrouter'?'<label class="check"><input type="checkbox" name="nvidia" value="yes" '+(p.nvidia?'checked':'')+'> 已接受 NVIDIA 免费试用条款；不发送敏感信息</label>':'';
   const account=p.id==='cloudflare'?'<label>Account ID（留空不修改）<input name="account" type="text" autocomplete="off" maxlength="32" placeholder="32 位 Cloudflare Account ID"></label>':'';
   const restore=p.managed?'<div class="restore"><label class="check"><input type="checkbox" name="restore" value="yes"> 确认恢复原部署密钥和原启用状态</label><button name="action" value="restore" class="secondary" formnovalidate>恢复原部署配置</button></div>':'';
+  const paid=p.id==='siliconflow'?'<label class="check"><input type="checkbox" name="paid" value="yes" '+(p.paid?'checked':'')+'> 启用列出的 6 条按量付费备用线路，允许 Siri 在没有可用免费候选时选用。按北京时间每日 0.65 元、每月 20 元共享本地估算预算。按标准价预留，实际扣费以硅基流动账单为准。</label>':'';
+  const probes=p.id==='siliconflow'&&p.enabled?'<form method="post" action="/setup/sf-test"><p>发送一条简短测试，付费线路计入共享预算。</p>'+['sf_qwen3_8b',...(p.paid?['sf_kimi_26','sf_kimi_code','sf_glm_flash','sf_glm','sf_deepseek','sf_qwen']:[])].map(id=>'<button name="model" value="'+id+'">测试 '+id+'</button>').join(' ')+'</form>':'';
   const form=editable?'<form method="post" action="/setup/save" autocomplete="off" class="edit"><input type="hidden" name="provider" value="'+esc(p.id)+'">'+
     '<label>新 API Key（留空保留当前密钥）<input name="key" type="password" autocomplete="new-password" spellcheck="false" autocapitalize="none" maxlength="512" placeholder="只填写新密钥"></label>'+account+
-    '<p class="rule">'+esc(p.rule)+'</p><label class="check"><input type="checkbox" name="confirmed" value="yes"> 我已核实上述免费条件</label>'+nvidia+
+    '<p class="rule">'+esc(p.rule)+'</p><label class="check"><input type="checkbox" name="confirmed" value="yes"> 我已核实上述免费条件</label>'+nvidia+paid+
     '<label>重新验证访问口令<input name="token" type="password" autocomplete="current-password" minlength="32" required placeholder="输入独立站访问口令"></label>'+
     '<div class="buttons"><button name="action" value="save">保存并启用</button><button class="secondary" name="action" value="disable">停用提供商</button></div>'+restore+'</form>':
     '<p class="rule">管理员尚未启用网页加密存储，现有密钥无法在这里修改。</p>';
-  return '<details class="card"><summary><span class="provider"><strong>'+esc(p.label)+'</strong><small>'+p.models.length+' 款模型 · '+esc(p.source)+'</small></span><span class="badge '+(p.enabled?'on':'off')+'">'+status+'</span><span class="chevron">›</span></summary><div class="inside"><div class="models">'+detail+'</div><small>这里只显示提供商免费条件的配置；实际路由是否启用、是否冷却，请在监控的「模型」页查看。</small>'+form+'<p class="providerLink"><a href="'+esc(p.url)+'" rel="noreferrer" target="_blank">前往官方密钥管理 ↗</a></p></div></details>';
+  return '<details class="card"><summary><span class="provider"><strong>'+esc(p.label)+'</strong><small>'+p.models.length+' 款模型 · '+esc(p.source)+'</small></span><span class="badge '+(p.enabled?'on':'off')+'">'+status+'</span><span class="chevron">›</span></summary><div class="inside"><div class="models">'+detail+'</div><small>这里只显示提供商配置；实际路由是否启用、是否冷却，请在监控的「模型」页查看。</small>'+form+probes+'<p class="providerLink"><a href="'+esc(p.url)+'" rel="noreferrer" target="_blank">前往官方密钥管理 ↗</a></p></div></details>';
  }).join('');
  const active=providers.filter(p=>p.enabled).length;
  const models=providers.reduce((n,p)=>n+p.models.filter(m=>m.ready).length,0);
@@ -48,6 +50,6 @@ export function settingsBody(providers,state,message=''){
  <header><div><small>SOLAR MCP · 私人管理</small><h1>API 密钥管理</h1></div><a class="topnav" href="/monitor">返回监控</a></header>
  ${message?'<p class="'+(message==='saved'?'success':'alert')+'">'+esc(message==='saved'?'操作已保存。模型配置已更新。':reasons[message]||'操作未完成，请重试。')+'</p>':''}
  ${state.error?'<p class="alert">加密存储异常，所有模型已安全停用。请检查 Worker 密钥和数据库。</p>':''}
- <section class="hero"><div class="row"><div><strong>${providers.length}</strong><small>提供商</small></div><div><strong>${active}/${providers.length}</strong><small>已启用</small></div><div><strong>${models}/${providers.reduce((n,p)=>n+p.models.length,0)}</strong><small>已确认免费配置</small></div></div><p>每家提供商共享一套 API Key。单个模型启停请返回监控「模型」页。密钥只写不读，网页不会回显；新密钥在服务器端加密保存。每次修改都需要你的访问口令。免费条件需由所有者核实；模型上游不可用时不会转为收费模型。</p></section>
+ <section class="hero"><div class="row"><div><strong>${providers.length}</strong><small>提供商</small></div><div><strong>${active}/${providers.length}</strong><small>已启用</small></div><div><strong>${models}/${providers.reduce((n,p)=>n+p.models.length,0)}</strong><small>已确认配置</small></div></div><p>每家提供商共享一套 API Key。单个模型启停请返回监控「模型」页。密钥只写不读，网页不会回显；新密钥在服务器端加密保存。每次修改都需要你的访问口令。免费条件需由所有者核实；未勾选付费授权时不会启用付费模型。</p></section>
  ${cards}<p class="foot">MCP 与监控地址保持不变。不要将密钥或口令粘贴至对话、截图或公共仓库。恢复功能仅用于本站，原 Cloudflare Worker Secrets 不会被修改。</p><form method="post" action="/logout"><button class="logout">退出登录</button></form>`;
 }

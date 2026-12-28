@@ -3,16 +3,17 @@
  * neither browser reads nor MCP responses expose credentials. Worker secrets remain
  * the fallback for providers without overrides. Never allow arbitrary env assignment.
  */
+import {paidSF,schema} from '../lib/siliconflow.mjs';
 import { modelsStatus, extraFreeModels, validAMDKey, validNVIDIAKey } from '../lib/config-schema.mjs';
 const enc=new TextEncoder(), dec=new TextDecoder();
 const defs={
  gemini:{label:'Google AI Studio',key:'GEMINI_API_KEY',flags:['GEMINI_FREE_TIER_CONFIRMED'],models:['gemini','gemma_26','gemini_helium','gemini_hydrogen'],rule:'确认密钥来自 Google AI Studio 免费项目，未启用计费。',url:'https://aistudio.google.com/api-keys'},
- nim:{label:'NVIDIA NIM 官方直连',key:'NVIDIA_API_KEY',flags:['NVIDIA_DIRECT_FREE_CONFIRMED'],models:['nim_bolt','nim_ultra','nim_lightning','nim_super_vl','nim_kimi_k31','nim_minimax_m31','nim_step5','nim_inkling_small','nim_inkling_mini','nim_nano_omni'],rule:'确认已加入免费的 NVIDIA Developer Program，使用官方 API Catalog 免费原型端点。仅本人非生产开发、学习和评估，不共享，不提交个人或机密信息；服务可能限流或下架，不启用付费。',url:'https://build.nvidia.com/nvidia/nemotron-3.5-bolt-e4b'},
+ nim:{label:'NVIDIA NIM 官方直连',key:'NVIDIA_API_KEY',flags:['NVIDIA_DIRECT_FREE_CONFIRMED'],models:['nim_bolt','nim_ultra','nim_lightning','nim_super_vl','nim_minimax_m31','nim_step5','nim_inkling_small','nim_inkling_mini','nim_nano_omni'],rule:'确认已加入免费的 NVIDIA Developer Program，使用官方 API Catalog 免费原型端点。仅本人非生产开发、学习和评估，不共享，不提交个人或机密信息；服务可能限流或下架，不启用付费。',url:'https://build.nvidia.com/nvidia/nemotron-3.5-bolt-e4b'},
  ark:{label:'火山方舟 / 豆包',key:'ARK_API_KEY',flags:['ARK_FREE_ONLY_CONFIRMED','ARK_LIMIT_400000_CONFIRMED'],models:['doubao'],rule:'确认 Coze-2.2-Turbo 已设累计 400,000 Token 硬上限且仍在一次性免费推理额度内（非每日重置）；不充值，不开启联网。',url:'https://console.volcengine.com/ark'},
  openrouter:{label:'OpenRouter',key:'OPENROUTER_API_KEY',flags:['OPENROUTER_EXPANDED_FREE_CONFIRMED','NVIDIA_TRIAL_TERMS_CONFIRMED'],models:['nemotron_ultra','nemotron_lightning','nemotron_super_vl','glm_53','intellect_4','particle_1','flint_11','liquid_lfm3','nemotron_nano_omni'],rule:'确认该密钥消费上限为 0 USD，不允许付费回退。调用时仍会实时核查零费用端点。',url:'https://openrouter.ai/settings/keys'},
  orcarouter:{label:'OrcaRouter',key:'ORCAROUTER_API_KEY',flags:['ORCAROUTER_FREE_TIER_CONFIRMED'],models:['orca_deepseek'],rule:'仅使用本人账号零美元余额、无充值或付款方式，白名单仅限 DeepSeek 1214 -free 端点的专用密钥，不充值、不启用付费工具及内容记录。免费模型目录每次校验。',url:'https://www.orcarouter.ai/console/token'},
  amd:{label:'AMD Radeon Cloud',key:'AMD_API_KEY',flags:['AMD_FREE_TIER_CONFIRMED'],models:['deepseek','gemma_4','amd_glm_53_flash','amd_qwen4','amd_qwen_flash','amd_mimo','amd_hy','amd_muse'],rule:'确认 Token Factory 免费日额度及 API 使用条款。仅本人非生产学习、开发测试；不可共享、转售或公开网关，禁止提交个人、机密等敏感信息。AMD 可短期记录请求与回答。',url:'https://developer.amd.com.cn/radeon/tokenfactory'},
- siliconflow:{label:'硅基流动 SiliconFlow',key:'SILICONFLOW_API_KEY',flags:['SILICONFLOW_FREE_CONFIRMED'],models:['sf_qwen3_8b'],rule:'请确认 Qwen/Qwen3-8B 输入和输出均为零价。仅使用该型号，价格变化时请停用。',url:'https://cloud.siliconflow.cn/me/account/ak'},
+ siliconflow:{label:'硅基流动 SiliconFlow',key:'SILICONFLOW_API_KEY',flags:['SILICONFLOW_FREE_CONFIRMED','SILICONFLOW_PAID_CONFIRMED'],models:['sf_qwen3_8b',...Object.keys(paidSF)],rule:'请确认 Qwen/Qwen3-8B 输入和输出均为零价。默认仅启用该免费型号。价格变化时请停用。',url:'https://cloud.siliconflow.cn/me/account/ak'},
  groq:{label:'Groq',key:'GROQ_API_KEY',flags:['GROQ_FREE_TIER_CONFIRMED'],models:['qwen_38','gpt_oss_120b','gpt_oss_20b'],rule:'确认 Groq 账户仍为 Free 计划，无付费升级。',url:'https://console.groq.com/keys'},
  zai:{label:'智谱 Z.ai（备用）',key:'ZAI_API_KEY',flags:['ZAI_FREE_TIER_CONFIRMED'],models:[],rule:'原智谱接口持续限流，当前没有模型使用此密钥。保留原配置，GLM 4.7 Flash 已改用 Cloudflare 免费层。',url:'https://z.ai/manage-apikey/apikey-list'},
  cloudflare:{label:'Cloudflare Workers AI',key:'CLOUDFLARE_API_TOKEN',account:'CLOUDFLARE_ACCOUNT_ID',flags:['CLOUDFLARE_FREE_TIER_CONFIRMED'],models:['cf_llama_33','cf_mistral_small','cf_qwen_coder','glm_47_flash','cf_llama4','cf_granite'],rule:'确认 Workers Free 计划及 AI 读取/编辑专用令牌，不使用付费套餐。',url:'https://dash.cloudflare.com'}
@@ -40,8 +41,9 @@ function validateRecord(id,value){
  if(value.key!==undefined&&(!validKey(value.key)||(id==='amd'&&!validAMDKey(value.key))||(id==='nim'&&!validNVIDIAKey(value.key))))throw Error('invalid_record');
  if(value.account!==undefined&&(!defs[id].account||!validAccount(value.account)))throw Error('invalid_record');
  if(value.confirmed!==undefined&&typeof value.confirmed!=='boolean')throw Error('invalid_record');
+ if(value.paid!==undefined&&(id!=='siliconflow'||typeof value.paid!=='boolean'))throw Error('invalid_record');
  if(value.nvidia!==undefined&&(id!=='openrouter'||typeof value.nvidia!=='boolean'))throw Error('invalid_record');
- for(const k of Object.keys(value))if(!['enabled','key','account','confirmed','nvidia'].includes(k))throw Error('invalid_record');
+ for(const k of Object.keys(value))if(!['enabled','key','account','confirmed','nvidia','paid'].includes(k))throw Error('invalid_record');
  return value;
 }
 async function open(env,id,row){
@@ -84,6 +86,7 @@ export async function loadProviderSettings(env){
    if(!value.enabled)for(const flag of d.flags)merged[flag]='false';
    else if(value.confirmed===true){
     for(const flag of d.flags)merged[flag]='true';
+    if(id==='siliconflow')merged.SILICONFLOW_PAID_CONFIRMED=value.paid===true?'true':'false';
     if(id==='ark')merged.ARK_FREE_ONLY_CONFIRMED='false'; // require the 400k hard limit
     if(id==='openrouter')merged.NVIDIA_TRIAL_TERMS_CONFIRMED=value.nvidia===true?'true':'false';
    }else for(const flag of d.flags)merged[flag]='false';
@@ -97,6 +100,7 @@ export function publicProviderStatus(state){
   const setting=state.settings[id];const configured=typeof state.env[d.key]==='string'&&state.env[d.key].length>10&&(!d.account||validAccount(state.env[d.account]));
   return {id,label:d.label,rule:d.rule,url:d.url,configured,source:setting?.value?.key?'网页加密配置':configured?'原部署密钥':'无密钥',
    enabled:d.models.some(k=>statuses[k].ready===true),managed:!!setting,updatedAt:setting?.updatedAt??null,
+   paid:id==='siliconflow'&&state.env.SILICONFLOW_PAID_CONFIRMED==='true',
    nvidia:id==='openrouter'&&state.env.NVIDIA_TRIAL_TERMS_CONFIRMED==='true',
    models:d.models.map(k=>({name:extraFreeModels[k]?.label??({gemini:'Gemini 3.5 Flash-Lite',doubao:'豆包 Coze-2.2-Turbo',deepseek:'DeepSeek V4.1 Flash'})[k],configured:statuses[k].configured,ready:statuses[k].ready}))};
  });
@@ -123,6 +127,11 @@ export async function applyProviderChange(env,form){
   if(id==='nim'&&!validNVIDIAKey(updated.key??env[d.key]))return {ok:false,reason:'invalid_key'};
   if(id==='amd'&&!validAMDKey(updated.key??env[d.key]))return {ok:false,reason:'invalid_key'};
   if(d.account&&!validAccount(updated.account??env[d.account]))return {ok:false,reason:'invalid_account'};
+  if(id==='siliconflow'){
+   if(!/^sk-[a-zA-Z0-9_-]{12,}$/.test(updated.key??env[d.key]))return {ok:false,reason:'invalid_key'};
+   updated.paid=form.get('paid')==='yes';
+   if(updated.paid)await env.DB.prepare(schema).bind().run();
+  }
   updated.enabled=true;updated.confirmed=true;
   if(id==='openrouter')updated.nvidia=form.get('nvidia')==='yes';
  }
