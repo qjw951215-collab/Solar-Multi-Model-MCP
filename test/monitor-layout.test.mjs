@@ -17,7 +17,7 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
  const models=monitorModels({MCP_ENABLED_TIERS:'all',SOLAR_SF_PRIORITY:'paid',SILICONFLOW_FREE_CONFIRMED:'true',SILICONFLOW_PAID_CONFIRMED:'true',DB:{}}).map(m=>({...m,configured:true,state:'ready',health:{last_status:'ok'},budget:{calls:15,tokens:2345,usageOnly:true}}));
  assert.equal(models.length,44);assert.equal(models.some(m=>m.tool==='deepseek'),false);
  const now=Date.now(),events=models.map((m,i)=>({id:'test'+i,tool:m.tool+'_ask',provider:m.provider,model:m.model,state:'success',started_at:now-30000-i*1000,updated_at:now-i*1000,dispatched:1,duration_ms:230,input_tokens:128,output_tokens:31}));
- const snapshot={events,latest:events,activeEvents:[],serverTime:now,models,stats:{calls:207,success:192,errors:15,inputTokens:80310,outputTokens:11528,inputReported:1,outputReported:1},historyIncluded:true,settings:{legacyTools:false},siliconflow:{unlimited:true,pending:0,models:[{name:'Example',cost:.027,calls:2}]}};
+ const snapshot={events,latest:events,activeEvents:[],serverTime:now,models,stats:{calls:207,success:192,errors:15,inputTokens:80310,outputTokens:11528,inputReported:1,outputReported:1},historyIncluded:true,settings:{legacyTools:false,siri:{mode:'auto',primary:null,reviewers:[]}},sfBalance:{balance:'12.3456…',checkedAt:now,stale:false,source:'official_console_snapshot'},siliconflow:{dailyCost:.002,monthlyCost:.027,unlimited:true,pending:0,models:[{name:'Example',cost:.027,calls:2}]}};
  const quotas={providers:await providerQuotas({}),serverTime:now};
  const [js,css]=await Promise.all(['js','css'].map(ext=>readFile(new URL('../dist/app.'+ext,import.meta.url))));
  const frame='<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/app.css"><div id="root"></div><script>window.onerror=m=>window.failure=m</script><script type="module" src="/app.js"></script>';
@@ -33,25 +33,37 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
     if(n.offsetWidth&&n.scrollWidth>n.clientWidth+2)throw Error(tag+' '+w+' overflow '+n.className+' '+n.scrollWidth+'/'+n.clientWidth);
    }
   };
-  if(!one('.planet')||one('.spend'))throw Error('overview '+w+' '+d().body.innerText.slice(0,160)+' '+(el.contentWindow.failure||''));
+  if(!one('.planet')||one('.spend')||!one('.sf-balance')||!one('.sf-balance').innerText.includes('12.3456'))throw Error('overview '+w+' '+d().body.innerText.slice(0,160)+' '+(el.contentWindow.failure||''));
   verify('home');one('.planet').dispatchEvent(new MouseEvent('click',{bubbles:true}));await wait();
   if(!one('dialog[open]'))throw Error('dialog');one('.selected-head button').click();await wait();
   for(const i of [1,2,3,4]){
    (i===4?one('.settings-link'):all('nav button')[i]).click();await wait();
    if(i===1){
+    if(!one('[aria-label="主力模型"]')||!one('[aria-label="备选模型"]'))throw Error('groups');
+    if(w===390){
+     const model=all('.model-row').find(n=>n.innerText.includes('OSS 20B'));if(!model)throw Error('switch target');
+     model.querySelector('[role="switch"]').click();for(let i=0;i<35&&!one('[aria-label="备选模型"]').innerText.includes('OSS 20B');i++)await wait();
+     if(!one('[aria-label="备选模型"]').innerText.includes('OSS 20B'))throw Error('disabled group move');
+     one('[aria-label="备选模型"]').querySelector('[role="switch"]').click();for(let i=0;i<35&&!one('[aria-label="主力模型"]').innerText.includes('OSS 20B');i++)await wait();
+     if(!one('[aria-label="主力模型"]').innerText.includes('OSS 20B'))throw Error('enabled group move');
+    }
     const p=one('[aria-label="供应商"]');p.value='SiliconFlow';p.dispatchEvent(new Event('change',{bubbles:true}));await wait();
     if(all('.model-row').length!==12||all('.model-row').some(n=>!n.innerText.includes('SiliconFlow')))throw Error('filter');
    }
    if(i===2){one('.spend summary').click();await wait();if(!one('.quota-row'))throw Error('quota')}
    if(i===3){one('.more').click();await wait();if(all('.history-item').length<=25)throw Error('history')}
+   if(i===4){if(!one('.siri-settings'))throw Error('Siri settings absent');const mode=one('[aria-label="Siri 模式"]');mode.value='custom';mode.dispatchEvent(new Event('change',{bubbles:true}));await wait();if(!one('[aria-label="Siri 主模型"]'))throw Error('Siri model switch absent');}
    verify('tab'+i);
   }
   el.remove();return w;
  }
  Promise.all([320,390,768,1024,1440].map(check)).then(v=>document.getElementById('result').textContent='PASS '+v).catch(e=>document.getElementById('result').textContent=String(e));
  </script>`;
- const server=createServer((req,res)=>{
+ const server=createServer(async(req,res)=>{
   const path=req.url.split('?')[0];
+  if(path==='/api/routes'&&req.method==='POST'){
+   let raw='';for await(const c of req)raw+=c;const v=JSON.parse(raw);const m=snapshot.models.find(m=>m.tool===v.route_id);m.ownerEnabled=v.enabled;m.state=v.enabled?'ready':'disabled_by_owner';snapshot.serverTime=Date.now();res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({ok:true,enabled:v.enabled}));return;
+  }
   const [type,body]=path==='/'?['text/html',harness]:path==='/monitor'?['text/html',frame]:path==='/app.js'?['text/javascript',js]:path==='/app.css'?['text/css',css]:['application/json',JSON.stringify(path==='/api/quotas'?quotas:snapshot)];
   res.writeHead(200,{'Content-Type':type+'; charset=utf-8'});res.end(body);
  });

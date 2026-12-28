@@ -1,3 +1,5 @@
+import {recordSFBalance} from "../lib/sf-balance.mjs";
+import {updateSiriPreference} from "../lib/siri-preferences.mjs";
 import {sfTestMessage,freeSF,paidSF} from "../lib/siliconflow.mjs";
 import {INTERNAL_PAID_DISPATCH} from "../lib/gemini-mcp.mjs";
 import {siriApi} from "../lib/siri-api.mjs";
@@ -67,7 +69,7 @@ const defaultHandler={async fetch(req,env){
   if(!env.DB||!env.OAUTH_KV)return unavailable();
   try{
    // Binding/schema/readability probe only; no provider inference, writes or secret values.
-   for(const table of ['mcp_invocations','solar_provider_settings','route_health','route_preferences','panel_preferences','route_budget_limits','route_daily_usage','mcp_client_display'])await env.DB.prepare('SELECT 1 FROM '+table+' LIMIT 0').all();
+   for(const table of ['mcp_invocations','solar_provider_settings','route_health','route_preferences','panel_preferences','route_budget_limits','route_daily_usage','mcp_client_display','siri_preferences','sf_balance_snapshot'])await env.DB.prepare('SELECT 1 FROM '+table+' LIMIT 0').all();
    await env.OAUTH_KV.get('solar-readiness-v1');
    const state=await loadProviderSettings(env);
    return state.error==='storage_unavailable'?unavailable():respond('READY',200,{'Content-Type':'text/plain'});
@@ -102,7 +104,7 @@ const defaultHandler={async fetch(req,env){
  if(path==='/logout'&&m==='POST'&&sameOrigin(req))return respond(null,303,{Location:'/','Set-Cookie':sessionCookie+'=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0'});
  if(path==='/api/monitor'&&m==='GET'){if(!await session(req,env))return respond('Unauthorized',401);if(url.searchParams.get('view')==='live')return monitorSnapshot(withOwner(req),env);const state=await loadProviderSettings(env);return monitorSnapshot(withOwner(req),state.env)}
  if(path==='/api/quotas'&&m==='GET'){if(!await session(req,env)||!sameOrigin(req))return respond('Unauthorized',401);const state=await loadProviderSettings(env);return quotaSnapshot(withOwner(req),state.env)}
- if((path==='/api/routes'||path==='/api/settings'||path==='/api/budgets')&&m==='POST'){
+ if((path==='/api/routes'||path==='/api/settings'||path==='/api/budgets'||path==='/api/siri-settings'||path==='/api/sf-balance')&&m==='POST'){
   if(!await session(req,env))return respond('Unauthorized',401);
   if(req.headers.get('Origin')!==url.origin)return respond('Forbidden',403);
   if(!req.headers.get('content-type')?.startsWith('application/json'))return respond('JSON required',415);
@@ -110,7 +112,7 @@ const defaultHandler={async fetch(req,env){
    const reader=req.body?.getReader();if(!reader)return respond('Missing body',400);
    let total=0,text='';const decoder=new TextDecoder();
    for(;;){const {value,done}=await reader.read();if(done)break;total+=value.byteLength;if(total>2048){await reader.cancel();return respond('Too large',413)}text+=decoder.decode(value,{stream:true})}
-   const result=await (path==="/api/routes"?updateRoutePreference:path==="/api/budgets"?updateRouteBudget:updatePanelPreference)(env,JSON.parse(text+decoder.decode()));
+   const result=await (path==="/api/routes"?updateRoutePreference:path==="/api/budgets"?updateRouteBudget:path==="/api/siri-settings"?updateSiriPreference:path==="/api/sf-balance"?recordSFBalance:updatePanelPreference)(path==="/api/siri-settings"?(await loadProviderSettings(env)).env:env,JSON.parse(text+decoder.decode()));
    return respond(JSON.stringify(result),result.ok?200:result.reason==='storage_unavailable'?503:400,{'Content-Type':'application/json'});
   }catch{return respond('Invalid request',400);}
  }
