@@ -17,11 +17,13 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
  const models=monitorModels({MCP_ENABLED_TIERS:'all',SOLAR_SF_PRIORITY:'paid',SILICONFLOW_FREE_CONFIRMED:'true',SILICONFLOW_PAID_CONFIRMED:'true',DB:{}}).map(m=>({...m,configured:true,state:'ready',health:{last_status:'ok'},budget:{calls:15,tokens:2345,usageOnly:true}}));
  assert.equal(models.length,44);assert.equal(models.some(m=>m.tool==='deepseek'),false);
  const now=Date.now(),events=models.map((m,i)=>({id:'test'+i,tool:m.tool+'_ask',provider:m.provider,model:m.model,state:'success',started_at:now-30000-i*1000,updated_at:now-i*1000,dispatched:1,duration_ms:230,input_tokens:128,output_tokens:31}));
- const snapshot={events,latest:events,activeEvents:[],serverTime:now,models,stats:{calls:207,success:192,errors:15,inputTokens:80310,outputTokens:11528,inputReported:1,outputReported:1},historyIncluded:true,settings:{legacyTools:false,siri:{mode:'auto',primary:null,reviewers:[]}},sfBalance:{balance:'12.3456…',checkedAt:now,stale:false,source:'official_console_snapshot'},siliconflow:{dailyCost:.002,monthlyCost:.027,unlimited:true,pending:0,models:[{name:'Example',cost:.027,calls:2}]}};
+ const active={...events[0],id:'active',state:'running',client_family:'chatgpt',started_at:now-300,updated_at:now,duration_ms:null};
+ const snapshot={events,latest:events,activeEvents:[active],serverTime:now,models,stats:{calls:207,success:192,errors:15,inputTokens:80310,outputTokens:11528,inputReported:1,outputReported:1},historyIncluded:true,settings:{legacyTools:false,siri:{mode:'auto',primary:null,reviewers:[]}},sfBalance:{balance:'12.3456…',checkedAt:now,stale:false,source:'official_console_snapshot'},siliconflow:{dailyCost:.002,monthlyCost:.027,unlimited:true,pending:0,models:[{name:'Example',cost:.027,calls:2}]}};
  const quotas={providers:await providerQuotas({}),serverTime:now};
  const [js,css]=await Promise.all(['js','css'].map(ext=>readFile(new URL('../dist/app.'+ext,import.meta.url))));
  const frame='<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/app.css"><div id="root"></div><script>window.onerror=m=>window.failure=m</script><script type="module" src="/app.js"></script>';
  const harness=`<!doctype html><meta charset="utf-8"><body><pre id="result">loading</pre><script>
+ localStorage.setItem('solar-theme','dark');
  const wait=()=>new Promise(r=>setTimeout(r,80));
  async function check(w){
   const el=document.createElement('iframe');el.width=w;el.height=844;el.src='/monitor';document.body.append(el);
@@ -33,12 +35,14 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
     if(n.offsetWidth&&n.scrollWidth>n.clientWidth+2)throw Error(tag+' '+w+' overflow '+n.className+' '+n.scrollWidth+'/'+n.clientWidth);
    }
   };
-  if(!one('.planet')||one('.spend')||!one('.sf-balance')||!one('.sf-balance').innerText.includes('12.3456'))throw Error('overview '+w+' '+d().body.innerText.slice(0,160)+' '+(el.contentWindow.failure||''));
+  if(!one('.planet')||one('.topology').open||one('.spend')||!one('.sf-balance')||!one('.sf-balance').innerText.includes('12.3456')||!one('.focus-stream .call').innerText.includes('调用中')||!one('.focus-stream .call').innerText.includes('GPT'))throw Error('overview '+w+' '+d().body.innerText.slice(0,160)+' '+(el.contentWindow.failure||''));
   if(!one('.vector-brand image')||!one('.brand-badge img'))throw Error('brand marks not rendered');
-  verify('home');one('.planet').dispatchEvent(new MouseEvent('click',{bubbles:true}));await wait();
+  if(d().documentElement.dataset.theme!=='auto'||el.contentWindow.localStorage.getItem('solar-theme'))throw Error('theme override');
+  const bg=el.contentWindow.getComputedStyle(d().body).backgroundColor;const prefersDark=el.contentWindow.matchMedia('(prefers-color-scheme: dark)').matches;if(location.search.includes('dark=1')&&!prefersDark)throw Error('dark system emulation unavailable');if(bg!==(prefersDark?'rgb(11, 13, 18)':'rgb(243, 245, 249)'))throw Error('theme '+bg);
+  verify('home');one('.topology').open=true;await wait();one('.planet').dispatchEvent(new MouseEvent('click',{bubbles:true}));await wait();
   if(!one('dialog[open]'))throw Error('dialog');one('.selected-head button').click();await wait();
-  for(const i of [1,2,3,4]){
-   (i===4?one('.settings-link'):all('nav button')[i]).click();await wait();
+  for(const i of [1,2,3,4,5]){
+   (i===5?one('.settings-link'):all('nav button')[i]).click();await wait();
    if(i===1){
     if(!one('[aria-label="主力模型"]')||!one('[aria-label="备选模型"]'))throw Error('groups');
     if(w===390){
@@ -51,9 +55,10 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
     const p=one('[aria-label="供应商"]');p.value='SiliconFlow';p.dispatchEvent(new Event('change',{bubbles:true}));await wait();
     if(all('.model-row').length!==12||all('.model-row').some(n=>!n.innerText.includes('SiliconFlow')||!n.querySelector('[data-provider-brand=\"siliconflow\"] img')))throw Error('filter or provider mark');
    }
-   if(i===2){one('.spend summary').click();await wait();if(!one('.quota-row'))throw Error('quota')}
-   if(i===3){one('.more').click();await wait();if(all('.history-item').length<=25)throw Error('history')}
-   if(i===4){if(!one('.siri-settings'))throw Error('Siri settings absent');const mode=one('[aria-label="Siri 模式"]');mode.value='custom';mode.dispatchEvent(new Event('change',{bubbles:true}));await wait();if(!one('[aria-label="Siri 主模型"]'))throw Error('Siri model switch absent');}
+   if(i===2){if(!one('.siri-settings'))throw Error('Siri settings absent');one('[aria-label="Siri 模式"] button:nth-child(2)').click();await wait();if(!one('[aria-label="Siri 主模型"]')||!one('[aria-label="搜索协同模型"]'))throw Error('Siri selection absent');}
+   if(i===3){one('.spend summary').click();await wait();if(!one('.quota-row')||!one('.sf-balance'))throw Error('quota')}
+   if(i===4){one('.more').click();await wait();if(all('.history-item').length<=25)throw Error('history')}
+   if(i===5){if(one('.siri-settings')||!one('.settings-card')||!d().body.innerText.includes('跟随系统'))throw Error('settings not separated');}
    verify('tab'+i);
   }
   el.remove();return w;
@@ -70,6 +75,8 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
  });
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  t.after(async()=>{server.close();await rm(dir,{recursive:true,force:true,maxRetries:3})});
- const {stdout}=await run(chrome,['--headless','--disable-gpu','--no-first-run','--disable-background-networking','--user-data-dir='+dir,'--virtual-time-budget=12000','--dump-dom','http://127.0.0.1:'+server.address().port+'/'],{timeout:35000,maxBuffer:2e6});
- assert.equal(stdout.match(/<pre id="result">([^<]+)/)?.[1],'PASS 320,390,768,1024,1440');
+ for(const dark of [false,true]){
+  const {stdout}=await run(chrome,['--headless','--disable-gpu','--no-first-run','--disable-background-networking','--user-data-dir='+join(dir,dark?'dark':'light'),...(dark?['--force-dark-mode']:[]),'--virtual-time-budget=12000','--dump-dom','http://127.0.0.1:'+server.address().port+'/?dark='+(dark?'1':'0')],{timeout:35000,maxBuffer:2e6});
+  assert.equal(stdout.match(/<pre id="result">([^<]+)/)?.[1],'PASS 320,390,768,1024,1440');
+ }
 });

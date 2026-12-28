@@ -1,10 +1,5 @@
-/* SOLAR MISSION CONTROL — a responsive private observatory.
-   Static atmosphere is decorative; the only animated connections are real requests. */
-:root{
- color-scheme:dark;--bg:#070a0f;--panel:#0d121a;--panel-hi:#141d28;--line:#253442;--line-hi:#3a5266;--text:#edf5fb;--muted:#a0afbd;--tint:#172332;--blue:#86eee8;--green:#61e3ac;--red:#ff869b;--accent:#b9a3ff;--shadow:0 18px 44px #00000035;--mono:ui-monospace,SFMono-Regular,Consolas,monospace;--radius:19px
-}
-@media(prefers-color-scheme:light){:root:not([data-theme="dark"]){color-scheme:light;--bg:#e9eef0;--panel:#f9fcfd;--panel-hi:#edf4f6;--line:#ccdadd;--line-hi:#95afb8;--text:#15232d;--muted:#4b626c;--tint:#dcebee;--blue:#006f72;--green:#08764e;--red:#b23754;--accent:#6445bf;--shadow:0 14px 32px #27414e10}}
-:root[data-theme="light"]{color-scheme:light;--bg:#e9eef0;--panel:#f9fcfd;--panel-hi:#edf4f6;--line:#ccdadd;--line-hi:#95afb8;--text:#15232d;--muted:#4b626c;--tint:#dcebee;--blue:#006f72;--green:#08764e;--red:#b23754;--accent:#6445bf;--shadow:0 14px 32px #27414e10}
+/* Solar Focus retains the optional, real-request-only topology. */
+:root{--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:radial-gradient(ellipse at 17% 0%,color-mix(in srgb,var(--blue) 6%,transparent),transparent 45%),radial-gradient(ellipse at 92% 10%,color-mix(in srgb,var(--accent) 6%,transparent),transparent 38%),var(--bg);color:var(--text);font:15px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans CJK SC",system-ui,sans-serif;font-variant-numeric:tabular-nums;min-height:100dvh}
 h1,h2,h3,p{margin:0}h2{font-size:clamp(20px,4vw,26px);letter-spacing:-.035em;font-weight:720}h3{font-size:17px;font-weight:700}
@@ -112,3 +107,107 @@ footer{margin:22px 0 0;text-align:center;font-size:11px}.footer-brand{display:bl
 .node-directory .brand-badge,.node-directory .brand-badge span{overflow-wrap:normal;line-height:1}
 .call>span:nth-of-type(2),.model>span:nth-of-type(2){flex:1;min-width:0}
 .call .brand-badge,.model .brand-badge,.history-item .brand-badge{margin-right:3px}
+
+/* FOCUS — the selected mobile-first design. System appearance is the source
+   of truth; no stale user preferences or JS theme toggles override it. */
+:root,:root[data-theme="auto"],:root[data-theme="light"],:root[data-theme="dark"]{
+ color-scheme:light dark;--bg:#f3f5f9;--panel:#fff;--panel-hi:#f7f9fc;--line:#e1e6ee;--line-hi:#cbd4e2;--text:#151c2c;--muted:#58657b;--tint:#edf1f7;--blue:#0964d8;--green:#168058;--red:#b82e43;--accent:#0964d8;--shadow:none;--radius:18px
+}
+@media(prefers-color-scheme:dark){
+ :root,:root[data-theme="auto"],:root[data-theme="light"],:root[data-theme="dark"]{color-scheme:dark;--bg:#0b0d12;--panel:#1a1e27;--panel-hi:#222833;--line:#303745;--line-hi:#46536a;--text:#f3f5fa;--muted:#a9b4c6;--tint:#252d3a;--blue:#70aaff;--green:#64d5a3;--red:#ff8a9b;--accent:#70aaff}
+}
+body{background:var(--bg);font-size:16px;font-variant-numeric:tabular-nums}
+button,input,select,.action-link{border-radius:12px}button:active{transform:none}
+h2{font-size:26px;letter-spacing:-.025em}h3{font-size:18px}
+.solar{max-width:1440px;padding: max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) calc(86px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+.hero-head{border:0;margin:0 0 12px;padding:4px 0 8px}
+.hero-head h1{font:780 19px/1.15 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;letter-spacing:.02em}
+.brand-text small{font:600 9px/1.4 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;letter-spacing:.08em}
+.logo{border-radius:10px;background:var(--blue);clip-path:none;width:30px;flex:0 0 30px}
+.logo:before{inset:8px;border:2px solid white;background:none;clip-path:none;border-radius:50%}.logo:after{inset:13px;background:white;clip-path:none;border-radius:100%}
+.controls button{background:var(--panel);width:44px;border-radius:12px}.controls .signal{min-width:72px}
+.surface{background:var(--panel);border:1px solid var(--line);box-shadow:none}
+.overview,.page-panel{display:grid;gap:14px;grid-template-columns:minmax(0,1fr);grid-template-areas:none}
+.focus-status,.focus-side,.focus-stream,.focus-summary,.topology{grid-area:auto;min-width:0}
+.focus-status .section-head{margin-bottom:12px}
+.focus-status .section-head h2,.page-panel>.section-head h2{font-size:30px;font-weight:750;letter-spacing:-.035em}
+.status-dot{display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap;color:var(--muted);font-size:13px}.status-dot::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--muted)}.status-dot[data-online=true]::before{background:var(--green)}
+.focus-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.metric-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);min-height:102px;padding:13px 14px;text-align:left;display:flex;flex-direction:column;align-items:flex-start;gap:5px}
+.metric-card strong{font:750 clamp(24px,7vw,35px)/1.2 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;letter-spacing:-.055em}
+.metric-card small,.metric-card span{font-size:13px;color:var(--muted)}.desktop-metric{display:none}
+.focus-side{display:grid;gap:10px;align-content:start}
+.sf-balance{grid-area:auto;background:var(--panel);border-color:var(--line);padding:15px}
+.sf-balance h2,.recent h2,.summary h2{font-size:18px}.sf-balance-main strong{font:740 30px/1.2 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;letter-spacing:-.045em}.sf-balance-main small{border:0;background:var(--tint);color:var(--muted)}
+.sf-balance .section-head{align-items:flex-start}.sf-balance .section-head a{font-size:12px;white-space:normal;text-align:right;max-width:82px}
+.focus-side .sf-spend,.focus-side .sf-spend+small{display:none}
+.focus-side .sf-update summary{padding-block:5px;min-height:34px}
+.sf-spend b,.metrics strong{font-family:-apple-system,BlinkMacSystemFont,system-ui,sans-serif;font-weight:730;letter-spacing:-.035em}
+.siri-shortcut{display:flex;align-items:center;text-align:left;gap:12px;min-height:76px;padding:13px 14px}
+.siri-shortcut>span:nth-child(2){flex:1}.siri-shortcut b{font-size:16px}.siri-shortcut small{margin-top:2px;font-size:12px}
+.siri-mark{display:grid;place-items:center;width:40px;height:40px;flex:0 0 40px;border-radius:12px;background:var(--tint);color:var(--blue)}
+.siri-mark svg{width:26px;height:26px}
+.focus-stream{padding:15px 14px 3px}.focus-stream .section-head{margin-bottom:10px}
+.call,.model-row{min-height:62px}.call{gap:10px;padding:12px 0}.call .call-main{flex:1;min-width:0}.call .call-result{flex:none;max-width:34%;display:flex;flex-direction:column;align-items:flex-end;gap:2px;text-align:right}
+.call .call-result .tag{max-width:none}.call-result small{font-size:12px}
+.client-meta{display:flex;align-items:center;gap:4px;color:var(--muted);font-size:11px!important}.client-meta img{width:14px;height:14px;border-radius:3px;padding:1px;background:#f5f8fb}.client-meta>span{display:none}
+.tag{border-radius:8px;font-size:12px;white-space:normal}.tag.running{color:var(--blue);background:color-mix(in srgb,var(--blue) 12%,transparent)}
+.tag.success{color:var(--green);background:transparent}.tag.error,.tag.blocked{background:color-mix(in srgb,var(--red) 10%,transparent)}
+.focus-summary .metrics article{background:var(--panel-hi);border-radius:12px}
+.topology{overflow:hidden}.topology>summary{display:flex;flex-wrap:wrap;gap:8px;min-height:64px;padding:14px 16px}.topology>summary>span:first-child{font-weight:650}.topology>summary small{flex:1;text-align:right}.topology .hero{margin:0 10px 10px;border-radius:14px}
+.topology .hero .kicker{display:none}.topology .hero .sky{min-height:0}
+.page-panel{max-width:1120px;margin:0 auto}.page-panel>.section-head{padding:4px 0 6px}
+.search-tools{gap:8px}.search-tools input,.search-tools select,.filters select{background:var(--panel);border-color:var(--line);min-height:46px}
+.search-tools input{padding-left:15px}
+.segmented{display:flex;gap:3px;width:100%;padding:4px;background:var(--tint);border-radius:12px}
+.segmented button{flex:1;background:transparent;border:0;min-height:42px;padding:7px 8px;font-size:14px;color:var(--muted);font-weight:600}
+.segmented .segment-active{background:var(--panel);color:var(--blue);box-shadow:0 1px 4px #0000000f}
+.group-head{padding:14px 15px}.group-head b{font-size:18px}.group-head p{font-size:12px}
+.model-group{overflow:hidden}.model-list{display:block;padding:0 15px}.model-list>div{border-top:1px solid var(--line)}
+.model{padding:12px 0;gap:10px;min-width:0}.model b{font-size:15px;font-weight:650}
+.model .chevron{display:none}.model-state{font-size:12px;margin-top:3px}
+.brand-badge{width:38px;height:38px;flex-basis:38px!important;border-radius:11px;padding:6px}.brand-compact{width:28px;height:28px;flex-basis:28px!important;padding:4px}.brand-badge.brand-live{outline:2px solid var(--blue);box-shadow:none}
+.model-switch{width:52px;height:48px}.model-switch:before{inset:10px 2px;background:#9aa5b6;border:0}
+.model-switch.on:before{background:var(--blue);border:0}.model-switch.on.waiting:before{background:#ac710e}
+.model-switch span{width:22px;height:22px;top:13px;left:5px;background:#fff;box-shadow:0 1px 3px #0002}.model-switch.on span{left:27px;background:#fff}
+.siri-page{max-width:840px}.siri-settings{padding:18px 16px;border-color:var(--line)}.siri-settings h3{color:var(--text);font-size:18px}
+.siri-settings>label{font-weight:650;margin-top:20px}
+.siri-settings fieldset{margin:18px 0;padding:13px;border-radius:15px}
+.siri-settings legend{font-size:16px;font-weight:700;padding:0 6px}.siri-settings legend small{display:inline;font-size:12px;margin-left:8px}
+.siri-settings .siri-choice{display:flex;min-height:62px;gap:10px;margin:0;padding:10px 0;border-top:1px solid var(--line)}
+.siri-choice>span:nth-child(2){flex:1;min-width:0}.siri-choice b{font-size:14px}.siri-choice small{font-size:12px;margin-top:2px}.siri-choices{max-height:380px;overflow:auto;overscroll-behavior:contain;margin-top:10px}
+.siri-settings .siri-choice input{width:23px;height:23px;min-height:23px;margin:0}
+.siri-auto-info{display:flex;align-items:center;gap:14px;margin:16px 0;padding:16px 14px;border-radius:14px;background:var(--panel-hi);color:var(--blue)}
+.siri-auto-info>div{flex:1;color:var(--text)}.siri-auto-info small{margin-top:5px}
+.primary-button{display:block;width:100%;min-height:48px;background:#0964d8;color:#fff;border:0;font-weight:700;margin:16px 0 0}
+@media(prefers-color-scheme:dark){.primary-button{background:#2878e8;color:#fff}}
+.settings-card h3{font-size:18px}.settings-card p{font-size:14px}.settings-card .status-label{color:var(--blue);font-size:14px;font-weight:650}
+.history-item>summary,.quota-row>summary{min-height:76px;gap:10px}.history-list,.quota-list{overflow:hidden}
+.history-item summary>div{min-width:0}.history-item .tag{max-width:28%}
+.navigation{position:fixed;inset:auto 0 0;transform:none;width:100%;padding:6px max(8px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;background:var(--panel);z-index:5}
+.navigation button{min-height:54px;border-radius:12px;padding:6px 3px;gap:3px;font-size:12px}
+.navigation .nav-active{color:var(--blue);background:transparent;box-shadow:none}.navigation .desktop-nav-settings{display:none}
+.controls button[aria-current]{background:var(--tint);box-shadow:none;color:var(--blue)}
+footer{margin-top:24px;font-size:12px}.footer-brand{font:650 11px/1.8 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;letter-spacing:.04em}
+@media(max-width:370px){.solar{padding-left:12px;padding-right:12px}.controls button{width:38px}.controls .signal{min-width:56px;font-size:11px}.logo{width:26px;flex-basis:26px}.hero-head h1{font-size:17px}.metric-card{padding:12px}.status-dot{font-size:12px}.model-list{padding:0 12px}.call .brand-badge{margin-right:0}.history-item>summary,.quota-row>summary{gap:8px}}
+@media(min-width:760px){
+ .solar{padding:24px 28px 90px}
+ .overview{grid-template-columns:minmax(0,1.7fr) minmax(260px,1fr);grid-template-areas:"status status" "stream side" "summary side" "topology topology";gap:16px}
+ .focus-status{grid-area:status}.focus-side{grid-area:side;align-self:start}.focus-stream{grid-area:stream;align-self:start}.focus-summary{grid-area:summary;align-self:start}.topology{grid-area:topology}
+ .focus-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.desktop-metric{display:flex}
+ .metric-card{min-height:120px;padding:16px 18px}
+ .model-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 22px}
+ .settings-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .search-tools{grid-template-columns:1.5fr 1fr .85fr}.search-tools input{grid-column:auto}
+ .page-panel{gap:16px}
+ .navigation{left:50%;right:auto;bottom:12px;width:min(540px,90vw);transform:translateX(-50%);border:1px solid var(--line);border-radius:18px;padding:5px}
+}
+@media(min-width:1160px){
+ .solar{padding:28px 36px 32px 232px}
+ .hero-head{margin-bottom:22px}
+ .navigation{position:fixed;inset:0 auto 0 max(0px,calc((100vw - 1440px)/2));width:204px;transform:none;display:flex;flex-direction:column;justify-content:flex-start;gap:5px;padding:105px 16px 18px;min-height:100dvh;border:0;border-right:1px solid var(--line);border-radius:0;background:var(--panel)}
+ .navigation button{flex-direction:row;justify-content:flex-start;gap:12px;font-size:15px;padding:12px 14px}
+ .navigation .nav-active{background:var(--tint)}.navigation .desktop-nav-settings{display:flex}
+ .hero-head h1{position:relative;z-index:6}.hero-head h1{margin-left:-212px;min-width:170px}.hero-head .controls{margin-left:auto}
+ .focus-stream .call{min-height:74px}.focus-side .sf-balance-main strong{font-size:37px}
+}
