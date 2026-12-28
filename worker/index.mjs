@@ -94,7 +94,7 @@ async function siri(req,env){
   // persistent budgets, route preferences, cooldowns and monitoring.
   const internal=withOwner(new Request(new URL('/mcp',req.url),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}})}));
   // Within the voice-only feature, query the existing guarded status first,
-  // then choose distinct ready providers; never retry or switch to paid routes.
+  // then choose distinct ready providers; no retry, paid standby only if explicitly enabled and no free candidate.
   if(voice&&(mode==='voice'||mode==='cross_check')){
    const call=async(name,arguments_,timeout)=>{
     const boundedFetch=(input,init={})=>fetch(input,{...init,signal:AbortSignal.any([init.signal??AbortSignal.timeout(timeout),AbortSignal.timeout(timeout)])});
@@ -189,6 +189,16 @@ const defaultHandler={async fetch(req,env){
    const result=await (path==="/api/routes"?updateRoutePreference:path==="/api/budgets"?updateRouteBudget:updatePanelPreference)(env,JSON.parse(text+decoder.decode()));
    return respond(JSON.stringify(result),result.ok?200:result.reason==='storage_unavailable'?503:400,{'Content-Type':'application/json'});
   }catch{return respond('Invalid request',400);}
+ }
+ if(path==='/setup/sf-test'&&m==='POST'){
+  if(!await session(req,env)||req.headers.get('Origin')!==url.origin)return respond('Forbidden',403);
+  const model=(await form(req)).get('model');
+  if(!['sf_qwen3_8b','sf_kimi_26','sf_kimi_code','sf_glm','sf_glm_flash','sf_deepseek','sf_qwen'].includes(model))return respond('Invalid model',400);
+  const state=await loadProviderSettings(env);
+  const internal=withOwner(new Request(new URL('/mcp',req.url),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'ask_model',arguments:{model,prompt:'Reply only OK'}}})}));
+  const result=await (await monitoredMcp(internal,{...state.env,INTERNAL_SMOKE_MAX_TOKENS:8},fetch,undefined,'solar')).json();
+  const ok=!result.error&&result.result&&!result.result.isError;
+  return html('硅基流动测试','<h1>'+model+'</h1><p>'+(ok?'已收到有效模型响应':'未收到有效响应，请查看监控记录')+'</p><a href="/setup">返回配置</a>');
  }
  if(path==='/setup/save'&&m==='POST'){
   if(!await session(req,env))return respond('Unauthorized',401);
