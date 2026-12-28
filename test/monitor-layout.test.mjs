@@ -27,7 +27,7 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
  quotas.providers.push({id:"test_future_provider",provider:"Future API",billingMode:"paid",url:"https://example.invalid/console",note:"Synthetic provider",state:"console",officialSnapshotWritable:true,officialSnapshot:{source:"official_console",checkedAt:quotas.serverTime,stale:false,rows:[{label:"账户可用余额",value:"¥27.65（显示精度）"},{label:"总消耗",value:"¥0.0042"}]}});
  quotas.providers.push({id:"test_future_free",provider:"Future Free API",billingMode:"free",url:"https://example.invalid/free",note:"Synthetic free provider",state:"limit_only",limit:500,unit:"requests",officialSnapshotWritable:false});
  const [js,css]=await Promise.all(['js','css'].map(ext=>readFile(new URL('../dist/app.'+ext,import.meta.url))));
- const frame='<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/app.css"><div id="root"></div><script>window.onerror=m=>window.failure=m</script><script type="module" src="/app.js"></script>';
+ const frame='<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/app.css"><div id="root"></div><script>window.onerror=m=>window.failure=m;const transport=window.fetch.bind(window);window.fetch=(url,opts)=>{if(window.holdLive&&String(url).includes("view=live")){window.liveStarted=true;return new Promise((resolve,reject)=>{const signal=opts?.signal;if(!signal){window.liveMissingSignal=true;return}const stop=()=>{window.liveAborted=true;reject(new DOMException("Aborted","AbortError"))};if(signal.aborted)stop();else signal.addEventListener("abort",stop,{once:true})})}return transport(url,opts)}</script><script type="module" src="/app.js"></script>';
  const harness=`<!doctype html><meta charset="utf-8"><body><pre id="result">loading</pre><script>
  localStorage.setItem('solar-theme','dark');
  const wait=()=>new Promise(r=>setTimeout(r,80));
@@ -47,6 +47,17 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
   const bg=el.contentWindow.getComputedStyle(d().body).backgroundColor;const prefersDark=el.contentWindow.matchMedia('(prefers-color-scheme: dark)').matches;if(location.search.includes('dark=1')&&!prefersDark)throw Error('dark system emulation unavailable');if(bg!==(prefersDark?'rgb(13, 16, 22)':'rgb(244, 246, 249)'))throw Error('theme '+bg);
   if(!one('.ds-page-heading')||!one('.focus-metrics')||!one('.ds-failure-reset')||!one('.ds-overview-balance'))throw Error('SolarOS shared overview');
   if(w===390){el.contentWindow.confirm=()=>true;one('.ds-failure-reset button').click();for(let j=0;j<35&&!d().body.innerText.includes('统计已清零');j++)await wait();if(!d().body.innerText.includes('统计已清零'))throw Error('failure reset UI');}
+  if(w===390){
+    const win=el.contentWindow;win.holdLive=true;
+    all('nav button')[1].click();await wait();all('nav button')[0].click();
+    for(let j=0;j<35&&!win.liveStarted;j++)await wait();
+    if(!win.liveStarted||win.liveMissingSignal)throw Error('live request not abortable');
+    one('[aria-label="刷新数据"]').click();
+    for(let j=0;j<35&&!win.liveAborted;j++)await wait();
+    if(!win.liveAborted)throw Error('foreground refresh blocked behind live request');
+    win.holdLive=false;await wait();
+    if(one('.alert[role="alert"]'))throw Error('intentional request abort presented as failure');
+  }
   verify('home');one('.topology').open=true;for(let j=0;j<35&&!one('.planet');j++)await wait();if(!one('.vector-brand image'))throw Error('lazy topology brand');one('.planet').dispatchEvent(new MouseEvent('click',{bubbles:true}));await wait();
   if(!one('dialog[open]'))throw Error('dialog');one('.selected-head button').click();await wait();
   for(const i of [1,2,3,4,5]){

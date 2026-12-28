@@ -72,3 +72,22 @@ export const quotaCacheFresh=(value,now)=>{
  return [0,28800000].every(offset=>Math.floor((serverNow+offset)/86400000)===Math.floor((value.serverTime+offset)/86400000));
 };
 export const quotaClock=(serverTime,receivedAt,now)=>serverTime+Math.max(0,now-receivedAt);
+
+// The server timestamp is displayed by a separate footer subscription.
+// Idle polls only invalidate the dashboard when visible data or a time
+// boundary actually changes. Never suppress new calls or completion expiry.
+export function dashboardChanged(before,after){
+ if(!before||!after)return true;
+ if(before.events!==after.events||before.latest!==after.latest||before.activeEvents!==after.activeEvents||before.recentCompleted!==after.recentCompleted||before.lastClient!==after.lastClient||before.models!==after.models)return true;
+ const recent=(s)=>{const e=s.recentCompleted??s.events?.find(e=>e.dispatched===1&&["success","error"].includes(e.state));return !!e&&s.serverTime>=e.updated_at&&s.serverTime-e.updated_at<9000};
+ if(recent(before)!==recent(after))return true;
+ const day=86400000,beijing=28800000;
+ if(Math.floor((before.serverTime+beijing)/day)!==Math.floor((after.serverTime+beijing)/day))return true;
+ // The rolling 24-hour history filter can age out a row without a new event.
+ return !!after.events?.some(e=>(e.started_at>=before.serverTime-day)!==(e.started_at>=after.serverTime-day));
+}
+
+export function createMonitorClock(){
+ let value=0;const listeners=new Set();
+ return {get:()=>value,subscribe(listener){listeners.add(listener);return ()=>listeners.delete(listener)},set(next){if(value===next)return;value=next;for(const fn of listeners)fn()}};
+}
