@@ -4,7 +4,7 @@
 
 **v2.3.1 · 自己部署、自己管理、默认只走已确认的免费 API。**
 
-Private self-hosted Model Context Protocol server · 48 model routes · BYOK · Cloudflare Workers · iOS
+Private self-hosted Model Context Protocol server · 53 model routes · BYOK · Cloudflare Workers · iOS
 
 ## [⬇️ 直接下载 iPhone IPA / Download IPA](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/latest/download/SolarMCP-iOS-beta-unsigned.ipa)
 
@@ -22,9 +22,9 @@ iOS 16+ · Developer Preview · 未签名，需自行签名安装
 
 ## 能做什么？
 
-- **48 条模型/提供商路由，3 个默认 MCP 工具**。接入 Gemini、DeepSeek、NVIDIA Nemotron、AMD、硅基流动、豆包、Qwen、GLM、Groq GPT-OSS 等。
+- **53 条模型/提供商路由，3 个默认 MCP 工具**。接入 Gemini、DeepSeek、NVIDIA Nemotron、AMD、硅基流动、豆包、Qwen、GLM、Groq GPT-OSS 等。
 - **完整私人 Web 面板**：太阳系实时调用、按模型独立启停、免费额度、用量记录、API 密钥管理、连接地址一键复制与旧客户端兼容设置。采用轻量玻璃导航、深浅模式及真实发光传输隧道，空闲无连线。中心自动显示当前或最近连接的 MCP 客户端（如 GPT、Gemini、Claude）；无法识别时显示 Solar MCP，可在管理页手动标记。
-- **免费护栏**：固定免费路线、免费账户确认、零美元检查、限流冷却、记录各模型请求和 Token 用量；不自动重试；普通调用和交叉验证默认只用免费路线。硅基流动付费默认关闭。本仓库 Worker 配置取消所有本地配额，已启用的硅基流动付费模型在 MCP 点名、后台测试和 Siri 语音备用时都可能产生费用，没有本地消费上限。
+- **免费护栏**：固定免费路线、免费账户确认、零美元检查、限流冷却、记录各模型请求和 Token 用量；不自动重试；此 Worker 已启用硅基流动优先。自动选模、同款映射、交叉验证和 Siri 可自动付费。硅基流动付费默认关闭。本仓库 Worker 配置取消所有本地配额，已启用的硅基流动付费模型在 MCP 点名、后台测试和 Siri 语音备用时都可能产生费用，没有本地消费上限。
 - **数据与密钥属于你**：Cloudflare Workers Free + OAuth 2.1 + D1/KV，或本地 Node.js 24+ / Docker + SQLite；监控仅保存最近 7 天调用元数据，不保存提问、回答或明文 API Key。
 - **原生 iOS 客户端**：登录自己的服务器，聊天、模型选择及用量查看。未签名 Developer Preview，不是 App Store 应用。
 
@@ -96,13 +96,21 @@ npm start
 | `ask_model` | `{"model":"paid:sf_deepseek","prompt":"你好"}` 仅在用户明确要求付费时使用。必须已启用付费，按量计费，无本地金额上限 |
 | `cross_check` | `{"prompt":"非敏感问题","targets":["gemini","qwen_38"],"max_models":2}`：仅 2–3 个不同提供商的可用主力模型，比较回答 |
 
+## 硅基流动优先
+Worker 的 `SOLAR_SF_PRIORITY=paid` 仅在已确认硅基流动免费和付费授权时生效。普通请求按同款映射，未覆盖的型号仍走原供应商。显式 provider 锁定原接口。已关闭或冷却的线路不会绕过保护，失败不重试。默认交叉验证只选一个硅基流动模型，其余来自其他供应商。
+- deepseek → sf_deepseek
+- amd_hy → sf_hy_flash
+- amd_glm_53_flash → sf_glm_flash
+- glm_53 → sf_glm
+- qwen_38 → sf_qwen
+
 ## API 配置
 
 Worker 的 `SOLAR_LOCAL_QUOTAS=off` 对所有供应商只记录调用、每日 Token 和费用。历史配额保留但不生效。其他部署可在环境中设置同一变量。移除该变量可恢复已保存的逐模型预算和语音、后台测试的金额保护。平台限流和冷却仍有效，明确拒绝的请求不再占用本地次数。
 
 打开自己的 `/monitor` → 管理 → API 密钥管理，使用提供商官方页面申请自己的 Key，核实免费条件后启用。然后在「模型」页逐个启停；非主力路由需要明确确认，关闭模型不会删除密钥、历史或冷却状态。启用本地预算时可在模型详情调整配额。前台自动刷新真实调用和最近记录，重型统计独立低频刷新；监控不发起模型推理。本地通过 `.env` 配置。
 
-[10 家提供商官方入口、免费条件、48 条 route_id 与分级说明](docs/MODELS.md)
+[10 家提供商官方入口、免费条件、53 条 route_id 与分级说明](docs/MODELS.md)
 
 ### 安全与维护
 
@@ -113,7 +121,7 @@ Worker 的 `SOLAR_LOCAL_QUOTAS=off` 对所有供应商只记录调用、每日 T
 
 ## English
 
-**Solar Multi-Model MCP** is a private, bring-your-own-key MCP gateway. It supports 48 pinned routes through three default tools: `models_status`, `ask_model`, and `cross_check`. A mobile-friendly solar-system dashboard visualizes real external calls, not ChatGPT internal routing. Use per-route switches, quota information, encrypted write-only Cloudflare key management and call metadata.
+**Solar Multi-Model MCP** is a private, bring-your-own-key MCP gateway. It supports 53 pinned routes through three default tools: `models_status`, `ask_model`, and `cross_check`. A mobile-friendly solar-system dashboard visualizes real external calls, not ChatGPT internal routing. Use per-route switches, quota information, encrypted write-only Cloudflare key management and call metadata.
 
 Deploy your own Workers Free instance ([guide](docs/CLOUDFLARE.md)) or use [Node.js/Docker/stdio](docs/LOCAL.md). Check your own free-tier eligibility; pricing and model availability change. Free by default; no unauthorized paid fallback or automatic retries. Optional SiliconFlow paid standby requires explicit owner authorization and a shared capped budget; new installations leave it off. The unsigned iOS Developer Preview supports iOS 16+ and requires your own signing.
 

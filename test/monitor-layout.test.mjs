@@ -1,0 +1,61 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
+import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {monitorModels} from '../lib/mcp-monitor.mjs';
+import {providerQuotas} from '../lib/quotas.mjs';
+const run=promisify(execFile);
+// Synthetic metadata only. All browser requests stay on the loopback fixture.
+test('responsive Solar pages, keyboard dialog, provider filters and history paging',async t=>{
+ const chrome=process.env.CHROME_BIN||'google-chrome';
+ try{await run(chrome,['--version'])}catch{return t.skip('Chrome unavailable')}
+ const dir=await mkdtemp(join(tmpdir(),'solar-ui-'));
+ const models=monitorModels({MCP_ENABLED_TIERS:'all'}).map(m=>({...m,configured:true,state:'ready',health:{last_status:'ok'},budget:{calls:15,tokens:2345,usageOnly:true}}));
+ const now=Date.now(),events=models.map((m,i)=>({id:'test'+i,tool:m.tool+'_ask',provider:m.provider,model:m.model,state:'success',started_at:now-30000-i*1000,updated_at:now-i*1000,dispatched:1,duration_ms:230,input_tokens:128,output_tokens:31}));
+ const snapshot={events,latest:events,activeEvents:[],serverTime:now,models,stats:{calls:207,success:192,errors:15,inputTokens:80310,outputTokens:11528,inputReported:1,outputReported:1},historyIncluded:true,settings:{legacyTools:false},siliconflow:{unlimited:true,pending:0,models:[{name:'Example',cost:.027,calls:2}]}};
+ const quotas={providers:await providerQuotas({}),serverTime:now};
+ const [js,css]=await Promise.all(['js','css'].map(ext=>readFile(new URL('../dist/app.'+ext,import.meta.url))));
+ const frame='<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/app.css"><div id="root"></div><script type="module" src="/app.js"></script>';
+ const harness=`<!doctype html><meta charset="utf-8"><body><pre id="result">loading</pre><script>
+ const wait=()=>new Promise(r=>setTimeout(r,80));
+ async function check(w){
+  const el=document.createElement('iframe');el.width=w;el.height=844;el.src='/monitor';document.body.append(el);
+  const d=()=>el.contentDocument,one=q=>d().querySelector(q),all=q=>[...d().querySelectorAll(q)];
+  for(let i=0;i<35&&!one('.call');i++)await wait();
+  const verify=tag=>{
+   if(d().documentElement.scrollWidth>w+1)throw Error(tag+' page overflow '+w);
+   for(const n of all('header,section,article,.model-row,.orbit-head,summary,.call,.navigation,.metrics,.hero-head h1,.settings-card,.model-list,.tag')){
+    if(n.offsetWidth&&n.scrollWidth>n.clientWidth+2)throw Error(tag+' '+w+' overflow '+n.className);
+   }
+  };
+  if(!one('.planet')||one('.spend'))throw Error('overview '+w);
+  verify('home');one('.planet').dispatchEvent(new MouseEvent('click',{bubbles:true}));await wait();
+  if(!one('dialog[open]'))throw Error('dialog');one('.selected-head button').click();await wait();
+  for(const i of [1,2,3,4]){
+   (i===4?one('.settings-link'):all('nav button')[i]).click();await wait();
+   if(i===1){
+    const p=one('[aria-label="供应商"]');p.value='SiliconFlow';p.dispatchEvent(new Event('change',{bubbles:true}));await wait();
+    if(all('.model-row').length<7||all('.model-row').some(n=>!n.innerText.includes('SiliconFlow')))throw Error('filter');
+   }
+   if(i===2){one('.spend summary').click();await wait();if(!one('.quota-row'))throw Error('quota')}
+   if(i===3){one('.more').click();await wait();if(all('.history-item').length<=25)throw Error('history')}
+   verify('tab'+i);
+  }
+  el.remove();return w;
+ }
+ Promise.all([320,390,768,1024,1440].map(check)).then(v=>document.getElementById('result').textContent='PASS '+v).catch(e=>document.getElementById('result').textContent=String(e));
+ </script>`;
+ const server=createServer((req,res)=>{
+  const path=req.url.split('?')[0];
+  const [type,body]=path==='/'?['text/html',harness]:path==='/monitor'?['text/html',frame]:path==='/app.js'?['text/javascript',js]:path==='/app.css'?['text/css',css]:['application/json',JSON.stringify(path==='/api/quotas'?quotas:snapshot)];
+  res.writeHead(200,{'Content-Type':type+'; charset=utf-8'});res.end(body);
+ });
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ t.after(async()=>{server.close();await rm(dir,{recursive:true,force:true,maxRetries:3})});
+ const {stdout}=await run(chrome,['--headless','--disable-gpu','--no-first-run','--disable-background-networking','--user-data-dir='+dir,'--virtual-time-budget=12000','--dump-dom','http://127.0.0.1:'+server.address().port+'/'],{timeout:35000,maxBuffer:2e6});
+ assert.equal(stdout.match(/<pre id="result">([^<]+)/)?.[1],'PASS 320,390,768,1024,1440');
+});

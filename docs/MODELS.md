@@ -1,10 +1,10 @@
 # 模型目录与 API 配置 / Model catalog
 
-48 条固定 route_id（包含多个提供商的独立路线），不意味着全部已启用或永久免费。默认 MCP_ENABLED_TIERS=stable，MCP_LEGACY_PER_MODEL_TOOLS=false；分级不等于实时可用。
+53 条固定 route_id（包含多个提供商的独立路线），不意味着全部已启用或永久免费。默认 MCP_ENABLED_TIERS=stable，MCP_LEGACY_PER_MODEL_TOOLS=false；分级不等于实时可用。
 
 - **stable（6）**：默认主力候选，仍需自有密钥和免费确认。
 - **flaky（21）**：共享额度或易限流，需要明确启用。
-- **experimental（21）**：实验性、一次性或易变动路线，需审慎启用。
+- **experimental（26）**：实验性、一次性或易变动路线，需审慎启用。
 
 在 Web 面板「模型」页逐个启停，确认非主力路线时只授权该路由，不批量启用其他同级模型。所有路线仍需经过 Key、费用授权和冷却检查。关闭模型不删除密钥、记录或冷却状态。也可通过 MCP_ENABLED_TIERS=stable,flaky 或 all 设置初始分级；无效值拒绝全部路线。旧客户端确有需要时，在管理中心启用兼容开关，或设置 MCP_LEGACY_PER_MODEL_TOOLS=true，仅已允许路线暴露对应 *_ask 别名。
 
@@ -19,7 +19,7 @@
 | [OrcaRouter](https://www.orcarouter.ai/console/token) | ORCAROUTER_API_KEY | ORCAROUTER_FREE_TIER_CONFIRMED=true；零美元余额且不绑定支付方式、仅允许固定 -free 型号，禁用付费工具，目录动态核实，并校验响应中官方 cost_usd 为零及正确模型。 |
 | [OpenRouter](https://openrouter.ai/settings/keys) | OPENROUTER_API_KEY | OPENROUTER_EXPANDED_FREE_CONFIRMED=true，key 限额严格 $0；NVIDIA 另设 NVIDIA_TRIAL_TERMS_CONFIRMED=true（自行核实同意条款） |
 | [NVIDIA NIM](https://build.nvidia.com/nvidia/nemotron-3.5-bolt-e4b) | NVIDIA_API_KEY | NVIDIA_DIRECT_FREE_CONFIRMED=true；免费的 Developer Program 会员仅本人非生产开发评估。使用官方免费端点，禁止付费、共享、敏感资料。 |
-| [硅基流动 SiliconFlow](https://cloud.siliconflow.cn/me/account/ak) | SILICONFLOW_API_KEY | SILICONFLOW_FREE_CONFIRMED=true（仅 Qwen/Qwen3-8B 零价确认）；SILICONFLOW_PAID_CONFIRMED=false 默认关闭。点名付费需明确授权，MCP 点名不设本地金额上限。Worker 已配置 SOLAR_LOCAL_QUOTAS=off，Siri 备用和后台测试同样无本地消费上限；官方余额未知时不猜测。 |
+| [硅基流动 SiliconFlow](https://cloud.siliconflow.cn/me/account/ak) | SILICONFLOW_API_KEY | SILICONFLOW_FREE_CONFIRMED=true（确认 Qwen3 8B、GLM Z1 9B、混元翻译 7B 免费）；SILICONFLOW_PAID_CONFIRMED=false 默认关闭。点名付费需明确授权，MCP 点名不设本地金额上限。Worker 已配置 SOLAR_LOCAL_QUOTAS=off，Siri 备用和后台测试同样无本地消费上限；官方余额未知时不猜测。 |
 | [Z.ai](https://z.ai/manage-apikey/apikey-list) | ZAI_API_KEY | ZAI_FREE_TIER_CONFIRMED=true（固定免费模型、关闭自动充值） |
 | [Groq](https://console.groq.com/keys) | GROQ_API_KEY | GROQ_FREE_TIER_CONFIRMED=true（Free 计划，不升级） |
 | [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/get-started/rest-api/) | CLOUDFLARE_ACCOUNT_ID、CLOUDFLARE_API_TOKEN | CLOUDFLARE_FREE_TIER_CONFIRMED=true；确认 Workers Free 当前套餐为 $0，每日共享 10000 Neurons。只用限定账户的 Workers AI API token，不绑定卡、不开通付费计划。 |
@@ -71,6 +71,11 @@
 | glm_53 | openrouter | z-ai/glm-5.3:free | experimental | 须核实免费条件 |
 | nemotron_ultra | openrouter | nvidia/nemotron-3-ultra-550b-a55b:free | experimental | 须核实免费条件 |
 | particle_1 | openrouter | particle-ai/particle-1:free | experimental | 须核实免费条件 |
+| sf_hunyuan_mt | siliconflow | tencent/Hunyuan-MT-7B | experimental | 免费翻译，明确指定目标语言 |
+| sf_glm_z1 | siliconflow | THUDM/GLM-Z1-9B-0414 | experimental | 免费推理 |
+| sf_deepseek_pro | siliconflow | deepseek-ai/DeepSeek-V4-Pro | experimental | 点名付费 |
+| sf_hy_flash | siliconflow | tencent/Hy4.1-flash | experimental | 点名付费 |
+| sf_longcat | siliconflow | meituan-longcat/LongCat-2.0 | experimental | 点名付费 |
 | sf_deepseek | siliconflow | deepseek-ai/DeepSeek-V4.1-Flash | experimental | 可选按量付费（默认停用） |
 | sf_glm | siliconflow | zai-org/GLM-5.3 | experimental | 可选按量付费（默认停用） |
 | sf_glm_flash | siliconflow | zai-org/GLM-5.3-Flash | experimental | 可选按量付费（默认停用） |
@@ -87,7 +92,7 @@
 - [NVIDIA 免费开发计划](https://developer.nvidia.com/nim) 与 [API Catalog 条款](https://build.nvidia.com/api-catalog-terms)：个人原型开发评估，禁止共享、敏感信息及付费路线；须自己完成验证。
 - [火山方舟免费额度](https://docs.volcengine.com/docs/ark/free-inference-quota?lang=zh)：一次性试用，不每日重置；[扣子 API](https://docs.coze.cn/developer_guides_coze_api_overview) 也不是无限免费。使用经本人核实的安心体验模式，或确认累计 400,000 Token 硬上限及真实剩余免费余额；网页配置要求核实累计硬上限。
 - [Google AI Studio](https://aistudio.google.com/docs/pricing)、[Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/platform/pricing/) 与 [Groq](https://console.groq.com/keys)：仅自有免费账户；不开收费工具、AI Gateway 或自动充值。Cloudflare 每日 Neurons 限额由账号内模型共享。
-- [硅基流动官方接口](https://docs.siliconflow.cn/docs/userguide/quickstart) 与 [限流规则](https://docs.siliconflow.cn/docs/userguide/faqs/rate-limit-and-upgradation)：使用中国站 API 地址；Qwen3 8B 须核实零价，六款可选按量付费备用默认停用。人民币本地预算并非官网余额，实际账单以供应商为准；429 按上游限速与冷却处理，不增加充值或轮换密钥绕行。
+- [硅基流动官方接口](https://docs.siliconflow.cn/docs/userguide/quickstart) 与 [限流规则](https://docs.siliconflow.cn/docs/userguide/faqs/rate-limit-and-upgradation)：使用中国站 API 地址；Qwen3 8B 须核实零价，九款可选按量付费备用默认停用。人民币本地预算并非官网余额，实际账单以供应商为准；429 按上游限速与冷却处理，不增加充值或轮换密钥绕行。
 - OpenRouter：必须始终为 $0 Key 限额、固定免费模型及零价健康端点，NVIDIA 路线另外确认条款。不使用自动回退。
 
 单个模型启用不增加账号总免费额度。直接模型的免费确认来自本人账户的官方配置，不是实时账单证明。上游政策、价格及路由状态会变化，无法确认则保持关闭。
