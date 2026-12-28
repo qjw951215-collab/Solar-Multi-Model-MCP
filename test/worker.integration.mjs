@@ -24,7 +24,12 @@ try{
  const readyHeaders={Authorization:'Bearer '+owner};
  assert.equal((await r('/ready')).status,401);
  assert.equal((await r('/ready',{headers:readyHeaders})).status,503); // no D1 migrations yet
- const db=await mf.getD1Database('DB');const sql=(await readFile('drizzle/0000_mcp_invocation_monitor.sql','utf8')).replaceAll('--> statement-breakpoint','');for(const stmt of sql.split(';'))if(stmt.trim())await db.prepare(stmt).run();await db.prepare(await readFile('drizzle/0001_solar_provider_settings.sql','utf8')).run();await db.prepare(await readFile('drizzle/0002_route_health.sql','utf8')).run();for(const migration of ['drizzle/0003_route_preferences.sql','drizzle/0004_daily_route_budgets.sql','drizzle/0005_client_display.sql','drizzle/0006_monitor_indexes.sql','drizzle/0007_siri_preferences.sql','drizzle/0008_official_quota_snapshots.sql','drizzle/0009_monitor_failure_reset.sql','drizzle/0010_miniapp_read_sessions.sql'])for(const stmt of (await readFile(migration,'utf8')).split(';'))if(stmt.trim())await db.prepare(stmt).run();
+ const db=await mf.getD1Database('DB');const sql=(await readFile('drizzle/0000_mcp_invocation_monitor.sql','utf8')).replaceAll('--> statement-breakpoint','');for(const stmt of sql.split(';'))if(stmt.trim())await db.prepare(stmt).run();await db.prepare(await readFile('drizzle/0001_solar_provider_settings.sql','utf8')).run();await db.prepare(await readFile('drizzle/0002_route_health.sql','utf8')).run();for(const migration of ['drizzle/0003_route_preferences.sql','drizzle/0004_daily_route_budgets.sql','drizzle/0005_client_display.sql','drizzle/0006_monitor_indexes.sql','drizzle/0007_siri_preferences.sql','drizzle/0008_official_quota_snapshots.sql','drizzle/0009_monitor_failure_reset.sql'])for(const stmt of (await readFile(migration,'utf8')).split(';'))if(stmt.trim())await db.prepare(stmt).run();
+ // Retire existing mini-program pairing codes and sessions without touching other tables.
+ for(const stmt of (await readFile('drizzle/0010_miniapp_read_sessions.sql','utf8')).split(';'))if(stmt.trim())await db.prepare(stmt).run();
+ await db.prepare("INSERT INTO miniapp_read_sessions VALUES ('retired-pair','pair',1,9999999999999),('retired-session','session',1,9999999999999)").run();
+ await db.prepare(await readFile('drizzle/0011_remove_miniapp_read_sessions.sql','utf8')).run();
+ assert.equal(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='miniapp_read_sessions'").first(),null);
  assert.equal((await r('/health')).status,200);
  assert.equal(await(await r('/ready',{headers:readyHeaders})).text(),'READY');assert.equal(mockCalls,0);
  assert.equal((await r('/monitor')).headers.get('referrer-policy'),'same-origin');
@@ -38,34 +43,17 @@ try{
  assert.match(login.headers.get('set-cookie'),/Max-Age=86400/);
  const remembered=await post('/login',{token:owner,remember:'yes'},{Origin:origin});assert.equal(remembered.status,303);assert.match(remembered.headers.get('set-cookie'),/Max-Age=2592000/);
  const sess=remembered.headers.get('set-cookie').split(';')[0];assert.ok(!sess.includes(owner));assert.equal((await r('/monitor',{headers:{cookie:sess}})).status,200);
- // Native mini-program: separate one-time pairing, read-only tokens, explicit revoke.
- assert.equal((await r('/miniapp/link')).status,200);
- assert.equal((await post('/miniapp/link',{action:'pair'},{Origin:origin})).status,401);
- assert.equal((await post('/miniapp/link',{action:'pair'},{cookie:sess,Origin:'https://bad.example'})).status,403);
- const pairing=await post('/miniapp/link',{action:'pair'},{cookie:sess,Origin:origin});assert.equal(pairing.status,200);assert.match(pairing.headers.get('cache-control'),/no-store/);
- const oneTime=(await pairing.text()).match(/aria-label="一次性配对码" readonly value="([a-f0-9]{48})"/)[1];
- assert.ok(oneTime&&!oneTime.includes(owner));
- const pairRes=await json('/api/miniapp/pair',{code:oneTime});assert.equal(pairRes.status,200);const viewGrant=await pairRes.json();assert.match(viewGrant.token,/^solar-view-[a-f0-9]{64}$/);
- const viewHeaders={Authorization:'Bearer '+viewGrant.token};
- assert.equal((await json('/api/miniapp/pair',{code:oneTime})).status,401);
- assert.equal((await r('/api/miniapp/overview',{headers:{cookie:sess}})).status,401);
- assert.equal((await r('/api/miniapp/overview',{headers:readyHeaders})).status,401);
- const view=await r('/api/miniapp/overview',{headers:viewHeaders});assert.equal(view.status,200);assert.match(view.headers.get('cache-control'),/no-store/);const viewData=await view.json();assert.equal(viewData.models.length,53);assert.ok(viewData.models[0].displayState);assert.ok(!JSON.stringify(viewData).includes(owner));
- const viewQuota=await r('/api/miniapp/quotas',{headers:viewHeaders});assert.equal(viewQuota.status,200);assert.ok((await viewQuota.json()).providers.every(p=>p.metric));
- assert.equal((await r('/api/miniapp/history',{headers:viewHeaders})).status,200);
- assert.equal((await r('/api/quotas',{headers:viewHeaders})).status,401);
- assert.equal((await json('/api/routes',{route_id:'gemini',enabled:false},viewHeaders)).status,401);
- assert.equal((await json('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'},viewHeaders)).status,401);
- assert.equal((await r('/ready',{headers:viewHeaders})).status,401);
- assert.equal((await json('/api/miniapp/overview',{},viewHeaders)).status,405);
- const storedView=await db.prepare("SELECT token_hash FROM miniapp_read_sessions WHERE kind='session'").first();assert.match(storedView.token_hash,/^[a-f0-9]{64}$/);assert.ok(!storedView.token_hash.includes(viewGrant.token));
- await db.prepare("UPDATE miniapp_read_sessions SET expires_at=? WHERE kind='session'").bind(Date.now()+3600000).run();
- const renewedView=await(await r('/api/miniapp/overview',{headers:viewHeaders})).json();assert.ok(renewedView.sessionExpiresAt>Date.now()+29*86400000);
- assert.equal((await json('/api/miniapp/logout',{},viewHeaders)).status,200);assert.equal((await r('/api/miniapp/overview',{headers:viewHeaders})).status,401);
- const secondCode=(await(await post('/miniapp/link',{action:'pair'},{cookie:sess,Origin:origin})).text()).match(/aria-label="一次性配对码" readonly value="([a-f0-9]{48})"/)[1];
- const secondGrant=await(await json('/api/miniapp/pair',{code:secondCode})).json();
- assert.equal((await post('/miniapp/link',{action:'revoke',confirm:'yes'},{cookie:sess,Origin:origin})).status,200);
- assert.equal((await r('/api/miniapp/overview',{headers:{Authorization:'Bearer '+secondGrant.token}})).status,401);assert.equal(mockCalls,0);
+ const oldMiniHeaders={Authorization:'Bearer solar-view-'+randomBytes(32).toString('hex')};
+ for(const path of ['/miniapp/link','/api/miniapp/overview','/api/miniapp/history','/api/miniapp/quotas']){
+   assert.equal((await r(path,{headers:{cookie:sess,...oldMiniHeaders}})).status,404);
+ }
+ for(const path of ['/api/miniapp/pair','/api/miniapp/logout','/miniapp/link']){
+   assert.equal((await json(path,{code:'a'.repeat(48)},{cookie:sess,Origin:origin,...oldMiniHeaders})).status,405);
+ }
+ assert.equal((await r('/api/quotas',{headers:oldMiniHeaders})).status,401);
+ assert.equal((await r('/api/monitor',{headers:oldMiniHeaders})).status,401);
+ assert.equal((await json('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'},oldMiniHeaders)).status,401);
+ assert.equal(mockCalls,0);
  const monitorResponse=await r('/monitor',{headers:{cookie:sess}});assert.match(monitorResponse.headers.get('cache-control'),/no-store/);
  const monitorHtml=await monitorResponse.text();const versioned=[...monitorHtml.matchAll(/\/(app\.[a-f0-9]{16}\.(?:js|css))/g)].map(m=>'/'+m[1]);assert.equal(versioned.length,2);
  for(const asset of versioned){const protectedAsset=await r(asset);assert.equal(protectedAsset.status,404);const a=await r(asset,{headers:{cookie:sess}});assert.equal(a.status,200);assert.match(a.headers.get('cache-control'),/private.*immutable/);assert.ok((await a.text()).length>100)}
