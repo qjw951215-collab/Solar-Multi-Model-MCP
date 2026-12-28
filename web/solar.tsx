@@ -15,6 +15,7 @@ type Stats={attempts:number;calls:number;success:number;errors:number;blocked:nu
 type OfficialQuotaSnapshot={source:"official_console"|"official_api";checkedAt:number;stale:boolean;rows:{label:string;value:string}[]};
 type Quota={billingMode?:"paid"|"free";officialSnapshotWritable?:boolean;officialSnapshot?:OfficialQuotaSnapshot|null;id:string;provider:string;url:string;note:string;state:string;unit?:string;limit?:number;used?:number;remaining?:number;usedTokens?:number|null;reset?:string;zeroDollarLimit?:boolean;local24h?:{calls:number;inputTokens:number|null;outputTokens:number|null}|null;officialRemaining?:null;localPaidBudget?:{available:boolean;unlimited?:boolean;day?:string;dayLeft?:number;monthLeft?:number;pending?:number}};
 type QuotaData={providers:Quota[];serverTime:number;receivedAt:number};
+type QuotaClockData=Pick<QuotaData,"serverTime"|"receivedAt">;
 type Snapshot={view?:string;historyIncluded?:boolean;activeEvents?:Event[];recentCompleted?:Event|null;siliconflowBudgetAvailable?:boolean;sfBalance?:SFBalance|null;siliconflow?:{dailyCost?:number;monthlyCost?:number;unlimited?:boolean;day:string;dayLeft:number;monthLeft:number;pending:number;models:{name:string;calls:number;cost:number}[]};lastClient?:string|null;models:Model[];events:Event[];latest:Event[];stats:Stats;todayStats?:Stats;failureStats?:{count:number;since:number;dayStart:number;nextReset:number};serverTime:number;historyDays:number;settings?:{legacyTools:boolean;siri?:SiriSettings|null}};
 type SFBalance={balance:string;checkedAt:number;stale:boolean;source:string};
 type SiriSettings={mode:"auto"|"custom";primary:string|null;reviewers:string[]};
@@ -69,38 +70,42 @@ function OfficialQuotaEditor({q,onSaved,primaryIndex=-1,inline=false}:{q:Quota;o
  </div>
 }
 type QuotaMetric={value:string;label:string;status:string;source?:string|null;checkedAt?:number|null;qualifier?:string|null;kind?:string};
-function PaidQuotaRow({provider,title=provider,url,metric,children}:{provider:string;title?:string;url:string;metric:QuotaMetric;children:React.ReactNode}){
+function PaidQuotaRow({provider,title=provider,url,metric,children,resetContext}:{provider:string;title?:string;url:string;metric:QuotaMetric;children:React.ReactNode;resetContext?:{q:Quota;clock:QuotaClockData}}){
+ const [expanded,setExpanded]=useState(false);
  const fresh=metric.status==="今日已核对"||metric.status==="实时只读";
  const stale=metric.status.includes("待更新")||metric.status.includes("更新失败");
  const label=metric.kind==="balance"?"官方余额":metric.kind==="live"||metric.kind==="remaining"?"官方剩余":metric.kind==="limit"?"官方上限":metric.kind==="rate"?"官方速率":"官方余额未知";
- return <details className="quota-row paid-quota-row" data-quota-provider={provider}>
+ return <details className="quota-row paid-quota-row" data-quota-provider={provider} onToggle={e=>setExpanded(e.currentTarget.open)}>
  <summary><BrandBadge provider={provider}/><div className="paid-quota-name"><b>{title}</b><small className={fresh?"paid-fresh":stale?"paid-stale":""}>{metric.status}</small><small>{metric.checkedAt!=null?new Date(metric.checkedAt).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false})+" 核对":"尚未核对"}</small></div><div className="paid-quota-value"><strong data-quota-primary data-kind={metric.kind??"balance"}>{metric.value}</strong><small>{label}</small></div><span className="chevron">›</span></summary>
  <div className="quota-detail paid-quota-detail">
  {metric.checkedAt!=null&&<small>核对时间：{quotaChecked(metric.checkedAt)} 北京时间</small>}
  <small>{metric.source??"官方数据待核对"} · {metric.label}{metric.qualifier?" · "+metric.qualifier:""}</small>
+ {expanded&&resetContext&&<QuotaResetDetail q={resetContext.q} clock={resetContext.clock}/>}
  {children}<a href={url} target="_blank" rel="noreferrer">官方额度 ↗</a>
  </div></details>
 }
-function ProviderQuotaCard({q,serverTime,onSaved,refreshFailed=false}:{q:Quota;serverTime:number;refreshFailed?:boolean;onSaved:(provider:string,snapshot:OfficialQuotaSnapshot)=>void}){
- const metric=quotaPresentation(q,serverTime),live=q.state==="live"&&metric.kind==="live",unit=units[q.unit??""]??"",local=q.local24h;
+function ProviderQuotaCard({q,clock,onSaved,refreshFailed=false}:{q:Quota;clock:QuotaClockData;refreshFailed?:boolean;onSaved:(provider:string,snapshot:OfficialQuotaSnapshot)=>void}){
+ const metric=quotaPresentation(q,clock.serverTime),live=q.state==="live"&&metric.kind==="live",unit=units[q.unit??""]??"",local=q.local24h;
  const observed=local&&(local.inputTokens!=null||local.outputTokens!=null)?fmt((local.inputTokens??0)+(local.outputTokens??0))+" Token":"暂无已报告 Token";
- return <PaidQuotaRow provider={q.provider} url={q.url} metric={live&&refreshFailed?{...metric,status:"上次读取 · 更新失败"}:metric}>
+ return <PaidQuotaRow provider={q.provider} url={q.url} resetContext={fixedQuotaRows([q],clock.serverTime).length?{q,clock}:undefined} metric={live&&refreshFailed?{...metric,status:"上次读取 · 更新失败"}:metric}>
  {live&&q.limit!=null&&q.limit>0&&<><div className="quota-track" aria-label="剩余额度"><span style={{width:Math.max(0,Math.min(100,100*(q.remaining??0)/q.limit))+"%"}}/></div><small>总额 {qfmt(q.limit,q.unit)} {unit} · 已用 {qfmt(q.used,q.unit)} {unit}</small></>}
  {q.state==="limit_only"&&metric.kind!=="limit"&&q.limit!=null&&<small>官方上限 {qfmt(q.limit,q.unit)} {unit} · 实际剩余以官方为准</small>}
  {q.usedTokens!=null&&<small>账户今日已用 {fmt(q.usedTokens)} Token</small>}
  <small>本 MCP 最近24小时：{observed}{local==null?"":" · "+fmt(local.calls)+" 次调用"}</small>
- <small>{q.note}{q.reset?" · "+q.reset+" 重置":""}</small>
+ <small>{q.note}{q.reset&&!fixedQuotaRows([q],clock.serverTime).length?" · "+q.reset+" 重置":""}</small>
  {q.officialSnapshotWritable&&<OfficialQuotaEditor q={q} onSaved={onSaved}/>}
  </PaidQuotaRow>
 }
-function FreeQuotaRow({q,onSaved}:{q:Quota;onSaved:(provider:string,snapshot:OfficialQuotaSnapshot)=>void}){
+function FreeQuotaRow({q,onSaved,clock}:{q:Quota;clock:QuotaClockData;onSaved:(provider:string,snapshot:OfficialQuotaSnapshot)=>void}){
+ const [expanded,setExpanded]=useState(false),hasReset=fixedQuotaRows([q],clock.serverTime).length>0;
  const live=q.state==="live",unit=units[q.unit??""]??"",local=q.local24h;
  const observed=local&&(local.inputTokens!=null||local.outputTokens!=null)?fmt((local.inputTokens??0)+(local.outputTokens??0))+" Token":"暂无已报告 Token";
  const primary=q.id==="siliconflow"&&q.localPaidBudget?.available&&q.localPaidBudget.dayLeft!=null?"¥"+q.localPaidBudget.dayLeft.toFixed(4):q.id==="siliconflow"&&q.state==="console"?"官方余额未知":live?qfmt(q.remaining,q.unit)+" "+unit:q.state==="limit_only"?qfmt(q.limit,q.unit)+" "+unit:q.state==="unconfigured"?"未配置":q.state==="disabled"?"未启用":q.state==="standby"?"备用":q.state==="unavailable"?"未知":q.state==="unprotected"?"非零美元限额":"查看官方";
- return <details className="quota-row">
+ return <details className="quota-row" data-quota-id={q.id} onToggle={e=>setExpanded(e.currentTarget.open)}>
  <summary><BrandBadge provider={q.provider}/><div><b>{q.provider}</b><small>{q.id==="siliconflow"&&q.localPaidBudget?q.localPaidBudget.unlimited?"按量计费 · 本地无上限":"本地今日预算 · 官方余额未知":live?"实际剩余":q.state==="limit_only"?"已确认上限 · 余额未知":"账户额度"}</small>{q.officialSnapshot&&<small>{q.officialSnapshot.stale?"官方上次核对":"官方今日已核对"}</small>}</div><strong className={live?"quota-live":q.state==="unprotected"?"quota-warn":""}>{primary}</strong><span className="chevron">›</span></summary>
  {live&&q.limit!=null&&q.limit>0&&<div className="quota-track" aria-label="剩余额度"><span style={{width:Math.max(0,Math.min(100,100*(q.remaining??0)/q.limit))+"%"}}/></div>}
- <div className="quota-detail"><small>{live?"总额 "+qfmt(q.limit,q.unit)+" "+unit+" · 已用 "+qfmt(q.used,q.unit):q.state==="limit_only"?"已确认上限 · 实际余额未知":q.state==="console"?"实时余额未开放给本服务":q.state==="unprotected"?"请确认零美元保护，否则禁止调用":q.state==="unavailable"?"未将未知余额显示为 0":""}{q.reset?" · "+q.reset+" 重置":""}</small>
+ <div className="quota-detail"><small>{live?"总额 "+qfmt(q.limit,q.unit)+" "+unit+" · 已用 "+qfmt(q.used,q.unit):q.state==="limit_only"?"已确认上限 · 实际余额未知":q.state==="console"?"实时余额未开放给本服务":q.state==="unprotected"?"请确认零美元保护，否则禁止调用":q.state==="unavailable"?"未将未知余额显示为 0":""}{q.reset&&!hasReset?" · "+q.reset+" 重置":""}</small>
+ {expanded&&hasReset&&<QuotaResetDetail q={q} clock={clock}/>}
  {q.usedTokens!=null&&<small>账户今日已用 {fmt(q.usedTokens)} Token</small>}
   {q.localPaidBudget&&<small>{q.localPaidBudget.unlimited?"本地只记录费用。Siri 付费备用、后台测试和 MCP 点名付费均不设金额上限。":q.localPaidBudget.available?"仅语音备用与后台测试受预算约束（北京时间）：今日剩余 ¥"+(q.localPaidBudget.dayLeft??0).toFixed(4)+" / 0.65 · 本月剩余 ¥"+(q.localPaidBudget.monthLeft??0).toFixed(4)+" / 20 · "+(q.localPaidBudget.pending??0)+" 笔未结算预留":"本地付费预算未知，不能视为有余额。官方账户实际额度未知。"}</small>}
  <small>本 MCP 最近24小时：{observed}{local==null?"":" · "+fmt(local.calls)+" 次调用"}</small>
@@ -108,26 +113,24 @@ function FreeQuotaRow({q,onSaved}:{q:Quota;onSaved:(provider:string,snapshot:Off
  </details>;
 }
 // Calendar countdowns are derived from the most recent server timestamp.
- // No additional polling, model calls or inferred balances.
-function DailyQuotaResets({data}:{data:QuotaData}){
- const [now,setNow]=useState(data.serverTime);
+ // Mounted only inside the expanded provider row; no additional polling or inference.
+function QuotaResetDetail({q,clock}:{q:Quota;clock:QuotaClockData}){
+ const [now,setNow]=useState(()=>quotaClock(clock.serverTime,clock.receivedAt,Date.now()));
  useEffect(()=>{
-  const tick=()=>setNow(quotaClock(data.serverTime,data.receivedAt,Date.now()));
+  const tick=()=>setNow(quotaClock(clock.serverTime,clock.receivedAt,Date.now()));
   tick();const interval=window.setInterval(()=>{if(document.visibilityState==="visible")tick()},1000);
   document.addEventListener("visibilitychange",tick);
   return()=>{clearInterval(interval);document.removeEventListener("visibilitychange",tick)};
- },[data.serverTime,data.receivedAt]);
- const rows=fixedQuotaRows(data.providers,now);
- if(!rows.length)return null;
- return <section className="surface quota-reset-card" aria-label="每日固定额度重置">
-  <div className="section-head"><div><h2>每日额度重置</h2><p>北京时间 · 官方计划时间</p></div><span className="reset-clock-label">倒计时</span></div>
-  <div className="quota-reset-list">{rows.map(({provider:q,reset})=><div className="quota-reset-row" data-reset-provider={q.id} key={q.id}>
-   <BrandBadge provider={q.provider} compact/>
-   <div className="quota-reset-name"><a href={reset.source} target="_blank" rel="noreferrer"><b>{q.provider}</b></a><small>{reset.scope}{q.state==="disabled"?" · 当前不可用":""}</small></div>
-   <div className="quota-reset-value"><time dateTime={new Date(reset.nextAt).toISOString()} title={reset.beijingDate+" "+reset.beijingTime+"（北京时间）"}>每日 {reset.beijingTime}</time><strong role="timer" aria-live="off">{reset.countdown}</strong></div>
-  </div>)}</div>
-  <small className="reset-disclaimer">Gemini 随美国太平洋时区自动调整夏令时。倒计时仅表示计划重置，不代表额度已恢复或模型可用。</small>
- </section>;
+ },[clock.serverTime,clock.receivedAt]);
+ const reset=fixedQuotaRows([q],now)[0]?.reset;
+ if(!reset)return null;
+ return <div className="quota-reset-detail" data-reset-provider={q.id}>
+  <div className="quota-reset-row">
+   <div className="quota-reset-name"><b>每日额度重置</b><time dateTime={new Date(reset.nextAt).toISOString()} title={reset.beijingDate+" "+reset.beijingTime+"（北京时间）"}>北京时间 · 每日 {reset.beijingTime}</time><small>{reset.scope}{q.state==="disabled"?" · 当前不可用":""}</small></div>
+   <div className="quota-reset-value"><strong role="timer" aria-live="off">{reset.countdown}</strong><small>距下次重置</small></div>
+  </div>
+  <small className="reset-disclaimer">{q.id==="google"?"随美国太平洋时区自动调整夏令时。":""}计划重置时间，不代表额度已恢复或模型可用。 <a href={reset.source} target="_blank" rel="noreferrer">官方规则 ↗</a></small>
+ </div>;
 }
 function QuotaPanel({paused,sfSnapshot,sfUsage,sfBudgetAvailable,onSFSave,cache}:{paused:boolean;sfSnapshot:SFBalance|null;sfUsage:Snapshot["siliconflow"];sfBudgetAvailable?:boolean;onSFSave:()=>Promise<unknown>;cache:React.MutableRefObject<QuotaData|null>}){
  const [data,setData]=useState<QuotaData|null>(()=>cache.current),[loading,setLoading]=useState(false),[err,setErr]=useState("");
@@ -147,10 +150,10 @@ function QuotaPanel({paused,sfSnapshot,sfUsage,sfBudgetAvailable,onSFSave,cache}
  {(showSF||paid.length>0)&&<><SectionHeading title="付费平台余额" action={<small>每日核对 · 北京时间</small>}/>
  <Surface className="quota-list paid-quota-list">
  {showSF&&<SFBalanceCard snapshot={sfSnapshot} usage={sfUsage} onSaved={onSFSave} quota={sf} onQuotaSaved={onSaved} full/>}
- {paid.map(q=><ProviderQuotaCard key={q.id} q={q} onSaved={onSaved} serverTime={data!.serverTime} refreshFailed={!!err||!quotaCacheFresh(data!,Date.now())}/>)}
+ {paid.map(q=><ProviderQuotaCard key={q.id} q={q} onSaved={onSaved} clock={data!} refreshFailed={!!err||!quotaCacheFresh(data!,Date.now())}/>)}
  </Surface></>}
  {sfBudgetAvailable===false&&<p className="alert">暂时无法读取硅基流动用量。</p>}
- {data?<>{free.length>0&&<><DailyQuotaResets data={data}/><SectionHeading title="免费 API 额度"/><Surface className="quota-list">{free.map(q=><FreeQuotaRow key={q.id} q={q} onSaved={onSaved}/>)}</Surface></>}<p className="page-note">更新 {clock(data.serverTime)} · 只读查询，不调用模型。余额不同币种不相加；本地统计不等同官方账单。</p></>:<p className="empty">{loading?"正在读取提供商余额…":"点击刷新额度。"}</p>}
+ {data?<>{free.length>0&&<><SectionHeading title="免费 API 额度"/><Surface className="quota-list">{free.map(q=><FreeQuotaRow key={q.id} q={q} onSaved={onSaved} clock={data}/>)}</Surface></>}<p className="page-note">更新 {clock(data.serverTime)} · 只读查询，不调用模型。余额不同币种不相加；本地统计不等同官方账单。</p></>:<p className="empty">{loading?"正在读取提供商余额…":"点击刷新额度。"}</p>}
  </section>;
 }
 function ModelDetail({m,e,onClose,onHistory,onRefresh,onToggle,pending}:{m:Model;e?:Event;onClose:()=>void;onHistory:()=>void;onRefresh:()=>Promise<unknown>;onToggle:()=>void;pending:boolean}){

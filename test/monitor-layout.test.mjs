@@ -64,14 +64,24 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
     if(all('.model-row').length!==12||all('.model-row').some(n=>!n.innerText.includes('SiliconFlow')||!n.querySelector('[data-provider-brand=\"siliconflow\"] img')))throw Error('filter or provider mark');
    }
    if(i===2){if(!one('.siri-settings'))throw Error('Siri settings absent');one('[aria-label="Siri 模式"] button:nth-child(2)').click();await wait();if(!one('[aria-label="Siri 主模型"]')||!one('[aria-label="搜索协同模型"]'))throw Error('Siri selection absent');}
-   if(i===3){for(let j=0;j<35&&!one('.quota-reset-card');j++)await wait();
+   if(i===3){for(let j=0;j<35&&!one('[data-quota-id="amd"]');j++)await wait();
     const sf=one('[data-quota-provider="SiliconFlow"]');
     if(!one('.paid-quota-list')||!sf||sf.open||all('.paid-quota-list [data-quota-provider="SiliconFlow"]').length!==1||!sf.querySelector('[data-quota-primary]').innerText.includes('12.3456'))throw Error('paid quota collapsed');
     sf.querySelector('summary').click();await wait();if(!sf.open||!sf.innerText.includes('今日 MCP 费用预估'))throw Error('SF details');
     sf.querySelector('.spend summary').click();await wait();if(!sf.innerText.includes('Example'))throw Error('SF monthly details');sf.open=false;
-    const rr=all('.quota-reset-row');if(rr.length!==5)throw Error('fixed reset count '+rr.length);
+    if(one('.quota-reset-card')||all('[role="timer"]').length)throw Error('countdown should be hidden by default');
     for(const [id,time] of [['amd','00:00'],['cloudflare','08:00'],['openrouter','08:00'],['orcarouter','08:00'],['google','16:00']]){
-     const row=one('[data-reset-provider="'+id+'"]');if(!row||!row.querySelector('time').innerText.includes(time)||!row.querySelector('[role="timer"]'))throw Error('reset '+id);
+     const card=one('[data-quota-id="'+id+'"]');if(!card||card.open)throw Error('collapsed '+id);
+     card.querySelector('summary').click();await wait();
+     const row=card.querySelector('.quota-detail [data-reset-provider="'+id+'"]');
+     if(!card.open||!row||!row.querySelector('time').innerText.includes(time)||!row.querySelector('[role="timer"]')||all('[role="timer"]').length!==1)throw Error('reset '+id);
+     if(id==='amd'){
+      const timer=row.querySelector('[role="timer"]'),first=timer.textContent;
+      for(let j=0;j<20&&timer.textContent===first;j++)await wait();
+      if(timer.textContent===first)throw Error('countdown not ticking');
+     }
+     verify('reset '+id);card.querySelector('summary').click();await wait();
+     if(card.open||one('[role="timer"]'))throw Error('countdown not removed on close '+id);
     }
     const groq=all('.quota-row').find(x=>x.querySelector('summary').innerText.includes('Groq'));groq.open=true;await wait();if(!groq||!groq.querySelector('.official-quota').innerText.includes('100 次'))throw Error('free quota row retained');
     const future=one('[data-quota-provider="Future API"]');if(!future||future.open||!future.querySelector('[data-quota-primary]').innerText.includes('¥27.65')||future.innerText.includes('¥0.0042'))throw Error('generic paid row');
@@ -81,10 +91,10 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
     if(!all('.quota-row').some(x=>x.querySelector('summary').innerText.includes('Future Free API'))||one('[data-quota-provider="Future Free API"]'))throw Error('future free provider row');
     if(!groq.innerText.includes('100 次')||!groq.innerText.includes('上次核对'))throw Error('official snapshot');
     if(w===390){groq.querySelector('.official-quota button').click();await wait();if(!groq.querySelector('textarea'))throw Error('official edit form missing');groq.querySelector('button[type=submit]').click();for(let j=0;j<35&&groq.querySelector('textarea');j++)await wait();if(groq.querySelector('textarea')||!groq.innerText.includes('今日核对'))throw Error('official save failed')}
-    const timer=one('[data-reset-provider="amd"] [role="timer"]');const first=timer.textContent;for(let j=0;j<18&&timer.textContent===first;j++)await wait();if(timer.textContent===first)throw Error('countdown not ticking');
+    if(all('[role="timer"]').length)throw Error('unexpected timers for providers without fixed schedules');
    }
-   if(i===4){if(one('.quota-reset-card'))throw Error('countdown outside quota');const range=one('[aria-label="时间范围"]');range.value='all';range.dispatchEvent(new Event('change',{bubbles:true}));await wait();one('.more').click();await wait();if(all('.history-item').length<=25)throw Error('history')}
-   if(i===5){if(one('.siri-settings')||!one('.settings-card')||!d().body.innerText.includes('跟随系统')||!one('.provider-list'))throw Error('settings not separated');if(w===390){const before=el.contentWindow.performance.getEntriesByType('resource').filter(e=>e.name.includes('/api/quotas')).length;all('nav button')[3].click();await wait();if(!one('.paid-quota-list')||!one('.quota-reset-card'))throw Error('cached quota view missing');const after=el.contentWindow.performance.getEntriesByType('resource').filter(e=>e.name.includes('/api/quotas')).length;if(after!==before)throw Error('duplicate quota request')}}
+   if(i===4){if(one('[role="timer"]'))throw Error('countdown outside quota');const range=one('[aria-label="时间范围"]');range.value='all';range.dispatchEvent(new Event('change',{bubbles:true}));await wait();one('.more').click();await wait();if(all('.history-item').length<=25)throw Error('history')}
+   if(i===5){if(one('.siri-settings')||!one('.settings-card')||!d().body.innerText.includes('跟随系统')||!one('.provider-list'))throw Error('settings not separated');if(w===390){const before=el.contentWindow.performance.getEntriesByType('resource').filter(e=>e.name.includes('/api/quotas')).length;all('nav button')[3].click();await wait();if(!one('.paid-quota-list')||!one('[data-quota-id="amd"]')||one('[role="timer"]'))throw Error('cached quota view missing');const after=el.contentWindow.performance.getEntriesByType('resource').filter(e=>e.name.includes('/api/quotas')).length;if(after!==before)throw Error('duplicate quota request')}}
    verify('tab'+i);
   }
   el.remove();return w;
