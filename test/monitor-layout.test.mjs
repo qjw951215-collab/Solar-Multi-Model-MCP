@@ -20,6 +20,7 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
  const active={...events[0],id:'active',state:'running',client_family:'chatgpt',started_at:now-300,updated_at:now,duration_ms:null};
  const snapshot={events,latest:events,activeEvents:[active],serverTime:now,models,stats:{calls:207,success:192,errors:15,inputTokens:80310,outputTokens:11528,inputReported:1,outputReported:1},historyIncluded:true,settings:{legacyTools:false,siri:{mode:'auto',primary:null,reviewers:[]}},sfBalance:{balance:'12.3456…',checkedAt:now,stale:false,source:'official_console_snapshot'},siliconflow:{dailyCost:.002,monthlyCost:.027,unlimited:true,pending:0,models:[{name:'Example',cost:.027,calls:2}]}};
  const quotas={providers:(await providerQuotas({})).map(q=>["amd","cloudflare","openrouter","orcarouter","google","groq","siliconflow","nim"].includes(q.id)?{...q,state:"console"}:q),serverTime:Date.parse("2026-12-28T13:10:00Z")};
+ const groqQuota=quotas.providers.find(q=>q.id==="groq");groqQuota.officialSnapshot={source:"official_console",checkedAt:quotas.serverTime,stale:true,rows:[{label:"日上限",value:"100 次"}]};
  const [js,css]=await Promise.all(['js','css'].map(ext=>readFile(new URL('../dist/app.'+ext,import.meta.url))));
  const frame='<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/app.css"><div id="root"></div><script>window.onerror=m=>window.failure=m</script><script type="module" src="/app.js"></script>';
  const harness=`<!doctype html><meta charset="utf-8"><body><pre id="result">loading</pre><script>
@@ -61,6 +62,9 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
     for(const [id,time] of [['amd','00:00'],['cloudflare','08:00'],['openrouter','08:00'],['orcarouter','08:00'],['google','16:00']]){
      const row=one('[data-reset-provider="'+id+'"]');if(!row||!row.querySelector('time').innerText.includes(time)||!row.querySelector('[role="timer"]'))throw Error('reset '+id);
     }
+    const groq=all('.quota-row').find(x=>x.querySelector('summary').innerText.includes('Groq'));groq.open=true;await wait();
+    if(!groq.querySelector('.official-quota').innerText.includes('100 次')||!groq.innerText.includes('上次核对'))throw Error('official snapshot');
+    if(w===390){groq.querySelector('.official-quota button').click();await wait();if(!groq.querySelector('textarea'))throw Error('official edit form missing');groq.querySelector('button[type=submit]').click();for(let j=0;j<35&&groq.querySelector('textarea');j++)await wait();if(groq.querySelector('textarea')||!groq.innerText.includes('今日核对'))throw Error('official save failed')}
     const timer=one('[data-reset-provider="amd"] [role="timer"]');const first=timer.textContent;for(let j=0;j<18&&timer.textContent===first;j++)await wait();if(timer.textContent===first)throw Error('countdown not ticking');
    }
    if(i===4){if(one('.quota-reset-card'))throw Error('countdown outside quota');one('.more').click();await wait();if(all('.history-item').length<=25)throw Error('history')}
@@ -73,6 +77,9 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
  </script>`;
  const server=createServer(async(req,res)=>{
   const path=req.url.split('?')[0];
+  if(path==='/api/official-quotas'&&req.method==='POST'){
+   let raw='';for await(const c of req)raw+=c;const v=JSON.parse(raw);const snapshot={source:v.source,rows:v.rows,checkedAt:quotas.serverTime,stale:false};res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({ok:true,snapshot}));return;
+  }
   if(path==='/api/routes'&&req.method==='POST'){
    let raw='';for await(const c of req)raw+=c;const v=JSON.parse(raw);const m=snapshot.models.find(m=>m.tool===v.route_id);m.ownerEnabled=v.enabled;m.state=v.enabled?'ready':'disabled_by_owner';snapshot.serverTime=Date.now();res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({ok:true,enabled:v.enabled}));return;
   }
