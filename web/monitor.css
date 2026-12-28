@@ -274,7 +274,7 @@ footer{margin-top:24px;font-size:12px}.footer-brand{font:650 11px/1.8 -apple-sys
 .paid-quota-detail .sf-spend{margin:0}
 .paid-quota-detail .official-quota{min-width:0}
 .quota-sf-breakdown{border-block:1px solid var(--line)}
-.quota-sf-breakdown>summary{min-height:48px;padding:8px 0}
+.quota-sf-breakdown>summary{min-height:48px;padding:8px 10px 8px 0}
 .quota-sf-breakdown .quota-detail{padding-inline:0}
 @media(max-width:370px){.paid-quota-row>summary{grid-template-columns:30px minmax(0,1fr) minmax(0,43%) 9px;gap:8px;padding-inline:12px}.paid-quota-row>summary .brand-badge{width:30px;height:30px}.paid-quota-name b{font-size:14px}.paid-quota-name small,.paid-quota-value small{font-size:10px}}
 .paid-quota-row>summary>.chevron{justify-self:center;width:10px;text-align:center}
