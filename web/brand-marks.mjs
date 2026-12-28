@@ -1,0 +1,40 @@
+// Provider marks identify the actual route; model marks identify the model
+// family. Never infer a client identity from a provider or a model.
+import {brandAssets} from "./brand-assets.mjs";
+const providers={
+ siliconflow:"siliconflow", "siliconflow 免费模型":"siliconflow", "硅基流动":"siliconflow",
+ gemini:"google","google ai studio":"google","google ai studio 免费项目":"google",
+ ark:"volcengine","火山方舟":"volcengine",zai:"zai","z.ai":"zai",
+ groq:"groq","groq 免费层":"groq",cloudflare:"cloudflare","cloudflare workers ai":"cloudflare",
+ openrouter:"openrouter","openrouter 免费模型":"openrouter",
+ amd:"amd","amd radeon cloud":"amd",nvidia:"nvidia","nvidia nim":"nvidia",
+ orcarouter:"orcarouter"
+};
+const routeFamilies={
+ gemini:"gemini",gemini_helium:"gemini",gemini_hydrogen:"gemini",doubao:"coze",
+ deepseek:"deepseek",orca_deepseek:"deepseek",sf_deepseek:"deepseek",sf_deepseek_pro:"deepseek",
+ amd_qwen4:"qwen",amd_qwen_flash:"qwen",cf_qwen_coder:"qwen",qwen_38:"qwen",sf_qwen:"qwen",sf_qwen3_8b:"qwen",
+ amd_mimo:"mimo",amd_hy:"hunyuan",sf_hy_flash:"hunyuan",sf_hunyuan_mt:"hunyuan",
+ amd_muse:"muse",cf_llama4:"meta",cf_llama_33:"meta",cf_granite:"ibm",cf_mistral_small:"mistral",
+ nemotron_ultra:"nvidia",nemotron_lightning:"nvidia",nemotron_super_vl:"nvidia",nemotron_nano_omni:"nvidia",
+ nim_bolt:"nvidia",nim_ultra:"nvidia",nim_lightning:"nvidia",nim_super_vl:"nvidia",nim_nano_omni:"nvidia",
+ nim_minimax_m31:"minimax",nim_step5:"stepfun",glm_53:"zai",amd_glm_53_flash:"zai",glm_47_flash:"zai",
+ sf_glm_flash:"zai",sf_glm:"zai",sf_glm_z1:"zai",gemma_4:"gemma",gemma_26:"gemma",
+ liquid_lfm3:"liquid",sf_kimi_code:"kimi",sf_kimi_26:"kimi",sf_longcat:"longcat",
+ gpt_oss_120b:"openai",gpt_oss_20b:"openai"
+};
+const clients={chatgpt:"openai",claude:"claude",gemini:"gemini",doubao:"doubao",deepseek:"deepseek",cursor:"cursor",copilot:"copilot",cherry:"cherry"};
+const known=(obj,key)=>Object.hasOwn(obj,key)?obj[key]:null;
+export function providerMark(provider){return known(providers,String(provider??"").toLowerCase().trim())}
+export function modelMark(route,provider){return known(routeFamilies,String(route??"").replace(/_ask$/,""))??providerMark(provider)}
+export function clientMark(family){return known(clients,family)}
+export function brandUri(key){return key&&Object.hasOwn(brandAssets,key)?brandAssets[key].uri:null}
+export function brandInitials(key,label=""){
+ if(key==="orcarouter")return "OR";
+ const str=String(label??"").trim();
+ return (str.match(/[A-Za-z0-9]/g)??[]).slice(0,2).join("").toUpperCase()||"AI";
+}
+export function modelMarks(route,provider){
+ const main=modelMark(route,provider),via=providerMark(provider);
+ return {main,via:via&&via!==main?via:null};
+}
