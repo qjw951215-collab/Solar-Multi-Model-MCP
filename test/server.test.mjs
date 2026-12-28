@@ -28,6 +28,7 @@ test('MCP Bearer authentication and forged identity rejection; 3 tools listed',a
 test('web password login, cookie not allowed to dispatch MCP, assets protected',async t=>{
  const base=await fixture(t);
  assert.equal((await fetch(base+'/app.js')).status,404);
+ const nativeForm=await fetch(base+'/monitor');const nativeHtml=await nativeForm.text();assert.match(nativeHtml,/name="username" type="text" autocomplete="username"/);assert.match(nativeHtml,/name="token" type="password" autocomplete="current-password"/);assert.ok(!nativeHtml.includes(token));
  const wrong=await fetch(base+'/login',{method:'POST',body:new URLSearchParams({token:'bad'}),redirect:'manual'});assert.equal(wrong.status,401);
  const r=await fetch(base+'/login',{method:'POST',body:new URLSearchParams({token}),redirect:'manual'});assert.equal(r.status,303);
  const cookie=r.headers.get('set-cookie').split(';')[0];assert.ok(!cookie.includes(token));
