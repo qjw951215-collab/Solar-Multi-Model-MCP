@@ -377,9 +377,3 @@ footer{margin-top:24px;font-size:12px}.footer-brand{font:650 11px/1.8 -apple-sys
 .ds-failure-reset{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 14px 8px;flex-wrap:wrap}.ds-failure-reset button{min-height:44px}
 .ds-rolling-summary{border-top:1px solid var(--line)}.ds-rolling-summary>summary{justify-content:space-between;min-height:44px;padding:10px 15px;color:var(--blue)}
 @media(max-width:370px){.hero-head h1{font-size:17px;gap:6px}.hero-head .logo{width:24px;flex-basis:24px}.brand-text small{font-size:9px}.controls{gap:4px}}
-
-/* Offscreen list rows are laid out/painted only when near the viewport.
-   Keep existing mobile row height and let the browser remember actual size. */
-@supports (content-visibility:auto){
- @media(max-width:799px){.model-list>div{content-visibility:auto;contain-intrinsic-size:auto 70px}}
-}
