@@ -223,21 +223,17 @@ footer{margin-top:24px;font-size:12px}.footer-brand{font:650 11px/1.8 -apple-sys
  .overview{grid-template-areas:"status status" "stream side" "stream summary" "topology topology";grid-template-rows:auto auto 1fr auto;align-items:start}
 }
 
-/* Focus quota calendar: compact native grouped rows; no new homepage panels. */
-.quota-reset-card{padding:15px 16px}
-.quota-reset-card .section-head{gap:9px;margin-bottom:8px}
-.quota-reset-card .section-head h2{font-size:18px}
-.reset-clock-label{color:var(--muted);font-size:12px;white-space:nowrap}
-.quota-reset-row{display:flex;align-items:center;gap:11px;padding:11px 0;border-top:1px solid var(--line)}
+/* Calendar sits in the expanded provider detail; no separate quota panel. */
+.quota-reset-detail{display:grid;gap:8px;padding:12px 0;border-block:1px solid var(--line);min-width:0}
+.quota-reset-row{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;min-width:0}
 .quota-reset-name{flex:1;min-width:0}
-.quota-reset-name a{color:var(--text);text-decoration:none}
-.quota-reset-name b{font-size:14px;font-weight:650;overflow-wrap:anywhere}
-.quota-reset-name small{margin-top:3px;font-size:12px}
+.quota-reset-name b{display:block;font-size:14px;font-weight:650}
+.quota-reset-name time,.quota-reset-name small{display:block;margin-top:4px;color:var(--muted);font-size:12px}
 .quota-reset-value{flex:none;text-align:right}
-.quota-reset-value time{display:block;color:var(--muted);font-size:12px;white-space:nowrap}
-.quota-reset-value strong{display:block;margin-top:3px;color:var(--blue);font:700 17px/1.3 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.015em;white-space:nowrap}
-.reset-disclaimer{border-top:1px solid var(--line);padding-top:10px;font-size:12px}
-@media(max-width:370px){.quota-reset-card{padding:13px 12px}.quota-reset-row{gap:8px}.quota-reset-value strong{font-size:15px}}
+.quota-reset-value strong[role="timer"]{display:block;max-width:none;color:var(--blue);font:700 21px/1.3 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.quota-reset-value small{font-size:11px;margin-top:4px}
+.reset-disclaimer{font-size:12px;line-height:1.5}
+@media(max-width:370px){.quota-reset-value strong[role="timer"]{font-size:18px}}
 
 /* Daily official console snapshots within existing quota disclosure rows. */
 .official-quota{display:grid;gap:8px;border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}
@@ -364,7 +360,7 @@ footer{margin-top:24px;font-size:12px}.footer-brand{font:650 11px/1.8 -apple-sys
 .history-item>summary{min-height:76px}.history-item .history-caption{font-size:11px}
 .quota-paid-header h3{font-size:var(--section-title)}.paid-quota-row>summary{min-height:var(--row-height);padding-block:10px}
 .paid-quota-row .paid-quota-value strong{font-size:19px}
-.quota-reset-card .section-head h2{font-size:var(--section-title)}.quota-reset-value strong{color:var(--blue)}
+
 .navigation button{font-size:11px;min-height:52px}.navigation .nav-active{color:var(--blue)}
 @media(max-width:370px){.hero-head h1{font-size:19px}.controls button{width:32px}.focus-metrics strong{font-size:25px}.paid-quota-row .paid-quota-value strong{font-size:16px}}
 @media(min-width:760px){
