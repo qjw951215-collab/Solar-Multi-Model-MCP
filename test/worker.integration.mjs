@@ -99,7 +99,7 @@ try{
  await db.prepare('DELETE FROM route_preferences WHERE route_id=?').bind('deepseek').run();
  assert.equal((await json('/api/settings',{legacy_tools:true},{cookie:sess,Origin:'https://bad.example'})).status,403);
  assert.equal((await json('/api/settings',{legacy_tools:true},{cookie:sess,Origin:origin})).status,200);
- assert.equal((await(await json('/mcp',{jsonrpc:'2.0',id:11,method:'tools/list'},{Authorization:'Bearer '+tok.access_token})).json()).result.tools.length,8);
+ assert.equal((await(await json('/mcp',{jsonrpc:'2.0',id:11,method:'tools/list'},{Authorization:'Bearer '+tok.access_token})).json()).result.tools.length,9);
  assert.equal((await json('/api/settings',{legacy_tools:false},{cookie:sess,Origin:origin})).status,200);
  const budget=(max_calls,max_tokens,headers={cookie:sess,Origin:origin})=>json('/api/budgets',{route_id:'gemini',max_calls,max_tokens},headers);
  assert.equal((await budget(2,50000,{Origin:origin})).status,401);

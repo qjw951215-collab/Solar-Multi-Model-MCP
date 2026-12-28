@@ -74,7 +74,7 @@ test('private web per-model preferences require authenticated same-origin writes
  assert.equal((await choose('gemini',true)).status,200);assert.equal((await status()).gemini.ready,true);
  assert.equal((await write('/api/settings',{legacy_tools:true},{cookie,origin:'https://bad.invalid'})).status,403);
  assert.equal((await write('/api/settings',{legacy_tools:true})).status,200);
- assert.equal((await(await rpc(base,'tools/list')).json()).result.tools.length,8);
+ assert.equal((await(await rpc(base,'tools/list')).json()).result.tools.length,9);
  assert.equal((await write('/api/settings',{legacy_tools:false})).status,200);
  assert.equal((await(await rpc(base,'tools/list')).json()).result.tools.length,3);
  assert.equal(network,0);
