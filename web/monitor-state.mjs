@@ -17,7 +17,7 @@ export function mergeMonitorSnapshot(previous,next){
  const partial=next.view==="live"&&!Array.isArray(next.models);
  if(!previous&&partial)return null; // bootstrap from a summary first
  const stale=previous&&next.serverTime<previous.serverTime;
- const models=partial?previous.models:next.models;
+ const models=partial||stale?previous.models:next.models;
  const activeEvents=stale?previous.activeEvents:next.activeEvents;
  const recentCompleted=stale?previous.recentCompleted:next.recentCompleted;
  const lastClient=stale?previous.lastClient:next.lastClient;
@@ -29,7 +29,7 @@ export function mergeMonitorSnapshot(previous,next){
  const events=mergeEvents(historyBase,partial?next.events:stale?next.events:[],history?160:40);
  const latest=mergeLatest(partial||stale?previous?.latest??[]:[],incoming,models);
  if(partial)return {...previous,events,latest,activeEvents,recentCompleted,lastClient,serverTime:Math.max(previous.serverTime,next.serverTime)};
- return {...next,historyIncluded:history,events,latest,activeEvents,recentCompleted,lastClient,serverTime:Math.max(previous?.serverTime??0,next.serverTime)};
+ return {...(stale?previous:next),historyIncluded:history,events,latest,activeEvents,recentCompleted,lastClient,serverTime:Math.max(previous?.serverTime??0,next.serverTime)};
 }
 export function observedActive(snapshot){
  if(!snapshot)return [];

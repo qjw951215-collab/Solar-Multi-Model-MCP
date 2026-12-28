@@ -134,3 +134,20 @@ footer{margin:20px 0 0;text-align:center;font-size:12px}
  .search-tools{grid-template-columns:1.6fr 1fr .85fr}.search-tools input{grid-column:auto}
 }
 @media(hover:hover){button:hover,summary:hover{color:var(--blue)}.hero button:hover{color:white}}
+
+.orbit-pager{display:flex;align-items:center;justify-content:center;gap:12px;color:#bccde5;font-size:12px;padding:8px 0 0}
+.orbit-pager button{background:#ffffff16;color:white;padding:6px 16px;min-height:34px;border-radius:12px}
+.orbit-pager button:disabled{opacity:.32}
+.siri-settings label{display:flex;flex-direction:column;gap:6px;margin:10px 0}
+.siri-settings select{width:100%;max-width:100%;font:inherit}
+.siri-settings fieldset{border:1px solid var(--line);border-radius:12px;margin:12px 0;padding:10px;min-width:0}
+.siri-settings .siri-choice{flex-direction:row;align-items:center;gap:10px;line-height:1.45;font-size:14px}
+.siri-settings .siri-choice input{flex-shrink:0;accent-color:var(--blue);width:18px;height:18px;min-height:18px;padding:0}
+.sf-balance{padding:16px 18px}
+.sf-balance-main{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;padding:6px 0}
+.sf-balance-main strong{font-size:30px;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+.sf-spend{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0;padding:12px 0;border-block:1px solid var(--line)}
+.sf-spend b{font-size:18px}
+.sf-update summary{padding:10px 0;color:var(--blue)}
+.sf-update form{display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap}
+.sf-update label{display:flex;flex-direction:column;flex:1;min-width:150px;font-size:13px}

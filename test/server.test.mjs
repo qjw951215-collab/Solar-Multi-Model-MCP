@@ -137,3 +137,21 @@ test('local Siri personal token gates media and shares monitored budgets without
  const status=JSON.parse((await(await rpc(base,'tools/call',{name:'models_status',arguments:{}})).json()).result.content[0].text);
  assert.equal(status.gemini.budget.calls,1);assert.equal(status.gemini.budget.tokens,24);
 });
+
+test('Node owner can save Siri and official balance snapshot, not via unauthenticated or cross-origin request',async t=>{
+ const base=await fixture(t,{MCP_ENABLED_TIERS:'all'});
+ const login=await fetch(base+'/login',{method:'POST',body:new URLSearchParams({token}),redirect:'manual'});
+ const cookie=login.headers.get('set-cookie').split(';')[0];
+ const write=(path,data,headers={cookie,origin:base})=>fetch(base+path,{method:'POST',headers:{'content-type':'application/json',...headers},body:JSON.stringify(data)});
+ const pref={mode:'custom',primary:'gpt_oss_120b',reviewers:['cf_llama_33']};
+ assert.equal((await write('/api/siri-settings',pref,{})).status,401);
+ assert.equal((await write('/api/siri-settings',pref,{cookie,origin:'https://evil.invalid'})).status,403);
+ assert.equal((await write('/api/siri-settings',pref)).status,200);
+ const balance={balance:'12.3456…'};
+ assert.equal((await write('/api/sf-balance',balance,{})).status,401);
+ assert.equal((await write('/api/sf-balance',balance)).status,200);
+ const snap=await(await fetch(base+'/api/monitor',{headers:{cookie}})).json();
+ assert.deepEqual(snap.settings.siri,pref);
+ assert.equal(snap.sfBalance.balance,balance.balance);
+ assert.equal(snap.stats.calls,0);
+});

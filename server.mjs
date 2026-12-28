@@ -1,3 +1,5 @@
+import {recordSFBalance} from "./lib/sf-balance.mjs";
+import {updateSiriPreference} from "./lib/siri-preferences.mjs";
 import {clientFamily,safeClientFamily} from './lib/client-display.mjs';
 import {createServer} from 'node:http';
 import {timingSafeEqual,createHmac} from 'node:crypto';
@@ -81,12 +83,12 @@ export function makeServer(config=process.env,{fetcher=fetch,DB:providedDB}={}){
      const result=await monitoredMcp(request,env,fetcher,undefined,safeClientFamily(req.headers['x-solar-client-family'])!=='other'?safeClientFamily(req.headers['x-solar-client-family']):clientFamily(req.headers['user-agent']));
      return respond(result.status,Buffer.from(await result.arrayBuffer()),{'Content-Type':result.headers.get('content-type')||'application/json'});
    }
-   if((path==='/api/routes'||path==='/api/settings'||path==='/api/budgets')&&method==='POST'){
+   if((path==='/api/routes'||path==='/api/settings'||path==='/api/budgets'||path==='/api/siri-settings'||path==='/api/sf-balance')&&method==='POST'){
      if(!browserAuth)return respond(401,'Unauthorized');
      let origin;try{origin=new URL(req.headers.origin)}catch{return respond(403,'Forbidden')}
      if(origin.host!==req.headers.host||!['http:','https:'].includes(origin.protocol)||(config.COOKIE_SECURE==='true'&&origin.protocol!=='https:'))return respond(403,'Forbidden');
      if(!String(req.headers['content-type']||'').startsWith('application/json'))return respond(415,'JSON required');
-     const result=await (path==="/api/routes"?updateRoutePreference:path==="/api/budgets"?updateRouteBudget:updatePanelPreference)(env,JSON.parse((await bodyOf(req,2048)).toString()));
+     const result=await (path==="/api/routes"?updateRoutePreference:path==="/api/budgets"?updateRouteBudget:path==="/api/siri-settings"?updateSiriPreference:path==="/api/sf-balance"?recordSFBalance:updatePanelPreference)(env,JSON.parse((await bodyOf(req,2048)).toString()));
      return respond(result.ok?200:result.reason==='storage_unavailable'?503:400,JSON.stringify(result),{'Content-Type':'application/json'});
    }
    if(path==='/api/monitor'||path==='/api/quotas'){

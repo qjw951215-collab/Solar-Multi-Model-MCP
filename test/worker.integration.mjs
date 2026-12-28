@@ -23,7 +23,7 @@ try{
  const readyHeaders={Authorization:'Bearer '+owner};
  assert.equal((await r('/ready')).status,401);
  assert.equal((await r('/ready',{headers:readyHeaders})).status,503); // no D1 migrations yet
- const db=await mf.getD1Database('DB');const sql=(await readFile('drizzle/0000_mcp_invocation_monitor.sql','utf8')).replaceAll('--> statement-breakpoint','');for(const stmt of sql.split(';'))if(stmt.trim())await db.prepare(stmt).run();await db.prepare(await readFile('drizzle/0001_solar_provider_settings.sql','utf8')).run();await db.prepare(await readFile('drizzle/0002_route_health.sql','utf8')).run();for(const migration of ['drizzle/0003_route_preferences.sql','drizzle/0004_daily_route_budgets.sql','drizzle/0005_client_display.sql','drizzle/0006_monitor_indexes.sql'])for(const stmt of (await readFile(migration,'utf8')).split(';'))if(stmt.trim())await db.prepare(stmt).run();
+ const db=await mf.getD1Database('DB');const sql=(await readFile('drizzle/0000_mcp_invocation_monitor.sql','utf8')).replaceAll('--> statement-breakpoint','');for(const stmt of sql.split(';'))if(stmt.trim())await db.prepare(stmt).run();await db.prepare(await readFile('drizzle/0001_solar_provider_settings.sql','utf8')).run();await db.prepare(await readFile('drizzle/0002_route_health.sql','utf8')).run();for(const migration of ['drizzle/0003_route_preferences.sql','drizzle/0004_daily_route_budgets.sql','drizzle/0005_client_display.sql','drizzle/0006_monitor_indexes.sql','drizzle/0007_siri_preferences.sql'])for(const stmt of (await readFile(migration,'utf8')).split(';'))if(stmt.trim())await db.prepare(stmt).run();
  assert.equal((await r('/health')).status,200);
  assert.equal(await(await r('/ready',{headers:readyHeaders})).text(),'READY');assert.equal(mockCalls,0);
  assert.equal((await r('/monitor')).headers.get('referrer-policy'),'same-origin');
@@ -237,6 +237,22 @@ try{
  assert.equal(degradedVoice.status,200,await degradedVoice.clone().text());assert.deepEqual(await degradedVoice.json(),{ok:true,reply:'synthetic Llama reply'});
  const failedLogs=(await(await r('/api/monitor',{headers:{cookie:sess}})).json()).events;
  assert.ok(failedLogs.some(e=>e.model==='deepseek/deepseek-v4.1-flash-1214-free'&&e.error_code==='HTTP_429'));
+ const balance={balance:'12.3456…'};
+ assert.equal((await json('/api/sf-balance',balance,siriAuth)).status,401);
+ assert.equal((await json('/api/sf-balance',balance,{cookie:sess,Origin:'https://bad.example'})).status,403);
+ assert.equal((await json('/api/sf-balance',balance,{cookie:sess,Origin:origin})).status,200);
+ assert.equal((await(await r('/api/monitor',{headers:{cookie:sess}})).json()).sfBalance.balance,balance.balance);
+ const custom={mode:'custom',primary:'gpt_oss_20b',reviewers:['cf_llama_33']};
+ assert.equal((await json('/api/siri-settings',custom,siriAuth)).status,401);
+ assert.equal((await json('/api/siri-settings',custom,{cookie:sess,Origin:'https://bad.example'})).status,403);
+ assert.equal((await json('/api/siri-settings',custom,{cookie:sess,Origin:origin})).status,200);
+ const saved=(await(await r('/api/monitor',{headers:{cookie:sess}})).json()).settings.siri;
+ assert.deepEqual(saved,custom);
+ const customCount=mockCalls;
+ const customReply=await json('/api/siri',{mode:'voice',prompt:'你好'},siriAuth);
+ assert.equal((await customReply.json()).reply,'synthetic GPT-OSS reply');
+ assert.equal(mockCalls,customCount+1);
+ assert.equal((await json('/api/siri-settings',{mode:'auto',primary:null,reviewers:[]},{cookie:sess,Origin:origin})).status,200);
  await db.prepare("UPDATE route_health SET cooldown_until=? WHERE route_id IN ('gpt_oss_20b','qwen_38','cf_llama_33','orca_deepseek')").bind(Date.now()+600000).run();
  const allUnavailable=await json('/api/siri',{mode:'voice',prompt:'Synthetic all unavailable'},siriAuth);
  assert.equal(allUnavailable.status,200);assert.deepEqual(await allUnavailable.json(),{ok:false,reply:'我暂时没能获得可靠答案，请稍后再问我。'});
