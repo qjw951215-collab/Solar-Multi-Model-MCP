@@ -17,8 +17,10 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
  const models=monitorModels({MCP_ENABLED_TIERS:'all',SOLAR_SF_PRIORITY:'paid',SILICONFLOW_FREE_CONFIRMED:'true',SILICONFLOW_PAID_CONFIRMED:'true',DB:{}}).map(m=>({...m,configured:true,state:'ready',health:{last_status:'ok'},budget:{calls:15,tokens:2345,usageOnly:true}}));
  assert.equal(models.length,44);assert.equal(models.some(m=>m.tool==='deepseek'),false);
  const now=Date.now(),events=models.map((m,i)=>({id:'test'+i,tool:m.tool+'_ask',provider:m.provider,model:m.model,state:'success',started_at:now-30000-i*1000,updated_at:now-i*1000,dispatched:1,duration_ms:230,input_tokens:128,output_tokens:31}));
+ events[1].state='error';events[1].error_code='HTTP_429';
  const active={...events[0],id:'active',state:'running',client_family:'chatgpt',started_at:now-300,updated_at:now,duration_ms:null};
  const snapshot={events,latest:events,activeEvents:[active],serverTime:now,models,stats:{calls:207,success:192,errors:15,inputTokens:80310,outputTokens:11528,inputReported:1,outputReported:1},historyIncluded:true,settings:{legacyTools:false,siri:{mode:'auto',primary:null,reviewers:[]}},sfBalance:{balance:'12.3456…',checkedAt:now,stale:false,source:'official_console_snapshot'},siliconflow:{dailyCost:.002,monthlyCost:.027,unlimited:true,pending:0,models:[{name:'Example',cost:.027,calls:2}]}};
+ snapshot.todayStats={...snapshot.stats};snapshot.failureStats={count:2,since:now-3600000,dayStart:now-3600000,nextReset:now+82800000};
  const quotas={providers:(await providerQuotas({})).map(q=>["amd","cloudflare","openrouter","orcarouter","google","groq","siliconflow","nim"].includes(q.id)?{...q,state:"console"}:q),serverTime:Date.parse("2026-12-28T13:10:00Z")};
  quotas.providers.find(q=>q.id==="siliconflow").billingMode="paid";
  const groqQuota=quotas.providers.find(q=>q.id==="groq");groqQuota.officialSnapshot={source:"official_console",checkedAt:quotas.serverTime,stale:true,rows:[{label:"日上限",value:"100 次"}]};
@@ -42,7 +44,9 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
   if(one('.quota-reset-card')||!one('.planet')||one('.topology').open||one('.spend')||!one('.sf-balance')||!one('.sf-balance').innerText.includes('12.3456')||!one('.focus-stream .call').innerText.includes('调用中')||!one('.focus-stream .call').innerText.includes('GPT'))throw Error('overview '+w+' '+d().body.innerText.slice(0,160)+' '+(el.contentWindow.failure||''));
   if(!one('.vector-brand image')||!one('.brand-badge img'))throw Error('brand marks not rendered');
   if(d().documentElement.dataset.theme!=='auto'||el.contentWindow.localStorage.getItem('solar-theme'))throw Error('theme override');
-  const bg=el.contentWindow.getComputedStyle(d().body).backgroundColor;const prefersDark=el.contentWindow.matchMedia('(prefers-color-scheme: dark)').matches;if(location.search.includes('dark=1')&&!prefersDark)throw Error('dark system emulation unavailable');if(bg!==(prefersDark?'rgb(11, 13, 18)':'rgb(243, 245, 249)'))throw Error('theme '+bg);
+  const bg=el.contentWindow.getComputedStyle(d().body).backgroundColor;const prefersDark=el.contentWindow.matchMedia('(prefers-color-scheme: dark)').matches;if(location.search.includes('dark=1')&&!prefersDark)throw Error('dark system emulation unavailable');if(bg!==(prefersDark?'rgb(13, 16, 22)':'rgb(244, 246, 249)'))throw Error('theme '+bg);
+  if(!one('.ds-page-heading')||!one('.focus-metrics')||!one('.ds-failure-reset')||!one('.ds-overview-balance'))throw Error('SolarOS shared overview');
+  if(w===390){el.contentWindow.confirm=()=>true;one('.ds-failure-reset button').click();for(let j=0;j<35&&!d().body.innerText.includes('统计已清零');j++)await wait();if(!d().body.innerText.includes('统计已清零'))throw Error('failure reset UI');}
   verify('home');one('.topology').open=true;await wait();one('.planet').dispatchEvent(new MouseEvent('click',{bubbles:true}));await wait();
   if(!one('dialog[open]'))throw Error('dialog');one('.selected-head button').click();await wait();
   for(const i of [1,2,3,4,5]){
@@ -79,8 +83,8 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
     if(w===390){groq.querySelector('.official-quota button').click();await wait();if(!groq.querySelector('textarea'))throw Error('official edit form missing');groq.querySelector('button[type=submit]').click();for(let j=0;j<35&&groq.querySelector('textarea');j++)await wait();if(groq.querySelector('textarea')||!groq.innerText.includes('今日核对'))throw Error('official save failed')}
     const timer=one('[data-reset-provider="amd"] [role="timer"]');const first=timer.textContent;for(let j=0;j<18&&timer.textContent===first;j++)await wait();if(timer.textContent===first)throw Error('countdown not ticking');
    }
-   if(i===4){if(one('.quota-reset-card'))throw Error('countdown outside quota');one('.more').click();await wait();if(all('.history-item').length<=25)throw Error('history')}
-   if(i===5){if(one('.siri-settings')||!one('.settings-card')||!d().body.innerText.includes('跟随系统'))throw Error('settings not separated');}
+   if(i===4){if(one('.quota-reset-card'))throw Error('countdown outside quota');const range=one('[aria-label="时间范围"]');range.value='all';range.dispatchEvent(new Event('change',{bubbles:true}));await wait();one('.more').click();await wait();if(all('.history-item').length<=25)throw Error('history')}
+   if(i===5){if(one('.siri-settings')||!one('.settings-card')||!d().body.innerText.includes('跟随系统')||!one('.provider-list'))throw Error('settings not separated');}
    verify('tab'+i);
   }
   el.remove();return w;
@@ -89,6 +93,7 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
  </script>`;
  const server=createServer(async(req,res)=>{
   const path=req.url.split('?')[0];
+  if(path==='/api/failure-reset'&&req.method==='POST'){snapshot.failureStats={...snapshot.failureStats,count:0,since:Date.now()};snapshot.serverTime=Date.now();res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({ok:true,resetAt:snapshot.failureStats.since}));return;}
   if(path==='/api/official-quotas'&&req.method==='POST'){
    let raw='';for await(const c of req)raw+=c;const v=JSON.parse(raw);const snapshot={source:v.source,rows:v.rows,checkedAt:quotas.serverTime,stale:false};res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({ok:true,snapshot}));return;
   }

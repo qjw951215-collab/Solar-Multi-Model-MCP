@@ -6,7 +6,7 @@ import {INTERNAL_PAID_DISPATCH} from "../lib/gemini-mcp.mjs";
 import {siriApi} from "../lib/siri-api.mjs";
 import {clientFamily} from '../lib/client-display.mjs';
 import {OAuthProvider,AuthorizationError} from '@cloudflare/workers-oauth-provider';
-import {monitoredMcp,monitorSnapshot,quotaSnapshot} from '../lib/mcp-monitor.mjs';
+import {monitoredMcp,monitorSnapshot,quotaSnapshot,resetMonitorFailures} from '../lib/mcp-monitor.mjs';
 import {loadProviderSettings,publicProviderStatus,applyProviderChange,testHubModels,testTackleModels} from './provider-settings.mjs';
 import {updateRouteBudget} from "../lib/route-budgets.mjs";
 import {updateRoutePreference,updatePanelPreference} from '../lib/route-preferences.mjs';
@@ -18,7 +18,7 @@ const enc=new TextEncoder();
 const security={'Cache-Control':'no-store, private','X-Frame-Options':'DENY','X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"};
 const secure=(headers={})=>{const h=new Headers(headers);for(const [k,v] of Object.entries(security))h.set(k,v);return h};
 const respond=(body,status=200,headers={})=>new Response(body,{status,headers:secure(headers)});
-const html=(title,body,status=200,headers={})=>respond('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+title+'</title><style>body{font:16px system-ui;background:#07101e;color:#e9f2ff;max-width:520px;margin:48px auto;padding:20px}a{color:#aaddff}input,button{font:inherit;padding:12px;border-radius:10px;border:1px solid #46627f}input:not([type=checkbox]){width:100%;box-sizing:border-box;background:#122238;color:white;margin:12px 0}label{display:block;margin-bottom:12px}input[type=checkbox]{accent-color:#b6dcff}button{background:#b6dcff;color:#14273e;margin-right:8px;cursor:pointer}p{line-height:1.6}small{color:#b2c6df}:root{color-scheme:light dark}body{background:#f3f5f9;color:#151c2c;font-family:-apple-system,BlinkMacSystemFont,system-ui,sans-serif}a{color:#0964d8}input:not([type=checkbox]){background:#fff;color:#151c2c;border:1px solid #cbd4e2;border-radius:12px;min-height:44px}button{background:#0964d8;color:#fff;border:0;min-height:44px;border-radius:12px;font-weight:650}small{color:#58657b}@media(prefers-color-scheme:dark){body{background:#0b0d12;color:#f3f5fa}a{color:#70aaff}input:not([type=checkbox]){background:#1a1e27;color:#f3f5fa;border-color:#46536a}small{color:#a9b4c6}}</style>'+body,status,{...Object.fromEntries(new Headers(headers)), 'Content-Type':'text/html; charset=utf-8'});
+const html=(title,body,status=200,headers={})=>respond('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+title+'</title><link rel="stylesheet" href="/design-tokens.css"><style>*{box-sizing:border-box}body{font:15px/1.55 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;background:var(--bg);color:var(--text);max-width:520px;margin:32px auto;padding:var(--space-4)}h1{font-size:var(--page-title);letter-spacing:-.035em}a{color:var(--blue)}input,button,select{font:inherit;padding:12px;border-radius:var(--control-radius);border:1px solid var(--line-hi);min-height:var(--tap)}input:not([type=checkbox]){width:100%;box-sizing:border-box;background:var(--panel);color:var(--text);margin:12px 0}label{display:block;margin-bottom:12px}input[type=checkbox]{accent-color:var(--blue);min-height:auto}button{background:var(--blue);color:var(--button-ink);margin-right:8px;cursor:pointer;border:0;font-weight:650}p{line-height:1.6}small{color:var(--muted)}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);padding:16px;border:1px solid var(--line);border-radius:var(--radius)}</style>'+body,status,{...Object.fromEntries(new Headers(headers)), 'Content-Type':'text/html; charset=utf-8'});
 const escape=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const hex=b=>Array.from(new Uint8Array(b),v=>v.toString(16).padStart(2,'0')).join('');
 const validToken=validAccessToken;
@@ -62,6 +62,7 @@ const defaultHandler={async fetch(req,env){
  if(path==='/health')return respond('OK',200,{'Content-Type':'text/plain'});
  if(path==='/ready'){
   if(m!=='GET')return respond('Method not allowed',405);
+ if(path==='/design-tokens.css'){const a=await env.ASSETS.fetch(req);return respond(a.body,a.status,{'Content-Type':'text/css; charset=utf-8'})}
   const unavailable=()=>respond('UNAVAILABLE',503,{'Content-Type':'text/plain'});
   if(!validToken(env))return unavailable();
   // Public liveness remains cheap; readiness is owner-only to avoid read quota abuse.
@@ -70,7 +71,7 @@ const defaultHandler={async fetch(req,env){
   if(!env.DB||!env.OAUTH_KV)return unavailable();
   try{
    // Binding/schema/readability probe only; no provider inference, writes or secret values.
-   for(const table of ['mcp_invocations','solar_provider_settings','route_health','route_preferences','panel_preferences','route_budget_limits','route_daily_usage','mcp_client_display','siri_preferences','sf_balance_snapshot','official_quota_snapshots'])await env.DB.prepare('SELECT 1 FROM '+table+' LIMIT 0').all();
+   for(const table of ['mcp_invocations','solar_provider_settings','route_health','route_preferences','panel_preferences','route_budget_limits','route_daily_usage','mcp_client_display','siri_preferences','sf_balance_snapshot','official_quota_snapshots','monitor_failure_reset'])await env.DB.prepare('SELECT 1 FROM '+table+' LIMIT 0').all();
    await env.OAUTH_KV.get('solar-readiness-v1');
    const state=await loadProviderSettings(env);
    return state.error==='storage_unavailable'?unavailable():respond('READY',200,{'Content-Type':'text/plain'});
@@ -86,7 +87,7 @@ const defaultHandler={async fetch(req,env){
     const ar=await oauth.parseAuthRequest(req),details=await oauth.describeConsent(ar),consent=await oauth.beginConsent(ar);
     const signedScopes=[scope,'offline_access'];
     const h=secure(consent.headers);h.set('Content-Type','text/html; charset=utf-8');
-    return new Response('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Solar MCP 授权</title><style>body{font:16px system-ui;background:#07101e;color:#e9f2ff;max-width:480px;padding:20px;margin:40px auto}input,button{font:inherit;padding:12px;margin:10px 0;border-radius:9px}p{line-height:1.6}</style><h1>授权 Solar MCP</h1><p>客户端：<strong>'+escape(details.clientName)+'</strong>（注册名称不可作为身份保证）</p><p>发布域：'+escape(details.clientDomain||'未验证')+'</p><p>授权回调：<strong>'+escape(details.redirectHost)+'</strong></p><p>权限：'+escape(signedScopes.join('、'))+'，允许该客户端调用你配置的模型，使用你的免费额度。仅在你主动发起连接时批准。</p><form method="post" action="/authorize"><input type="hidden" name="handle" value="'+escape(consent.handle)+'"><input type="password" name="token" autocomplete="current-password" placeholder="独立版访问口令"><p><button name="decision" value="approve">允许</button> <button name="decision" value="deny">拒绝</button></p></form>',{headers:h});
+    return new Response('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Solar MCP 授权</title><link rel="stylesheet" href="/design-tokens.css"><style>*{box-sizing:border-box}body{font:15px/1.55 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;background:var(--bg);color:var(--text);max-width:520px;margin:32px auto;padding:var(--space-4)}h1{font-size:var(--page-title);letter-spacing:-.035em}a{color:var(--blue)}input,button,select{font:inherit;padding:12px;border-radius:var(--control-radius);border:1px solid var(--line-hi);min-height:var(--tap)}input:not([type=checkbox]){width:100%;box-sizing:border-box;background:var(--panel);color:var(--text);margin:12px 0}label{display:block;margin-bottom:12px}input[type=checkbox]{accent-color:var(--blue);min-height:auto}button{background:var(--blue);color:var(--button-ink);margin-right:8px;cursor:pointer;border:0;font-weight:650}p{line-height:1.6}small{color:var(--muted)}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);padding:16px;border:1px solid var(--line);border-radius:var(--radius)}</style><h1>授权 Solar MCP</h1><p>客户端：<strong>'+escape(details.clientName)+'</strong>（注册名称不可作为身份保证）</p><p>发布域：'+escape(details.clientDomain||'未验证')+'</p><p>授权回调：<strong>'+escape(details.redirectHost)+'</strong></p><p>权限：'+escape(signedScopes.join('、'))+'，允许该客户端调用你配置的模型，使用你的免费额度。仅在你主动发起连接时批准。</p><form method="post" action="/authorize"><input type="hidden" name="handle" value="'+escape(consent.handle)+'"><input type="password" name="token" autocomplete="current-password" placeholder="独立版访问口令"><p><button name="decision" value="approve">允许</button> <button name="decision" value="deny">拒绝</button></p></form>',{headers:h});
    }
    if(m==='POST'&&sameOrigin(req)){
     const f=await form(req),handle=String(f.get('handle')||'');
@@ -105,7 +106,7 @@ const defaultHandler={async fetch(req,env){
  if(path==='/logout'&&m==='POST'&&sameOrigin(req))return respond(null,303,{Location:'/','Set-Cookie':sessionCookie+'=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0'});
  if(path==='/api/monitor'&&m==='GET'){if(!await session(req,env))return respond('Unauthorized',401);if(url.searchParams.get('view')==='live')return monitorSnapshot(withOwner(req),env);const state=await loadProviderSettings(env);return monitorSnapshot(withOwner(req),state.env)}
  if(path==='/api/quotas'&&m==='GET'){if(!await session(req,env)||!sameOrigin(req))return respond('Unauthorized',401);const state=await loadProviderSettings(env);return quotaSnapshot(withOwner(req),state.env)}
- if((path==='/api/routes'||path==='/api/settings'||path==='/api/budgets'||path==='/api/siri-settings'||path==='/api/sf-balance'||path==='/api/official-quotas')&&m==='POST'){
+ if((path==='/api/routes'||path==='/api/settings'||path==='/api/budgets'||path==='/api/siri-settings'||path==='/api/sf-balance'||path==='/api/official-quotas'||path==='/api/failure-reset')&&m==='POST'){
   if(!await session(req,env))return respond('Unauthorized',401);
   if(req.headers.get('Origin')!==url.origin)return respond('Forbidden',403);
   if(!req.headers.get('content-type')?.startsWith('application/json'))return respond('JSON required',415);
@@ -113,7 +114,8 @@ const defaultHandler={async fetch(req,env){
    const reader=req.body?.getReader();if(!reader)return respond('Missing body',400);
    let total=0,text='';const decoder=new TextDecoder();
    for(;;){const {value,done}=await reader.read();if(done)break;total+=value.byteLength;if(total>(path==='/api/official-quotas'?8192:2048)){await reader.cancel();return respond('Too large',413)}text+=decoder.decode(value,{stream:true})}
-   const result=await (path==="/api/routes"?updateRoutePreference:path==="/api/budgets"?updateRouteBudget:path==="/api/siri-settings"?updateSiriPreference:path==="/api/sf-balance"?recordSFBalance:path==="/api/official-quotas"?recordOfficialQuotaSnapshot:updatePanelPreference)(path==="/api/siri-settings"?(await loadProviderSettings(env)).env:env,JSON.parse(text+decoder.decode()));
+   const payload=JSON.parse(text+decoder.decode());
+   const result=path==="/api/failure-reset"?await resetMonitorFailures(withOwner(new Request(req.url)),env,payload):await (path==="/api/routes"?updateRoutePreference:path==="/api/budgets"?updateRouteBudget:path==="/api/siri-settings"?updateSiriPreference:path==="/api/sf-balance"?recordSFBalance:path==="/api/official-quotas"?recordOfficialQuotaSnapshot:updatePanelPreference)(path==="/api/siri-settings"?(await loadProviderSettings(env)).env:env,payload);
    return respond(JSON.stringify(result),result.ok?200:result.reason==='storage_unavailable'?503:400,{'Content-Type':'application/json'});
   }catch{return respond('Invalid request',400);}
  }
@@ -150,6 +152,7 @@ const defaultHandler={async fetch(req,env){
   }catch{return respond(null,303,{Location:'/setup?result=storage_unavailable'})}
  }
  if(m!=='GET')return respond('Method not allowed',405);
+ if(path==='/design-tokens.css'){const a=await env.ASSETS.fetch(req);return respond(a.body,a.status,{'Content-Type':'text/css; charset=utf-8'})}
  if(path==='/'||path==='/monitor'||path==='/setup'){
   if(!await session(req,env))return loginPage(path==='/setup'?'/setup':'/monitor');
   if(path==='/setup'){

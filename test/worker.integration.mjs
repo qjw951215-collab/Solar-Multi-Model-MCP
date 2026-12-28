@@ -20,10 +20,11 @@ const post=(path,data,headers={})=>r(path,{method:'POST',body:new URLSearchParam
 const json=(path,data,headers={})=>r(path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(data)});
 try{
  assert.equal((await r('/health')).status,200);
+ const tokens=await r('/design-tokens.css');assert.equal(tokens.status,200);assert.match(tokens.headers.get('content-type'),/text\/css/);assert.match(await tokens.text(),/--page-title/);
  const readyHeaders={Authorization:'Bearer '+owner};
  assert.equal((await r('/ready')).status,401);
  assert.equal((await r('/ready',{headers:readyHeaders})).status,503); // no D1 migrations yet
- const db=await mf.getD1Database('DB');const sql=(await readFile('drizzle/0000_mcp_invocation_monitor.sql','utf8')).replaceAll('--> statement-breakpoint','');for(const stmt of sql.split(';'))if(stmt.trim())await db.prepare(stmt).run();await db.prepare(await readFile('drizzle/0001_solar_provider_settings.sql','utf8')).run();await db.prepare(await readFile('drizzle/0002_route_health.sql','utf8')).run();for(const migration of ['drizzle/0003_route_preferences.sql','drizzle/0004_daily_route_budgets.sql','drizzle/0005_client_display.sql','drizzle/0006_monitor_indexes.sql','drizzle/0007_siri_preferences.sql','drizzle/0008_official_quota_snapshots.sql'])for(const stmt of (await readFile(migration,'utf8')).split(';'))if(stmt.trim())await db.prepare(stmt).run();
+ const db=await mf.getD1Database('DB');const sql=(await readFile('drizzle/0000_mcp_invocation_monitor.sql','utf8')).replaceAll('--> statement-breakpoint','');for(const stmt of sql.split(';'))if(stmt.trim())await db.prepare(stmt).run();await db.prepare(await readFile('drizzle/0001_solar_provider_settings.sql','utf8')).run();await db.prepare(await readFile('drizzle/0002_route_health.sql','utf8')).run();for(const migration of ['drizzle/0003_route_preferences.sql','drizzle/0004_daily_route_budgets.sql','drizzle/0005_client_display.sql','drizzle/0006_monitor_indexes.sql','drizzle/0007_siri_preferences.sql','drizzle/0008_official_quota_snapshots.sql','drizzle/0009_monitor_failure_reset.sql'])for(const stmt of (await readFile(migration,'utf8')).split(';'))if(stmt.trim())await db.prepare(stmt).run();
  assert.equal((await r('/health')).status,200);
  assert.equal(await(await r('/ready',{headers:readyHeaders})).text(),'READY');assert.equal(mockCalls,0);
  assert.equal((await r('/monitor')).headers.get('referrer-policy'),'same-origin');
@@ -38,6 +39,9 @@ try{
  const remembered=await post('/login',{token:owner,remember:'yes'},{Origin:origin});assert.equal(remembered.status,303);assert.match(remembered.headers.get('set-cookie'),/Max-Age=2592000/);
  const sess=remembered.headers.get('set-cookie').split(';')[0];assert.ok(!sess.includes(owner));assert.equal((await r('/monitor',{headers:{cookie:sess}})).status,200);
  const snap=await(await r('/api/monitor',{headers:{cookie:sess}})).json();assert.equal(snap.models.length,53);
+ assert.equal(snap.failureStats.count,0);assert.equal((await json('/api/failure-reset',{confirm:true})).status,401);
+ assert.equal((await json('/api/failure-reset',{confirm:true},{cookie:sess,Origin:'https://bad.example'})).status,403);
+ assert.equal((await json('/api/failure-reset',{confirm:true},{cookie:sess,Origin:origin})).status,200);
  const liveView=await(await r('/api/monitor?view=live',{headers:{cookie:sess}})).json();assert.equal(liveView.view,'live');assert.ok(Array.isArray(liveView.activeEvents)&&Array.isArray(liveView.events));assert.equal(liveView.recentCompleted,null);assert.equal(Object.hasOwn(liveView,'models'),false);assert.equal(Object.hasOwn(liveView,'stats'),false);assert.equal((await r('/api/monitor?view=live')).status,401);assert.equal(mockCalls,0);
  const quotas=await(await r('/api/quotas',{headers:{cookie:sess}})).json();assert.equal(quotas.providers.length,11);assert.equal(quotas.providers.find(p=>p.id==='amd').state,'unconfigured');assert.equal((await r('/api/quotas',{headers:{cookie:sess,Origin:'https://bad.example'}})).status,401);
  assert.equal((await json('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'},{cookie:sess})).status,401);
@@ -49,7 +53,7 @@ try{
  const body=await page.text(),handle=body.match(/name="handle" value="([^"]+)"/)?.[1];assert.ok(handle);
  const cookie=page.headers.get('set-cookie').split(';')[0];assert.ok(cookie);
  const forgery=await post('/authorize',{handle,token:owner,decision:'approve'});assert.notEqual(forgery.status,302);
- const approved=await post('/authorize',{handle,token:owner,decision:'approve'},{cookie});assert.equal(approved.status,200,await approved.clone().text());assert.equal(approved.headers.get('referrer-policy'),'no-referrer');const link=(await approved.text()).match(/href="([^"]+)"/)[1].replace(/&#(\d+);/g,(_,x)=>String.fromCharCode(Number(x)));const red=new URL(link);assert.equal(red.hostname,'client.example');const code=red.searchParams.get('code');assert.ok(code);
+ const approved=await post('/authorize',{handle,token:owner,decision:'approve'},{cookie});assert.equal(approved.status,200,await approved.clone().text());assert.equal(approved.headers.get('referrer-policy'),'no-referrer');const link=(await approved.text()).match(/<a rel="noreferrer" href="([^"]+)"/)[1].replace(/&#(\d+);/g,(_,x)=>String.fromCharCode(Number(x)));const red=new URL(link);assert.equal(red.hostname,'client.example');const code=red.searchParams.get('code');assert.ok(code);
  const exchange=await post('/oauth/token',{grant_type:'authorization_code',client_id:client.client_id,code,code_verifier:verifier,redirect_uri:'https://client.example/callback',resource:origin+'/mcp'});assert.equal(exchange.status,200,await exchange.clone().text());
  const tok=await exchange.json();assert.equal((await r('/api/quotas',{headers:{Authorization:'Bearer '+tok.access_token}})).status,401);const result=await json('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'},{Authorization:'Bearer '+tok.access_token});assert.equal(result.status,200,await result.clone().text());assert.equal((await result.json()).result.tools.length,3);
  const modernHeaders={Authorization:'Bearer '+tok.access_token,'MCP-Protocol-Version':'2026-07-28','Mcp-Method':'tools/list'};

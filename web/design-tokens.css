@@ -1,0 +1,19 @@
+/* SOLAR UI v1 — owner-approved visual system. Changes require a preview.
+   Semantic colors are system-adaptive; spacing, radii, and type are shared. */
+:root {
+ color-scheme:light dark;
+ --bg:#f4f6f9;--panel:#fff;--panel-hi:#f8fafc;--line:#e1e6ed;--line-hi:#cbd4e2;
+ --text:#162231;--muted:#67768a;--tint:#e9eef5;--blue:#155ec6;--green:#137e56;
+ --amber:#a06619;--red:#b82e43;--accent:var(--blue);--selected:#e6f0ff;--button-ink:#fff;
+ --shadow:none;--radius:16px;--control-radius:12px;--badge-radius:10px;
+ --space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:24px;
+ --page-title:28px;--section-title:16px;--row-title:14px;--caption:12px;
+ --row-height:70px;--tap:44px;
+}
+@media(prefers-color-scheme:dark){
+ :root{
+  --bg:#0d1016;--panel:#171c25;--panel-hi:#1c222d;--line:#29313d;--line-hi:#46536a;
+  --text:#f1f4f8;--muted:#99a5b5;--tint:#222a37;--blue:#83b4ff;--green:#68d5aa;
+  --amber:#f0bf78;--red:#ff8a9b;--selected:#233958;--button-ink:#0d182a;
+ }
+}
