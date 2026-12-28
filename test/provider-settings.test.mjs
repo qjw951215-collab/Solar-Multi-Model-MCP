@@ -12,15 +12,15 @@ function fixture(){
  return {sqlite,env};
 }
 const form=(provider,options={})=>new URLSearchParams({provider,action:'save',confirmed:'yes',key:fake,...options});
-test('all nine provider keys map to exactly their existing model groups; provider confirmations stay isolated',async()=>{
+test('all ten provider keys map to exactly their existing model groups; provider confirmations stay isolated',async()=>{
  const {sqlite,env}=fixture();
  try{
   for(const id of Object.keys(providerDefinitions)){
-   const opts=id==='cloudflare'?{account:'a'.repeat(32)}:id==='openrouter'?{nvidia:'yes'}:id==='amd'?{key:'rc-'+fake}:id==='nim'?{key:'nvapi-'+fake}:{};
+   const opts=id==='siliconflow'?{key:'sk-'+fake}:id==='cloudflare'?{account:'a'.repeat(32)}:id==='openrouter'?{nvidia:'yes'}:id==='amd'?{key:'rc-'+fake}:id==='nim'?{key:'nvapi-'+fake}:{};
    assert.deepEqual(await applyProviderChange(env,form(id,opts)),{ok:true});
   }
   const state=await loadProviderSettings(env),status=modelsStatus(state.env),pub=publicProviderStatus(state);
-  assert.equal(pub.length,9);assert.equal(pub.flatMap(x=>x.models).length,42);assert.equal(pub.flatMap(x=>x.models).filter(m=>m.ready).length,42);
+  assert.equal(pub.length,10);assert.equal(pub.flatMap(x=>x.models).length,43);assert.equal(pub.flatMap(x=>x.models).filter(m=>m.ready).length,43);
   assert.ok(!JSON.stringify(pub).includes(fake));assert.equal(state.env.ARK_LIMIT_400000_CONFIRMED,'true');assert.equal(state.env.ARK_FREE_ONLY_CONFIRMED,'false');
   assert.equal(state.env.CLOUDFLARE_ACCOUNT_ID,'a'.repeat(32));assert.equal(status.doubao.ready,true);
   for(const row of sqlite.prepare('SELECT * FROM solar_provider_settings').all())assert.ok(!JSON.stringify(row).includes(fake));
