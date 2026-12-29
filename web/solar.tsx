@@ -9,10 +9,10 @@ import {mergeMonitorSnapshot,observedActive,modelDisplayState,summaryInterval,li
 import {fixedQuotaRows} from "./quota-reset.mjs";
 import {quotaPresentation,quotaOrder} from "./quota-display.mjs";
 import {modelMaker} from "../lib/model-makers.mjs";
-import {modelRowVM,sameRowVM,matchesModel,parseTab} from "./workspace-state.mjs";
+import {modelRowVM,sameRowVM,matchesModel,parseTab,modelAttentionSummary} from "./workspace-state.mjs";
 import {PageHeading,SectionHeading,SectionGroup,Surface,Status,RowValue,SearchField} from "./design-system";
 type Budget={usageOnly?:boolean;unlimited?:boolean;utcDay:string;maxCalls:number|null;maxTokens:number|null;calls:number;tokens:number;callsRemaining:number|null;tokensRemaining:number|null;exhausted:boolean;warning:boolean};
-type Model={maker?:string|null;catalogOnly?:boolean;tool:string;model:string;label:string;short:string;provider:string;group:string;configured:boolean;keyConfigured?:boolean;ownerEnabled?:boolean;enabledByTier?:boolean;tierOptIn?:boolean;siriSelectable?:boolean;paid?:boolean;tier?:string;state?:string;health?:{cooldown_seconds:number;last_status?:string|null;consecutive_failures?:number;updated_at?:number|null};budget?:Budget};
+type Model={maker?:string|null;catalogOnly?:boolean;tool:string;model:string;label:string;short:string;provider:string;group:string;configured:boolean;keyConfigured?:boolean;ownerEnabled?:boolean;enabledByTier?:boolean;tierOptIn?:boolean;siriSelectable?:boolean;paid?:boolean;tier?:string;state?:string;health?:{cooldown_seconds:number;last_status?:string|null;cooldown_until?:number|null;consecutive_failures?:number;updated_at?:number|null};budget?:Budget};
 type Event={client_family?:string;id:string;tool:string;model:string;provider:string;state:string;started_at:number;updated_at:number;dispatched:number;duration_ms:number|null;input_tokens:number|null;output_tokens:number|null;cost_usd:number|null;error_code:string|null};
 type Stats={attempts:number;calls:number;success:number;errors:number;blocked:number;inputTokens:number;outputTokens:number;inputReported:number;outputReported:number;knownCostUSD:number|null;costReported:number};
 type OfficialQuotaSnapshot={source:"official_console"|"official_api";checkedAt:number;stale:boolean;rows:{label:string;value:string}[]};
@@ -405,7 +405,7 @@ function Details({children,close}:{children:React.ReactNode;close:()=>void}){
 }
 const dateFormat=new Intl.DateTimeFormat("zh-CN",{month:"2-digit",day:"2-digit"});
 const stamp=(v:number)=>dateFormat.format(v)+" "+clock(v);
-const MonitorFooter=memo(function MonitorFooter({store}:{store:ReturnType<typeof createMonitorClock>}){const now=useSyncExternalStore(store.subscribe,store.get);return <footer><span className="footer-brand">SolarOS 1.3 · 正式版</span>不记录提问和回答 {now?" · "+clock(now):""}</footer>});
+const MonitorFooter=memo(function MonitorFooter({store}:{store:ReturnType<typeof createMonitorClock>}){const now=useSyncExternalStore(store.subscribe,store.get);return <footer><span className="footer-brand">SolarOS 1.4 · 正式版</span>不记录提问和回答 {now?" · "+clock(now):""}</footer>});
 type ModelRowProps={m:Model;vm:ReturnType<typeof modelRowVM>;selected:boolean;lit:boolean;pending:boolean;choose:(id:string)=>void;toggle:(m:Model)=>Promise<void>};
 const ModelRow=memo(function ModelRow({m,vm,selected,lit,pending,choose,toggle}:ModelRowProps){return <div><div className="model-row"><button className="model" onClick={()=>choose(vm.tool)} aria-pressed={selected}><BrandBadge provider={vm.provider} route={vm.tool} lit={lit} lazy/><span><b>{vm.name}</b><small>{vm.maker} · API {providerTitle(vm.provider)}</small><span className={"model-state "+vm.tone}>{vm.state}{vm.warning?" · 预算将尽":""} · {vm.paid?"付费":"免费"}</span></span><span className="chevron">›</span></button>{vm.ownerEnabled!==undefined&&<button className={"model-switch "+(vm.ownerEnabled?"on":"")+(vm.ownerEnabled&&!vm.configured?" waiting":"")} role="switch" aria-checked={vm.ownerEnabled} aria-label={(vm.ownerEnabled?"关闭 ":"启用 ")+vm.name} disabled={pending} onClick={()=>void toggle(m)}><span/></button>}</div></div>},(a,b)=>a.selected===b.selected&&a.lit===b.lit&&a.pending===b.pending&&a.choose===b.choose&&a.toggle===b.toggle&&a.m.enabledByTier===b.m.enabledByTier&&a.m.tier===b.m.tier&&sameRowVM(a.vm,b.vm));
 const emptyModels:Model[]=[],emptyEvents:Event[]=[];
@@ -413,6 +413,7 @@ export default function Solar(){
  const quotaCache=useRef<QuotaData|null>(null);
  const [footerClock]=useState(createMonitorClock);
  const [topologyOpen,setTopologyOpen]=useState(false);
+ const [attentionOpen,setAttentionOpen]=useState(false);
  const [modelGroup,setModelGroup]=useState<"all"|"primary"|"backup">("all");
  const [provider,setProvider]=useState(""),[availability,setAvailability]=useState(""),[pageSize,setPageSize]=useState(25);
  const [data,setData]=useState<Snapshot|null>(null),[online,setOnline]=useState(false),[paused,setPaused]=useState(false),[error,setError]=useState(""),[selected,setSelected]=useState(""),[tab,setTab]=useState<Tab>(()=>parseTab(location.href) as Tab),[filter,setFilter]=useState("all"),[historyModel,setHistoryModel]=useState(""),[search,setSearch]=useState(""),[billingFilter,setBillingFilter]=useState(""),[historySearch,setHistorySearch]=useState(""),[historyClient,setHistoryClient]=useState(""),[historyRange,setHistoryRange]=useState("today"),[resettingFailures,setResettingFailures]=useState(false),[resetConfirm,setResetConfirm]=useState(false),[resetNotice,setResetNotice]=useState(""),[expanded,setExpanded]=useState<Record<string,boolean>>({primary:true,backup:true}),[orbitPage,setOrbitPage]=useState(0),[pending,setPending]=useState(""),[toggleError,setToggleError]=useState(""),[copyState,setCopyState]=useState(""),[settingsPending,setSettingsPending]=useState(false),[settingsError,setSettingsError]=useState("");
@@ -548,17 +549,18 @@ export default function Solar(){
  };
  const providers=useMemo(()=>[...new Set(models.map(m=>m.provider))].sort(),[models]);
  const filtering=!!(search.trim()||provider||availability||billingFilter);
- const rowVMs=useMemo(()=>new Map(models.map(m=>[m.tool,modelRowVM(m,activeByModel.get(m.tool)??latest.get(m.tool))])),[models,activeByModel,latest]);
+ const rowVMs=useMemo(()=>new Map(models.map(m=>[m.tool,modelRowVM(m,activeByModel.get(m.tool)??latest.get(m.tool),latest.get(m.tool),now)])),[models,activeByModel,latest,now]);
  const available=models.filter(m=>m.state==="ready"&&!m.catalogOnly&&!m.health?.consecutive_failures).length;
  const matches=useMemo(()=>tab!=="models"?emptyModels:models.filter(m=>matchesModel(rowVMs.get(m.tool)!,{query:search,provider,availability,billing:billingFilter})),[tab,models,rowVMs,billingFilter,provider,availability,search]);
  const grouped=useMemo(()=>modelGroups(matches),[matches]);
  const recentRows=[...realEvents,...events.filter(e=>!realEvents.some(a=>a.id===e.id)&&currentFailure(e))].slice(0,3);
+ const attention=useMemo(()=>modelAttentionSummary(models,latest,now),[models,latest,now]);
  const costs=data?.siliconflow;
  const paidTotal=costs?.models.reduce((total,m)=>total+m.cost,0);
  const connText=error?"连接异常":paused?"已暂停":data?"实时连接":"连接中";
  return <main className="solar">
  <header className="hero-head">
-  <h1><span className="logo" aria-hidden="true"/><span className="brand-text">SolarOS<small>1.3</small></span></h1>
+  <h1><span className="logo" aria-hidden="true"/><span className="brand-text">SolarOS<small>1.4</small></span></h1>
   <div className="controls">
    <button className="signal" aria-label={paused?"继续自动刷新":"暂停自动刷新"} title={paused?"继续自动刷新":"暂停自动刷新"} onClick={()=>setPaused(v=>!v)}>
     <i className={online&&!paused?"green":""}/>{online&&!paused?"在线":connText}<Icon id={paused?"play":"pause"}/>
@@ -574,10 +576,17 @@ export default function Solar(){
  <Surface className="service-state"><i className={online&&!paused?"green":""}/><div><b>{online&&!paused?"服务运行正常":connText}</b><small>{data?new Set(groupsAll.primary.map(m=>m.provider)).size+" 家供应商 · "+groupsAll.primary.length+" 款已启用":"正在读取服务状态"}</small></div><button className="text-button" onClick={()=>navigate("models")}>详情 ›</button></Surface>
  <SectionGroup title="模型状态" action={<button className="text-button" onClick={()=>navigate("models")}>管理模型 ›</button>}>
  <Surface className="focus-metrics">
- <button onClick={()=>navigate("models")}><strong>{data?groupsAll.primary.length:"—"}</strong><small>已启用</small></button>
- <button onClick={()=>navigate("models")}><strong>{data?groupsAll.primary.filter(m=>m.state==="ready"&&!m.catalogOnly&&!m.health?.consecutive_failures).length:"—"}</strong><small>当前可选</small></button>
- <button onClick={()=>navigate("models")}><strong>{data?groupsAll.primary.filter(m=>m.state!=="ready"||m.catalogOnly||!!m.health?.consecutive_failures).length:"—"}</strong><small>待处理</small></button>
- </Surface></SectionGroup>
+ <button onClick={()=>navigate("models")}><strong>{data?attention.enabled:"—"}</strong><small>已启用</small></button>
+ <button onClick={()=>navigate("models")}><strong>{data?attention.verified:"—"}</strong><small>已验证可用</small></button>
+ <button className={"attention-toggle"+(attentionOpen?" expanded":"")} aria-expanded={attentionOpen} aria-controls="attention-panel" onClick={()=>setAttentionOpen(v=>!v)}><strong>{data?attention.pending.length:"—"}</strong><small>待处理 <span aria-hidden="true">{attentionOpen?"⌃":"⌄"}</span></small></button>
+ </Surface>
+ <div id="attention-panel" hidden={!attentionOpen}>
+ {attentionOpen&&<Surface className="attention-panel">
+ <header><div><b>待处理模型 <small aria-live="polite">{data?attention.pending.length:"—"}</small></b><p>仅显示已启用且需要复核或处理的模型</p></div><button className="text-button attention-close" onClick={()=>{setAttentionOpen(false);document.querySelector<HTMLButtonElement>(".attention-toggle")?.focus()}}>收起 <span aria-hidden="true">⌃</span></button></header>
+ {!data?<p className="empty" role="status">正在读取模型状态…</p>:attention.pending.length?<div className="attention-list" role="list">{attention.pending.map(({model:m,kind,reason})=><div role="listitem" key={m.tool}><button className="attention-row" data-route={m.tool} onClick={()=>choose(m.tool)} aria-haspopup="dialog"><BrandBadge provider={m.provider} route={m.tool} compact/><span className="attention-name"><b>{m.label.split(" · ")[0]}</b><small>{providerTitle(m.provider)} · {reason}</small></span><span className="attention-badge" data-kind={kind}>{kind==="waiting"?"等待":kind==="action"?"需处理":"待复核"}</span><span className="chevron" aria-hidden="true">›</span></button></div>)}</div>:<p className="empty" role="status">没有待处理模型</p>}
+ <p className="attention-note">已关闭模型不计入 · 点选查看详情，不发起调用{!online||paused?" · 保留上次状态":""}</p>
+ </Surface>}
+ </div></SectionGroup>
  </section>
  <section className="focus-stream">
  <SectionHeading title="最近调用" action={<button className="text-button" onClick={()=>showHistoryFor()}>全部历史 ›</button>}/>
@@ -627,7 +636,7 @@ export default function Solar(){
   {toggleError&&<p className="alert" role="alert">{toggleError}</p>}
  </Details>}
  {tab==="settings"&&<section className="page-panel settings-grid">
- <PageHeading title="设置" description="连接、供应商与账户安全 · SolarOS 1.3"/><div className="settings-section-title"><SectionHeading title="连接"/></div>
+ <PageHeading title="设置" description="连接、供应商与账户安全 · SolarOS 1.4"/><div className="settings-section-title"><SectionHeading title="连接"/></div>
  <div className="surface settings-card"><h3>MCP 连接地址</h3><p>复制到支持 MCP 的客户端。</p><code>{location.origin}/mcp</code><button onClick={()=>void copyEndpoint()}>{copyState||"复制地址"}</button></div>
  <div className="settings-section-title"><SectionHeading title="API 供应商" action={<a href="/setup">管理 ›</a>}/></div><Surface className="provider-list">{providers.map(p=>{const rows=models.filter(m=>m.provider===p);return <a className="provider-row" href="/setup" key={p}><BrandBadge provider={p}/><div><b>{p}</b><small>{rows.length} 款模型 · {rows.filter(m=>m.ownerEnabled).length} 款已启用</small></div><Status tone={rows.some(m=>m.keyConfigured)?"success":"neutral"}>{rows.some(m=>m.keyConfigured)?"已配置":"待配置"}</Status><span className="chevron">›</span></a>})}<p><a href="/setup">打开 API 密钥管理 ›</a></p></Surface><div className="settings-section-title"><SectionHeading title="外观"/></div>
  <div className="surface settings-card"><h3>界面外观</h3><p>自动跟随 iPhone 或电脑的系统浅色 / 深色模式，无需手动刷新。</p><span className="status-label">跟随系统</span></div>

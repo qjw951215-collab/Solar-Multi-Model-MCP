@@ -1,0 +1,39 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {modelAttention,modelAttentionSummary,modelRowVM,matchesModel} from '../web/workspace-state.mjs';
+const now=1000000;
+const model=(tool,extra={})=>({tool,model:'model/'+tool,label:tool,provider:'Synthetic API',ownerEnabled:true,configured:true,state:'ready',health:{last_status:'ok',updated_at:now-1000},...extra});
+const event=(m,state,extra={})=>({tool:m.tool+'_ask',model:m.model,provider:m.provider,state,updated_at:now,dispatched:1,...extra});
+test('homepage count is exactly the actionable list; healthy, disabled and tier-excluded models do not appear',()=>{
+ const healthy=model('healthy'),off=model('off',{ownerEnabled:false,health:{last_status:'upstream_error'}}),tier=model('tier',{ownerEnabled:false,state:'disabled_by_tier'}),cool=model('cool',{state:'cooldown',health:{last_status:'rate_limited',cooldown_until:now+130000}}),setup=model('setup',{state:'unconfigured',configured:false}),review=model('review',{health:{last_status:'upstream_error',consecutive_failures:2}}),untested=model('untested',{health:{}}),catalog=model('catalog',{catalogOnly:true});
+ const summary=modelAttentionSummary([healthy,off,tier,cool,setup,review,untested,catalog],new Map(),now);
+ assert.equal(summary.enabled,6);assert.equal(summary.verified,1);assert.equal(summary.pending.length,5);
+ assert.deepEqual(summary.pending.map(x=>x.kind),['action','waiting','review','review','review']);
+ assert.match(summary.pending.find(x=>x.model===cool).reason,/约剩余 3 分钟/);
+ for(const row of summary.pending)assert.ok(matchesModel(modelRowVM(row.model),{availability:'issue'}),row.model.tool);
+ assert.ok(matchesModel(modelRowVM(healthy),{availability:'ready'}));assert.ok(!matchesModel(modelRowVM(off),{availability:'issue'}));
+});
+test('cooldown expiry is not falsely shown as validated; locally blocked or upstream errors are distinguished',()=>{
+ const cooling=model('cool',{state:'cooldown',health:{last_status:'rate_limited',cooldown_until:now+30000,consecutive_failures:1}});
+ assert.match(modelAttention(cooling,null,now).reason,/约剩余 30 秒/);
+ const expired=modelAttention(cooling,null,now+30001);assert.equal(expired.kind,'review');assert.match(expired.reason,/冷却已结束/);
+ assert.match(modelAttention(model('auth',{health:{last_status:'auth_error'}}),null,now).reason,/鉴权失败/);
+ const m=model('other');
+ assert.match(modelAttention(m,event(m,'blocked',{dispatched:0,error_code:'PRECHECK_BLOCKED'}),now).reason,/请求被拦截/);
+ assert.match(modelAttention(m,event(m,'error',{error_code:'HTTP_429'}),now).reason,/限流/);
+ assert.match(modelAttention(model('legacy',{state:'cooldown',health:{cooldown_seconds:53}}),null,now).reason,/上次读取剩余 53 秒/);
+});
+test('real latest state updates automatically remove recovered routes; older, matching-identity and in-flight rules remain accurate',()=>{
+ const m=model('recover',{health:{last_status:'upstream_error',consecutive_failures:1,updated_at:now-1000}});
+ const withEvent=e=>modelAttentionSummary([m],new Map([[m.tool,e]]),now);
+ assert.equal(withEvent(event(m,'running')).pending.length,1);
+ assert.equal(withEvent(event(m,'success',{updated_at:now-2000})).pending.length,1);
+ assert.equal(withEvent(event(m,'success',{provider:'different API'})).pending.length,1);
+ assert.equal(withEvent(event(m,'success',{model:'other model'})).pending.length,1);
+ assert.equal(withEvent(event(m,'success',{dispatched:0})).pending.length,1);
+ const recovered=withEvent(event(m,'success'));assert.equal(recovered.pending.length,0);assert.equal(recovered.verified,1);
+ const ready=model('ready');assert.equal(modelAttention(ready,event(ready,'running'),now),null);
+ assert.equal(modelAttention(ready,event(ready,'error',{updated_at:now-2000}),now),null);
+ assert.equal(modelAttention(ready,event(ready,'error',{error_code:'HTTP_503'}),now).kind,'review');
+ assert.equal(modelAttention({...m,ownerEnabled:false},event(m,'error'),now),null);
+});
