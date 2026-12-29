@@ -2,27 +2,9 @@
 
 适用于自己的 Windows / macOS 豆包工作客户端、私人 Solar MCP 当前版。服务器端 OAuth/DCR、PKCE、工具列表和监控已实测；豆包客户端的完整授权与推理流程尚未实机验证。普通 iPhone 豆包 App 暂无经确认的个人自定义 MCP 地址接入入口，不承诺电脑版连接器同步到手机。
 
-## 只想在 Solar iOS App 聊天？先让豆包工作帮你搭服务器
+## 只想使用 Web 控制台？
 
-**无需把 MCP 插件安装到豆包，也不必先添加到 ChatGPT。** 若你的豆包工作模式具备浏览器/终端或实际电脑操作权限，可以让它按下面提示词部署自己的 Cloudflare Worker；部署完成后，iPhone 上的 Solar App 直接登录自己的服务器。电脑不需要一直开机。
-
-1. 打开 [豆包工作电脑版](https://www.doubao.com/work)，新建工作任务，选可执行浏览器/终端的环境（具体权限、免费任务额度以豆包客户端为准）。
-2. 复制下面整段提示词。登录、验证码、服务条款或 OAuth 授权由本人在官方安全页面完成；不要把密码和 API Key 发给 AI。
-3. 部署完成后确认自己的 HTTPS `/mcp` 地址，自己安全保存访问口令。安装及签名 Solar iOS 测试包，点「登录自己的现有服务器」，填写此地址和口令。
-
-### 豆包工作一键部署服务器提示词（仅用于 Solar iOS App）
-
-~~~text
-请帮我按 https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/blob/main/docs/AI-DEPLOY.md 从当前已验证主分支源码部署我自己的私人 Solar Multi-Model MCP（含服务器、监控网页、API 密钥管理）。请执行并验证，而不只是给我教程。
-
-仅使用我自己的 GitHub 和 Cloudflare Workers Free 账户，保留所有免费校验；不绑卡、不购买、不充值、不升级，不使用仓库作者的服务器、数据库、密钥或 GPT API。登录、验证码、条款和权限审批需要我完成时，请打开官方安全页面交由我本人处理。若不能执行终端或网页操作，请说明具体限制，不声称部署完成，不绕过安全措施。
-
-验证 Worker、D1、KV、迁移、独立随机访问口令、OAuth、/health、/ready、/setup、/monitor 和 /mcp；核对 48 个模型/提供商入口、3 个核心 MCP 工具；配置仅我本人已确认免费的模型，不自动测试收费 API，不在聊天、日志或 GitHub 中暴露任何真实口令和密钥。未启用和未实测的模型请如实标注。请让我在自己的 /setup 页面安全填写提供商 API Key。
-
-最终我只需要在 Solar iOS App 直接登录，不需要给豆包或 ChatGPT 安装 MCP 插件。请交付我自己的 HTTPS /mcp、/monitor、/setup 地址，告诉我如何安全保存访问口令，并打开 iOS 使用教程 https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/blob/main/docs/IOS-USER-GUIDE.md ，引导我选择「登录自己的现有服务器」。
-~~~
-
-说明：这是部署辅助流程，不依赖豆包能否作为 MCP 客户端连接该服务器。豆包工作模式实机端到端搭建尚未验证；能否执行取决于用户账户、版本、权限与任务环境。服务器部署好后，iOS App 使用自己独立的 HTTPS/MCP 认证方式。
+有实际网页/终端权限的豆包工作可以按照[一键部署提示词](prompts/DOUBAO.md)帮助你部署自己独立的服务器，无需添加 MCP 插件。部署完成后，在浏览器安全登录自己的 `/monitor`；电脑无需一直开机。
 
 ## 1. 准备自己的私人服务
 

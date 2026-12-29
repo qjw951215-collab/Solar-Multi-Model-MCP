@@ -1,6 +1,6 @@
 <div align="center">
 
-# SolarOS 1.0 · 太阳系 AI 助手
+# SolarOS 1.1 · 太阳系 AI 助手
 
 **正式版 · 自托管多模型 MCP · 自带 API Key（BYOK）**
 
@@ -19,7 +19,7 @@ Self-hosted Model Context Protocol gateway · 57 model routes in the base regist
 ## 正式版亮点
 
 - **真实模型路由**：独立部署可选原免费路线；三家付费模式按任务本地选模，已验证 Claude 同版本由 TackleKey 主供、AIHubMix 备用，中文及专业场景按任务优先使用硅基流动。旧 route_id 兼容，不将不同模型替代为同一型号。
-- **SolarOS 1.0 控制台**：首页、模型、任务（含 Siri）、余额、历史五个底部菜单，右上角统一设置入口；移动端与桌面端自适应，跟随系统深浅模式；模型 Logo、真实调用关系与客户端标识，空闲不显示调用连线。
+- **SolarOS 1.1 控制台**：首页、模型、任务（含 Siri）、余额、历史五个底部菜单，右上角统一设置入口；移动端与桌面端自适应，跟随系统深浅模式；模型 Logo、真实调用关系与客户端标识，空闲不显示调用连线。
 - **模型管理**：启用即显示在主力，关闭移回备选；配置权限、健康和冷却决定能否实际调用。分组不代表实时推理验证。
 - **额度管理**：付费平台使用统一的紧凑余额卡，展开查看官方快照、核对时间与本地使用量；免费额度独立显示，各自重置倒计时位于卡片详情。未公开的官方剩余额度保持未知；AIHubMix、TackleKey 可选真实账户余额后台同步（默认关闭，需授权核验）；硅基流动保留每日官方快照，无需每天重新部署。
 - **Siri 自适应语音**：网页设定自动或自选主模型与最多三位协同模型；简单问题直接回答，复杂问题可多模型交叉验证，仅输出一份成功回答。可选图片/PDF/短媒体接口需要独立授权、原始供应商配置及确认。
@@ -28,7 +28,7 @@ Self-hosted Model Context Protocol gateway · 57 model routes in the base regist
 
 <div align="center"><img src="docs/web-panel-preview.jpg" alt="历史网页管理面板示意" width="340"></div>
 
-> 历史面板截图，合成测试数据，仅作调用可视化示意；当前 UI 以 SolarOS 1.0 为准。动态图不是 ChatGPT 内部路由。
+> 历史面板截图，合成测试数据，仅作调用可视化示意；当前 UI 以 SolarOS 1.1 为准。动态图不是 ChatGPT 内部路由。
 
 ## 模型与供应商
 
@@ -37,12 +37,6 @@ Self-hosted Model Context Protocol gateway · 57 model routes in the base regist
 开启三家付费模式后，自动文字选模以 Sonnet 5.6 为通用主力；普通编程优先 Kimi K2.7 Code、复杂编程及专业分析优先 Opus 5.6、智能体及复杂推理优先 Fable 5.2；数学、商业、长文分别优先 DeepSeek V4 Pro、GLM 5.3、Qwen3.8 27B。翻译先考虑 Qwen3.8，Hy4.1 Flash 恢复健康后优先；Siri 简单语音优先 Haiku 5.5。本文分类只使用本地轻量规则，不额外调用模型。自动选择跳过未验证目录、冷却及有失败记录的路线，保留明确点名、Siri 自定义和媒体授权设置。不同任务的选择不是能力或延迟保证。
 
 [完整基础目录、当前迁移映射及设置](docs/MODELS.md) · [AIHubMix](docs/AIHUBMIX.md) · [TackleKey](docs/TACKLEKEY.md)
-
-## iOS Developer Preview（历史独立客户端）
-
-[⬇️ 下载既有未签名 IPA](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/latest/download/SolarMCP-iOS-beta-unsigned.ipa) · [安装教程](docs/IOS-USER-GUIDE.md)
-
-iOS 16+，需要自行签名。此 IPA 来自原有 Developer Preview 发布，**不是 SolarOS 1.0 新编译的原生正式版**；当前正式版是服务端与 Web 控制台。
 
 ## 快速部署
 
@@ -76,16 +70,6 @@ npm start
 
 默认仅监听本机。Docker 用户配置好 `.env` 后运行 `docker compose up -d --build`。远程自托管必须使用经过认证的 HTTPS 反向代理。
 
-### 方式三：iPhone
-
-<div align="center"><img src="docs/ios-appearance-preview.jpg" alt="iOS 原生客户端模拟器预览" width="500"></div>
-
-1. 下载上方 IPA，使用自己的有效签名方式安装。
-2. 已有服务器：App 选择「登录自己的现有服务器」，输入自己的 HTTPS `/mcp` 地址和访问口令，无须重新部署。
-3. 没有服务器：按 [iOS 使用教程](docs/IOS-USER-GUIDE.md) 在自己的 Cloudflare 免费账户部署，或用上方 AI 提示词完成部署，再登录。
-
-历史 iOS 0.2.0 Developer Preview（发布页保留原版 IPA） 已通过未签名设备编译、Swift 单元测试、模拟器明暗模式及当时的服务端测试；尚未进行真机签名安装或全新账户部署验证。App 连接旧/新版服务的要求见 [iOS 教程](docs/IOS-USER-GUIDE.md)。
-
 ## 接入与使用
 
 以下是每个独立部署的地址模板，不是项目作者的服务地址：
@@ -98,6 +82,8 @@ npm start
 | 可选 Siri 快捷指令 | `https://YOUR-WORKER/api/siri` |
 
 本地默认 `http://127.0.0.1:8787`，支持 Bearer 或 stdio。远程 Worker 使用 OAuth；连接客户端须确认支持自定义 MCP。
+
+**iPhone 与移动设备**：直接在 Safari 打开自己的 `/monitor`，使用部署时生成的访问口令安全登录。支持系统密码自动填充（Face ID 由系统负责）与自适应界面，无需安装额外客户端或重新部署。Siri 的配置请见 [快捷指令教程](docs/SIRI.md)。
 
 [ChatGPT 接入](docs/CHATGPT.md) · [豆包工作电脑版](docs/DOUBAO-DESKTOP.md) · [本地配置](docs/LOCAL.md)
 
@@ -131,8 +117,8 @@ npm start
 
 ## English
 
-**SolarOS 1.0** is a private, self-hosted BYOK MCP gateway. The base registry has 57 model routes; a fully authorized consolidation profile has 43 paid routes across SiliconFlow, AIHubMix and TackleKey. Your deployment may differ. Choose your own accounts and credentials; no shared hosted endpoint is provided.
+**SolarOS 1.1** is a private, self-hosted BYOK MCP gateway. The base registry has 57 model routes; a fully authorized consolidation profile has 43 paid routes across SiliconFlow, AIHubMix and TackleKey. Your deployment may differ. Choose your own accounts and credentials; no shared hosted endpoint is provided.
 
-The responsive dashboard supports system light/dark mode, real call topology, model toggles, Siri routing, official balance snapshots with clear timestamps, and native iPhone password autofill. Paid inference requires owner authorization; the shipped Worker template uses usage-only local accounting, not a spending cap. No automatic top-ups. Unknown official limits remain unknown. The existing unsigned iOS Developer Preview is a separate historical release, not a new 1.0 app.
+The responsive dashboard supports system light/dark mode, real call topology, model toggles, Siri routing, official balance snapshots with clear timestamps, and iPhone Safari password autofill. Paid inference requires owner authorization; the shipped Worker template uses usage-only local accounting, not a spending cap. No automatic top-ups. Unknown official limits remain unknown.
 
 [Deployment](docs/AI-DEPLOY.md) · [Model catalog](docs/MODELS.md) · [Siri](docs/SIRI.md) · [Official quotas](docs/OFFICIAL-QUOTAS.md) · [MIT](LICENSE)
