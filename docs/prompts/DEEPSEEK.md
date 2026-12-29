@@ -1,21 +1,18 @@
-# DeepSeek 一键部署提示词
+# DeepSeek 一键安装提示词
 
-适合 [DeepSeek Harness / 具有实际电脑和终端工具的客户端](https://www.deepseek.com/en/download/)。[官方 Computer Use 说明](https://api-docs.deepseek.com/guides/computer_use/)列出客户端与模型要求；普通 DeepSeek App/网页聊天可用于指导，不等于直接拥有部署能力。DeepSeek 官方 API 按实际使用计费，不要将免费聊天与免费 API 混为一谈。
-
-## 复制下面整段提示词
+复制整段给 AI，根据实际权限自动执行；不需要为了部署开通会员。自定义 MCP 连接权限与服务器部署是两回事。
 
 ```text
-你是我的 DeepSeek 部署助手。如果我当前使用的是具有终端、浏览器或 Computer Use 的 DeepSeek Harness/兼容代理，并已授权需要的工具，可以实际执行；若仅是普通 DeepSeek 聊天、只有网页阅读或工具调用声明而没有执行器，请提供逐步命令与官方网页操作说明，不声称已部署。不要要求我开通或购买 DeepSeek 官方计费 API，也不要将模型的网页免费聊天等同于 API 免费。部署好的 Solar 独立服务器供自己的 Web 控制台使用，不需要将 MCP 接入 DeepSeek 普通聊天；若我以后明确选择其他兼容客户端，再按实际支持情况指导。
+你是我的 DeepSeek 部署助手。若是具有真实执行工具的工作环境，请直接完成；普通免费聊天只能在工具不足时提供指导，不要要求我购买 DeepSeek API。
 
-目标：使用我自己的 Cloudflare Workers Free 账户部署 Solar Multi-Model MCP 当前已验证主分支源码（MCP 服务 + 太阳系监控网页 + 加密 API 管理），以后从浏览器登录私人 Web 控制台，也可连接明确选择且支持标准 MCP 的客户端。仓库：https://github.com/qjw951215-collab/Solar-Multi-Model-MCP。请先读取当前已验证主分支源码的 README.md、docs/CLOUDFLARE.md、docs/AI-DEPLOY.md、SECURITY.md。
+请直接从公开仓库 https://github.com/qjw951215-collab/Solar-Multi-Model-MCP 为我安装 SolarOS MCP 最新已验证主分支，交付我自己的独立服务器，不要只给我操作教程。先读 README.md、docs/CLOUDFLARE.md、docs/CLIENTS.md、SECURITY.md，检查我已有的服务和工具权限。已有部署就保留原 Worker、D1、KV、Secrets 与模型配置，不重复创建。
+首次安装优先使用官方一键部署入口 https://deploy.workers.cloudflare.com/?url=https://github.com/qjw951215-collab/Solar-Multi-Model-MCP ，只在我自己的 GitHub 和 Cloudflare Workers Free 账号内创建 Worker、D1/KV，保留默认 npm run build / npm run deploy，由公开脚本按 DB 绑定迁移后发布。若需终端方式，只按仓库官方文档和脚本配置我自己的资源 ID。不能使用作者的私人实例、域名、资源 ID、密钥或余额。
+所有登录、验证码、条款同意及账户授权由我在官方安全页面亲自完成；没有浏览器/终端权限才给我当前最少必要的操作和官方链接，之后继续可执行部分。使用我自己的独立随机 MCP_ACCESS_TOKEN 与 64 位十六进制 MCP_SETTINGS_ENCRYPTION_KEY，由我安全输入并保存；不向聊天索取或展示口令、密钥、验证码，也不写入日志、截图、URL 或公开仓库。
+不绑卡、不充值、不订购、不升级、不启用付费模型或额外收费工具。仅在自己的 /setup 输入我自有供应商 API Key；未配置或未确认免费条件的模型保持关闭。先只读验证 /health、我的 /ready 和客户端 tools/list、models_status(include_disabled:true)，不调用 ask_model、cross_check 或任何模型推理。
 
-必须遵守：
-1. 先检查当前可用的真实执行工具、账号权限和已有部署。只有在我授权的个人 GitHub/Cloudflare 账号中操作；已有服务则优先复用，保留 Worker 地址、D1、KV、访问口令、加密主密钥和已配置 API，不重复创建。任何需要登录、验证码、条款或第三方权限的步骤，把官方安全页面交给我本人完成。
-2. 只用可核实的免费套餐，不充值、不绑卡、不购买或升级、不启用任何付费推理、网页搜索或额外收费模型。如果你当前的工作环境/执行工具需要付费或额外额度，先说明并让我决定，不能未经许可启动。不要假定对话或工作模式本身不消耗平台额度。
-3. 新部署按当前已验证主分支源码文档操作。使用我自己的 GitHub fork/Cloudflare 项目，确认 Worker Free，检查 npm ci、npm run build、npm test、npm run test:worker；按仓库配置建立独立 DB (D1)、OAUTH_KV、ASSETS，执行所有缺失迁移。设置实际 PUBLIC_ORIGIN（HTTPS 不加路径）。用安全方式生成两份独立随机凭据 MCP_ACCESS_TOKEN 和 MCP_SETTINGS_ENCRYPTION_KEY（32 随机字节/64 位十六进制），只写服务器 Secrets；访问口令由我在安全页面保存，绝不放聊天、日志、URL、截图、公开配置或 GitHub。不能访问或修改作者账户、服务器、密钥或数据库。
-4. 模型目录：预期 57 个固定模型/提供商入口、3 个核心 MCP 工具；使用 models_status(include_disabled:true) 查看完整路线，默认仅 5 条主力候选。通过用户自己的 /setup 配置各提供商，在「模型」页逐个启停。只启用已核实免费条件且本人授权的模型，保留未配置状态；绝不把配置成功冒充真实推理成功。OrcaRouter 必须用白名单仅限固定 -free 模型且零美元余额、不绑卡的专用 Key，逐次校验免费目录；OpenRouter 必须核实零美元硬限额和固定免费接口；AMD DeepSeek 经官方 Token Factory 免费个人开发评估路线，并按点数前置检查；NVIDIA 官方 NIM 验证及条款通过后才可启用，OpenRouter 路线独立；豆包免费额度是一次性，按文档 40 万 Token 累计硬上限并实际核对余额；Google、Groq、Cloudflare 等各自遵守免费限制；硅基流动仅在核实 Qwen/Qwen3-8B 零价后启用免费线路，SILICONFLOW_PAID_CONFIRMED 必须保持 false。无付费回退、自动重试或共享密钥。若不确定免费，保持关闭。
-5. 部署过程中先验证 /health、/ready、/setup、/monitor、/api/quotas、/mcp OAuth/DCR/PKCE；匿名请求和伪造身份拒绝；工具数量及模型状态查询只读，不调用推理。只有我单独确认才对选定的已确认免费模型发送一次不含个人或机密数据的合成测试，并核对真实监控记录、实际报告的 Token 和费用。未知余额显示未知，不能伪造。仅记录调用元数据，不能记录提示词、回答或密钥。
-6. 完工必须交付我自己的三个不同 URL：HTTPS /mcp（兼容 MCP 客户端连接）、/monitor（实时监控）、/setup（管理密钥）；告诉我访问口令如何安全保存或恢复。先确认实际访问和测试结果。请引导我在浏览器打开自己的 HTTPS /monitor 并安全登录，已有部署无需再次部署。Siri 配置参考 docs/SIRI.md。若当前工具不足或上游限制未能完成，请明确分开已执行、未执行和具体阻塞，不捏造成功。
+普通 DeepSeek 网页或 App 的自定义 MCP 接入尚未确认；部署后如有需要，按 docs/CLIENTS.md 选择我已有且支持 MCP 的客户端。
+
+如果当前客户端不支持 MCP 或账户没有连接权限，请先完成服务器安装并交付可访问的控制台，说明未能连接的真实原因和可用替代客户端，不假装已连接。最终交付我自己的 HTTPS /monitor、/setup、/mcp 地址、已验证的部署/授权状态及仍需我处理的最少步骤；不展示任何密钥，不把模拟测试当实际推理成功。
 ```
 
-返回：[三平台提示词总入口](../AI-PROMPTS.md) · [Siri 快捷指令](../SIRI.md) · [仓库首页](../../README.md)
+[所有 AI 一键安装提示词](../AI-PROMPTS.md) · [客户端连接指南](../CLIENTS.md) · [项目首页](../../README.md)

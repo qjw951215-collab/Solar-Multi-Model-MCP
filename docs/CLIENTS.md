@@ -4,6 +4,14 @@ SolarOS 是 MCP **服务端**，而 ChatGPT、Claude、Gemini CLI、Codex 等是
 
 > **核对日期：2026-12-30。** 以下基于各客户端官方文档与 SolarOS 1.6 源码。维护实例的 ChatGPT/Siri 已实际使用；其他客户端仅确认官方协议能力或支持路径，尚未对每个客户端进行 SolarOS 端到端连接、OAuth 回调或真实推理测试。
 
+## 0. 优先让 AI 自动安装
+
+不要先手动配置客户端。打开 [README 的 AI 一键安装区](../README.md#ai-一键安装)，选择自己常用的 ChatGPT/Codex、Claude/Claude Code、Gemini/Gemini CLI、豆包普通免费版/工作版、DeepSeek、Copilot/Cursor/Grok Build 或 Cherry Studio，复制整段专用提示词给它。AI 应优先完成授权范围内的可执行动作，只在无浏览器/终端权限或需要本人登录、条款、账号授权、安全输入密钥时，停在准确的必要一步。
+
+[查看全部可直接复制的专用提示词](AI-PROMPTS.md)。无 AI 会员也能使用 [Cloudflare 官方一键部署按钮](https://deploy.workers.cloudflare.com/?url=https://github.com/qjw951215-collab/Solar-Multi-Model-MCP)。普通免费聊天可指导部署，不代表拥有外部账户自动操作权限，也不保证原聊天应用支持 MCP。已授权的兼容客户端才能继续连接服务；不调用模型推理验证、不购买额外额度、不共享任何真实密钥。
+
+以下是需要人工操作或排查时的参考，并非要求每个人自行完成全部步骤。
+
 ## 1. 先选部署方式
 
 | 部署 | 接口 | 认证 |
