@@ -8,18 +8,83 @@ export function parseTab(url){
  const id=aliases[value]??value;
  return tabs.has(id)?id:'overview';
 }
-export function modelRowVM(m,e){
+// Homepage pending is a read-only interpretation of the latest matching health
+// and event metadata. A route intentionally turned off never needs action.
+// Checking/running events are not health evidence; don't let them manufacture or
+// clear an issue until a terminal observation arrives.
+const issue=(kind,reason,at=0)=>({kind,reason,at});
+const fixedIssues={
+ unconfigured:'缺少 API 配置',not_confirmed:'使用权限尚未确认',
+ budget_exhausted:'预算不足',budget_unavailable:'预算状态未知'
+};
+const lastFailure={
+ rate_limited:'上次限流',auth_error:'上次鉴权失败',
+ not_found:'上次模型不存在',upstream_error:'上次上游异常'
+};
+const knownFailure=(e)=>{
+ const code=e?.error_code??'';
+ if(code==='HTTP_429'||code==='PRECHECK_HTTP_429')return '上次限流';
+ if(/^(?:PRECHECK_)?HTTP_40[13]$/.test(code))return '上次鉴权失败';
+ if(code==='HTTP_404'||code==='PRECHECK_HTTP_404')return '上次模型不存在';
+ if(e?.state==='blocked')return '上次请求被拦截';
+ if(e?.state==='interrupted')return '上次调用中断';
+ return '上次调用失败';
+};
+export function modelAttention(m,event,now){
+ if(m.ownerEnabled!==true||m.state==='disabled_by_owner'||m.state==='disabled_by_tier')return null;
+ const h=m.health??{},at=h.updated_at??0;
+ // An absolute server timestamp is authoritative. Legacy snapshots may have
+ // only a remaining duration; label it as of the observation, not a timer.
+ if(m.state==='cooldown'){
+  const until=h.cooldown_until;
+  if(Number.isFinite(until)&&until>0&&Number.isFinite(now)){
+   const seconds=Math.max(0,Math.ceil((until-now)/1000));
+   if(seconds>0)return issue('waiting','冷却中 · 约剩余 '+(seconds>=60?Math.ceil(seconds/60)+' 分钟':seconds+' 秒'),at);
+   return issue('review',(lastFailure[h.last_status]??'上次失败')+' · 冷却已结束',at);
+  }
+  return issue('waiting',Number.isFinite(h.cooldown_seconds)&&h.cooldown_seconds>0?'冷却中 · 上次读取剩余 '+h.cooldown_seconds+' 秒':'冷却状态待更新',at);
+ }
+ if(fixedIssues[m.state])return issue('action',fixedIssues[m.state],at);
+ if(m.state!=='ready')return issue('action','状态待确认',at);
+ if(!m.configured)return issue('action','缺少 API 配置',at);
+ const current=event&&event.tool===m.tool+'_ask'&&event.model===m.model&&event.provider===m.provider&&
+ ['success','error','blocked','interrupted'].includes(event.state)&&(event.updated_at??0)>=at?event:null;
+ if(current?.state==='success'&&current.dispatched===1&&!m.catalogOnly)return null;
+ if(current&&current.state!=='success'){
+  const sameFailure=(current.updated_at??0)===at&&h.last_status&&h.last_status!=='ok';
+  const reason=sameFailure?lastFailure[h.last_status]??knownFailure(current):knownFailure(current);
+  return issue('review',reason+(reason==='上次限流'&&h.cooldown_until>0&&h.cooldown_until<=now?' · 冷却已结束':' · 待复核'),current.updated_at??at);
+ }
+ if(h.last_status&&h.last_status!=='ok'||h.consecutive_failures>0){
+  const reason=lastFailure[h.last_status]??'上次调用失败';
+  return issue('review',reason+(h.last_status==='rate_limited'&&h.cooldown_until>0&&h.cooldown_until<=now?' · 冷却已结束':' · 待复核'),at);
+ }
+ if(m.catalogOnly||h.last_status!=='ok')return issue('review',m.catalogOnly?'目录已发现 · 尚未验证':'尚未实测 · 待验证',at);
+ return null;
+}
+export function modelAttentionSummary(models,latest,now){
+ const enabled=models.filter(m=>m.ownerEnabled===true&&m.state!=='disabled_by_owner'&&m.state!=='disabled_by_tier');
+ const pending=[],verified=[];
+ for(const m of enabled){
+  const status=modelAttention(m,latest.get(m.tool),now);
+  if(status)pending.push({model:m,...status});else verified.push(m);
+ }
+ const priority={action:0,waiting:1,review:2};
+ pending.sort((a,b)=>priority[a.kind]-priority[b.kind]||b.at-a.at||a.model.tool.localeCompare(b.model.tool));
+ return {enabled:enabled.length,verified:verified.length,pending};
+}
+export function modelRowVM(m,e,healthEvent=e,now){
  const maker=m.maker??modelMaker(m.tool);
  const state=m.catalogOnly&&m.state==='ready'?'待实测 · 目录已发现':modelDisplayState(m,e);
  const tone=state==='已验证可用'?'healthy':m.state==='cooldown'||state.includes('失败')||state.includes('拦截')?'caution':'';
  const name=(m.label||m.short||m.model).split(' · ')[0];
  const search=[name,m.short,m.model,m.tool,maker??'',makerAliases[maker]??'',m.provider,m.provider==='SiliconFlow'?'硅基流动':''].join(' ').toLowerCase();
- return {tool:m.tool,name,maker:maker??'开发者未确认',provider:m.provider,state,tone,ownerEnabled:m.ownerEnabled,configured:!!m.keyConfigured,paid:!!m.paid,warning:!!m.budget?.warning&&!m.budget?.exhausted,search};
+ return {attention:!!modelAttention(m,healthEvent,now),tool:m.tool,name,maker:maker??'开发者未确认',provider:m.provider,state,tone,ownerEnabled:m.ownerEnabled,configured:!!m.keyConfigured,paid:!!m.paid,warning:!!m.budget?.warning&&!m.budget?.exhausted,search};
 }
 export function sameRowVM(a,b){return a===b||Object.keys(a).every(k=>a[k]===b[k]);}
 export function matchesModel(row,{query='',group='all',provider='',availability='',billing=''}={}){
  return (!query||row.search.includes(query.trim().toLowerCase()))&&
  (!provider||row.provider===provider)&&(!billing||(billing==='paid')===row.paid)&&
  (group==='all'||(group==='primary')===!!row.ownerEnabled)&&
- (!availability||(availability==='ready'?row.tone==='healthy':availability==='off'?!row.ownerEnabled:!!row.ownerEnabled&&row.tone!=='healthy'));
+ (!availability||(availability==='ready'?row.ownerEnabled===true&&!row.attention&&row.state!=='已关闭'&&row.state!=='未启用':availability==='off'?!row.ownerEnabled:row.attention));
 }

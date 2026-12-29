@@ -35,13 +35,18 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
  // Screenshot-only synthetic paid fixture; no account data, secrets or real inference.
  const demoKey='sk-synthetic-ui-preview-not-a-secret',demoEnv={SOLAR_PAID_ONLY:'true',SOLAR_SF_PRIORITY:'paid',MCP_ENABLED_TIERS:'all',SILICONFLOW_API_KEY:demoKey,SILICONFLOW_FREE_CONFIRMED:'true',SILICONFLOW_PAID_CONFIRMED:'true',TACKLEKEY_API_KEY:demoKey,TACKLEKEY_CONFIRMED:'true',TACKLEKEY_VERIFIED_IDS:Object.keys(tackleModels),AIHUBMIX_API_KEY:demoKey,AIHUBMIX_CONFIRMED:'true',AIHUBMIX_VERIFIED_IDS:Object.keys(hubModels),DB:{}};
  const demoBudget={available:true,unlimited:true},demoHealth=Object.fromEntries(Object.keys(routeStatuses(demoEnv)).map(id=>[id,{last_status:'ok',updated_at:now,consecutive_failures:0}]));
- demoHealth.sf_hy_flash={last_status:'error',updated_at:now,cooldown_until:now+300000,consecutive_failures:1};
+ demoHealth.sf_hy_flash={last_status:'rate_limited',updated_at:now,cooldown_until:now+300000,consecutive_failures:1};
+ demoHealth.sf_glm={last_status:'upstream_error',updated_at:now-1000,consecutive_failures:1};
+ demoHealth.sf_longcat={last_status:'rate_limited',updated_at:now-2000,cooldown_until:now-1000,consecutive_failures:1};
+ demoHealth.glm_47_flash={last_status:'upstream_error',updated_at:now-3000,consecutive_failures:1};
+ demoHealth.claude_sonnet_56={last_status:'upstream_error',updated_at:now+1,consecutive_failures:1};
+ demoHealth.sf_deepseek={last_status:'rate_limited',updated_at:now+1,cooldown_until:now-1000,consecutive_failures:1};
  const demoModels=monitorModels(demoEnv,demoHealth,{},demoBudget),demoTasks=effectiveTaskRoutes(routeStatuses(demoEnv,demoHealth,now,{},demoBudget),now,demoEnv);
  const demoEvents=['claude_sonnet_56','sf_deepseek','sf_qwen'].map((id,i)=>{const m=demoModels.find(m=>m.tool===id);return {id:'synthetic'+i,tool:id+'_ask',model:m.model,provider:m.provider,state:'success',started_at:now-i*8000-1500,updated_at:now-i*8000,dispatched:1,duration_ms:1500,input_tokens:125,output_tokens:50,client_family:'chatgpt'}});
  const previewSnapshot={...snapshot,models:demoModels,tasks:demoTasks,events:demoEvents,latest:demoEvents,activeEvents:[],settings:{...snapshot.settings,siriQuick:'claude_haiku_55'}};
  const previewQuota={...quotas,providers:[{...quotas.providers.find(q=>q.id==='siliconflow'),billingMode:'paid'},...['AIHubMix','TackleKey'].map((provider,i)=>({id:provider.toLowerCase(),provider,billingMode:'paid',url:'https://example.invalid/console',note:'合成预览数据',state:'console',officialSnapshotWritable:true,officialSnapshot:{source:'official_api',checkedAt:now,stale:false,rows:[{label:'账户可用余额',value:i?'¥10.4321':'$1.2345'}]}}))]};
  const [js,css]=await Promise.all(['js','css'].map(ext=>readFile(new URL('../dist/app.'+ext,import.meta.url))));
- const frame='<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/app.css"><div id="root"></div><script>window.onerror=m=>window.failure=m;const transport=window.fetch.bind(window);window.fetch=(url,opts)=>{if(location.search.includes("preview=1")&&String(url).startsWith("/api/"))url=String(url)+(String(url).includes("?")?"&":"?")+"preview=1";if(window.holdQuota&&String(url)==="/api/quotas"){window.quotaStarted=true;return new Promise((resolve,reject)=>{window.releaseQuota=()=>transport(url,opts).then(resolve,reject);opts.signal?.addEventListener("abort",()=>reject(new DOMException("Aborted","AbortError")),{once:true})})}if(window.holdLive&&String(url).includes("view=live")){window.liveStarted=true;return new Promise((resolve,reject)=>{const signal=opts?.signal;if(!signal){window.liveMissingSignal=true;return}const stop=()=>{window.liveAborted=true;reject(new DOMException("Aborted","AbortError"))};if(signal.aborted)stop();else signal.addEventListener("abort",stop,{once:true})})}return transport(url,opts)}</script><script>'+dashboardBootstrap+'</script><script type="module" src="/app.js"></script>';
+ const frame='<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/app.css"><div id="root"></div><script>window.onerror=m=>window.failure=m;const transport=window.fetch.bind(window);window.fetch=(url,opts)=>{if(location.search.includes("preview=1")&&String(url).startsWith("/api/"))url=String(url)+(String(url).includes("?")?"&":"?")+"preview=1";if(window.pendingRecovered&&String(url).startsWith("/api/monitor"))url=String(url)+"&pendingRecovered=1";if(window.holdQuota&&String(url)==="/api/quotas"){window.quotaStarted=true;return new Promise((resolve,reject)=>{window.releaseQuota=()=>transport(url,opts).then(resolve,reject);opts.signal?.addEventListener("abort",()=>reject(new DOMException("Aborted","AbortError")),{once:true})})}if(window.holdLive&&String(url).includes("view=live")){window.liveStarted=true;return new Promise((resolve,reject)=>{const signal=opts?.signal;if(!signal){window.liveMissingSignal=true;return}const stop=()=>{window.liveAborted=true;reject(new DOMException("Aborted","AbortError"))};if(signal.aborted)stop();else signal.addEventListener("abort",stop,{once:true})})}return transport(url,opts)}</script><script>'+dashboardBootstrap+'</script><script type="module" src="/app.js"></script><script>if(location.search.includes("attention=1")){const ob=new MutationObserver(()=>{const b=document.querySelector(".attention-toggle");if(b&&b.querySelector("strong").textContent!=="—"){ob.disconnect();b.click()}});ob.observe(document.getElementById("root"),{childList:true,subtree:true,characterData:true})}</script>';
  const harness=`<!doctype html><meta charset="utf-8"><body><pre id="result">loading</pre><script>
  localStorage.setItem('solar-theme','dark');
  const wait=()=>new Promise(r=>setTimeout(r,80));
@@ -51,10 +56,10 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
   for(let i=0;i<35&&!one('.call');i++)await wait();
   const verify=tag=>{
    if(d().documentElement.scrollWidth>w+1)throw Error(tag+' page overflow '+w);
-   for(const n of all('header,section,article,.model-row,.orbit-head,summary,.call,.task-row,.task-primary,.navigation,.metrics,.hero-head h1,.settings-card,.model-list,.tag,.quota-reset-row,.quota-reset-value,.paid-quota-row,.paid-quota-list')){
+   for(const n of all('header,section,article,.model-row,.orbit-head,summary,.call,.task-row,.task-primary,.navigation,.metrics,.hero-head h1,.settings-card,.model-list,.tag,.quota-reset-row,.quota-reset-value,.paid-quota-row,.paid-quota-list,.attention-panel,.attention-row,.attention-name')){
     if(n.offsetWidth&&n.scrollWidth>n.clientWidth+2){const outer=n.getBoundingClientRect(),children=[...n.querySelectorAll('*')].map(c=>({el:c,rect:c.getBoundingClientRect()})).filter(c=>c.rect.right>outer.right+2||c.rect.left<outer.left-2).map(c=>c.el.tagName+'.'+c.el.className+' '+Math.round(c.rect.right-outer.right)+'px').slice(0,8);throw Error(tag+' '+w+' overflow '+n.tagName+' '+n.className+' parent='+n.parentElement.className+' '+n.scrollWidth+'/'+n.clientWidth+' descendants='+children.join('|')+' '+n.outerHTML.slice(0,180));}
    }
-   for(const n of all('.controls button,nav button,.model-switch,.siri-summary-row,.task-row summary'))if(n.offsetWidth&&(n.offsetHeight<44||n.offsetWidth<44))throw Error(tag+' target below 44px '+n.className+' '+n.offsetWidth+'x'+n.offsetHeight);
+   for(const n of all('.controls button,nav button,.model-switch,.siri-summary-row,.task-row summary,.attention-row,.attention-close,.attention-toggle'))if(n.offsetWidth&&(n.offsetHeight<44||n.offsetWidth<44))throw Error(tag+' target below 44px '+n.className+' '+n.offsetWidth+'x'+n.offsetHeight);
   };
   if(one('.quota-reset-card')||one('.planet')||one('.topology').open||one('.spend')||one('.sf-balance')||one('.siri-settings')||!one('.focus-stream .call').innerText.includes('调用中')||!one('.focus-stream .call').innerText.includes('GPT'))throw Error('overview '+w+' '+d().body.innerText.slice(0,160)+' '+(el.contentWindow.failure||''));
   if(!one('.brand-badge img'))throw Error('brand marks not rendered');
@@ -78,6 +83,28 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
     win.holdLive=false;await wait();
     if(one('.alert[role="alert"]'))throw Error('intentional request abort presented as failure');
   }
+  const disclosure=one('.attention-toggle'),beforeUrl=el.contentWindow.location.href;
+  if(disclosure.getAttribute('aria-expanded')!=='false'||!one('#attention-panel').hidden||disclosure.querySelector('strong').textContent!=='1')throw Error('pending collapsed count');
+  disclosure.click();await wait();
+  if(disclosure.getAttribute('aria-expanded')!=='true'||one('#attention-panel').hidden||all('.attention-row').length!==1||one('.attention-row').dataset.route!=='doubao'||!one('.attention-row').innerText.includes('限流')||el.contentWindow.location.href!==beforeUrl)throw Error('pending disclosure/filter/navigation');
+  const badgeColor=el.contentWindow.getComputedStyle(one('.attention-row .brand-badge')).backgroundColor;
+  if(badgeColor!=='rgb(244, 248, 251)')throw Error('dark-compatible model badge contrast');
+  verify('home pending');
+  if(w===320){const texts=all('.attention-name b,.attention-name small,.attention-badge');for(const n of texts)n.style.fontSize=(2*parseFloat(el.contentWindow.getComputedStyle(n).fontSize))+'px';await wait();verify('pending 200% text');for(const n of texts)n.style.fontSize='';}
+  if(w===390){
+   const before=el.contentWindow.performance.getEntriesByType('resource').filter(e=>e.name.includes('/api/')).length;
+   one('.attention-row').click();await wait();if(!one('dialog[open]')||!one('dialog').innerText.includes('豆包')||el.contentWindow.location.href!==beforeUrl)throw Error('pending item detail');
+   one('[aria-label="关闭模型详情"]').click();await wait();if(one('dialog[open]')||!one('.attention-row'))throw Error('pending detail dismissal');
+   // User interface performs only existing monitor reads, never a diagnostic inference.
+   const extra=el.contentWindow.performance.getEntriesByType('resource').filter(e=>e.name.includes('/api/')).slice(before);
+   if(extra.some(e=>!e.name.includes('/api/monitor')))throw Error('unexpected API while opening pending item');
+   el.contentWindow.pendingRecovered=true;one('[aria-label="刷新数据"]').click();
+   for(let j=0;j<35&&!one('.attention-panel')?.innerText.includes('没有待处理模型');j++)await wait();
+   if(all('.attention-row').length||disclosure.querySelector('strong').textContent!=='0'||!one('.attention-panel')?.innerText.includes('没有待处理模型'))throw Error('recovered item not removed');
+   el.contentWindow.pendingRecovered=false;one('[aria-label="刷新数据"]').click();
+   for(let j=0;j<35&&!one('.attention-row');j++)await wait();
+  }
+  one('.attention-close').click();await wait();if(disclosure.getAttribute('aria-expanded')!=='false'||!one('#attention-panel').hidden||d().activeElement!==disclosure)throw Error('pending collapse/focus');
   verify('home');one('.topology').open=true;for(let j=0;j<35&&!one('.planet');j++)await wait();if(!one('.vector-brand image'))throw Error('lazy topology brand');one('.planet').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));await wait();
   if(!one('dialog[open]'))throw Error('keyboard dialogue');el.contentWindow.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));await wait();if(one('dialog[open]'))throw Error('keyboard escape');
   for(const i of [1,2,3,4,5]){
@@ -156,6 +183,10 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
   if(/^\/brand\.[a-z0-9-]+\.[a-f0-9]{16}\.(svg|png)$/.test(path)){
    res.writeHead(200,{'Content-Type':path.endsWith('.svg')?'image/svg+xml':'image/png'});res.end(await readFile(new URL('../dist'+path,import.meta.url)));return;
   }
+  if(req.url.includes('pendingRecovered=1')&&path==='/api/monitor'){
+   const recoveredEvents=snapshot.events.map(e=>e.tool==='doubao_ask'?{...e,state:'success',error_code:null}:e);
+   res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({...snapshot,events:recoveredEvents,latest:recoveredEvents}));return;
+  }
   if(req.url.includes('preview=1')&&(path==='/api/monitor'||path==='/api/quotas')){res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(path==='/api/monitor'?previewSnapshot:previewQuota));return;}
   if(path==='/api/quotas'&&req.url.includes('view=quick')){res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({...quotas,view:'quick',providers:quotas.providers.map(q=>q.id==='amd'?{...q,state:'pending_live'}:q)}));return;}
   const [type,body]=path==='/'?['text/html',harness]:path==='/monitor'?['text/html',frame]:path==='/app.js'?['text/javascript',js]:path==='/app.css'?['text/css',css]:['application/json',JSON.stringify(path==='/api/quotas'?quotas:snapshot)];
@@ -169,9 +200,9 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
  }
  if(process.env.SOLAR_UI_PREVIEWS==='true'){
   await mkdir('test-artifacts/solar-ui',{recursive:true});
-  for(const dark of [false,true])for(const tab of ['overview','models','siri','quota','history','settings']){
+  for(const dark of [false,true])for(const tab of ['overview','attention','models','siri','quota','history','settings']){
    const name=tab+'-'+(dark?'dark':'light'),target='test-artifacts/solar-ui/'+name+'.png';
-   await run(chrome,['--headless','--disable-gpu','--no-first-run','--disable-background-networking','--hide-scrollbars','--user-data-dir='+join(dir,'preview-'+name),...(dark?['--force-dark-mode']:[]),'--window-size=390,844','--virtual-time-budget=2200','--screenshot='+target,'http://127.0.0.1:'+server.address().port+'/monitor?tab='+tab+'&preview=1'],{timeout:25000,maxBuffer:2e6});
+   await run(chrome,['--headless','--disable-gpu','--no-first-run','--disable-background-networking','--hide-scrollbars','--user-data-dir='+join(dir,'preview-'+name),...(dark?['--force-dark-mode']:[]),'--window-size=390,844','--virtual-time-budget=2200','--screenshot='+target,'http://127.0.0.1:'+server.address().port+'/monitor?tab='+(tab==='attention'?'overview':tab)+'&preview=1'+(tab==='attention'?'&attention=1':'')],{timeout:25000,maxBuffer:2e6});
    assert.ok((await readFile(target)).length>10000,'rendered '+name);
   }
  }
