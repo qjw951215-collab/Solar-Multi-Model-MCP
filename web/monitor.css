@@ -450,20 +450,25 @@ footer{margin-top:24px;font-size:12px}.footer-brand{font:650 11px/1.8 -apple-sys
  .task-row>summary>.chevron{grid-area:taskarrow}
 }
 
-/* Home pending models: existing design system, compact read-only disclosure. */
-.focus-metrics .attention-toggle.expanded{background:var(--panel-hi);border-radius:var(--control-radius)}
-.attention-toggle small{color:var(--amber);font-weight:600}
-.attention-panel{padding:0 13px}
-.attention-panel header{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:10px 0 8px}
-.attention-panel header>div{min-width:0;flex:1}
-.attention-panel header b{font-size:15px;font-weight:700}
-.attention-panel header b small{display:inline-block;color:var(--amber);background:var(--tint);padding:2px 7px;border-radius:8px;margin-left:4px}
-.attention-panel header p{font-size:11px;color:var(--muted);margin:5px 0 0;overflow-wrap:anywhere}
-.attention-panel .attention-close{font-size:12px;flex:none;min-width:var(--tap);min-height:var(--tap);padding:0}
-.attention-row{display:flex;align-items:center;gap:9px;min-height:var(--tap);width:100%;border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;padding:7px 0;text-align:left}
-.attention-row .brand-badge{width:32px;height:32px;flex:0 0 32px!important;margin:0;background:#f4f8fb}
-.attention-name{min-width:0;flex:1}.attention-name b{display:block;font-size:14px;line-height:1.35;color:var(--text);overflow-wrap:anywhere}.attention-name small{display:block;margin-top:4px;font-size:11px;line-height:1.35;overflow-wrap:anywhere;white-space:normal}
-.attention-badge{font-size:11px;font-weight:600;color:var(--amber);padding:4px 6px;background:var(--panel-hi);border-radius:7px;flex:none;max-width:25%;overflow-wrap:anywhere}
-.attention-row .chevron{font-size:18px;color:var(--muted);flex:none}
-.attention-note{font-size:11px;color:var(--muted);margin:0;border-top:1px solid var(--line);padding:11px 0 13px;overflow-wrap:anywhere}
-@media(max-width:370px){.attention-panel{padding-inline:10px}.attention-row{gap:7px}.attention-badge{padding-inline:4px}}
+/* Model state pages belong to Home (not the generic model-management tab). */
+.model-state-page{gap:12px;min-width:0}
+.state-back{justify-self:start;font-size:14px;font-weight:650;min-height:var(--tap);padding:0 4px 0 0;display:flex;gap:6px;align-items:center}
+.state-back span{font-size:26px;line-height:1}
+.state-page-heading{display:flex;align-items:flex-start;gap:10px}
+.state-page-heading>div{min-width:0;flex:1}
+.state-page-heading p{overflow-wrap:anywhere}
+.state-page-count{font-size:23px;line-height:1.4;white-space:nowrap;flex:none;text-align:right}
+.state-amber{color:var(--amber)}
+.state-model-list{padding:0 13px}
+.state-model-row{display:flex;align-items:center;gap:12px;min-height:62px;width:100%;border:0;border-radius:0;background:transparent;padding:10px 0;text-align:left}
+.state-model-list [role=listitem]+[role=listitem] .state-model-row{border-top:1px solid var(--line)}
+.state-model-row .brand-badge{width:36px;height:36px;flex:0 0 36px!important;margin:0;background:#f4f8fb}
+.state-model-name{min-width:0;flex:1}
+.state-model-name b{display:block;font-size:14px;line-height:1.35;color:var(--text);overflow-wrap:anywhere}
+.state-model-name small{display:block;margin-top:3px;font-size:11px;line-height:1.35;overflow-wrap:anywhere;white-space:normal}
+.state-model-name .state-model-reason{color:var(--amber)}
+.state-model-badge{font-size:11px;font-weight:600;flex:none;max-width:28%;overflow-wrap:anywhere;text-align:right}
+.state-model-row .chevron{font-size:18px;color:var(--muted);flex:none}
+.state-page-note{font-size:11px;color:var(--muted);margin:0;padding:0 2px;overflow-wrap:anywhere}
+.focus-metrics button small{display:flex;align-items:center;gap:3px}
+@media(max-width:370px){.state-model-list{padding-inline:10px}.state-model-row{gap:8px}.state-page-count{font-size:21px}}

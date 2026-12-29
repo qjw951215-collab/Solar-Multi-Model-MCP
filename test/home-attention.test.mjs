@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {modelAttention,modelAttentionSummary,modelRowVM,matchesModel} from '../web/workspace-state.mjs';
+import {modelAttention,modelAttentionSummary,modelRowVM,matchesModel,modelStateRows,modelStateTabs,isModelStateTab,parseTab,navigationTab} from '../web/workspace-state.mjs';
 const now=1000000;
 const model=(tool,extra={})=>({tool,model:'model/'+tool,label:tool,provider:'Synthetic API',ownerEnabled:true,configured:true,state:'ready',health:{last_status:'ok',updated_at:now-1000},...extra});
 const event=(m,state,extra={})=>({tool:m.tool+'_ask',model:m.model,provider:m.provider,state,updated_at:now,dispatched:1,...extra});
@@ -36,4 +36,21 @@ test('real latest state updates automatically remove recovered routes; older, ma
  assert.equal(modelAttention(ready,event(ready,'error',{updated_at:now-2000}),now),null);
  assert.equal(modelAttention(ready,event(ready,'error',{error_code:'HTTP_503'}),now).kind,'review');
  assert.equal(modelAttention({...m,ownerEnabled:false},event(m,'error'),now),null);
+});
+
+test('state category rows use exactly the same snapshot subsets and filter only their own models',()=>{
+ const good=model('good'),off=model('off',{ownerEnabled:false}),need=model('need',{health:{last_status:'upstream_error'}}),catalog=model('catalog',{catalogOnly:true}),cool=model('cool',{state:'cooldown',health:{cooldown_until:now+10000}});
+ const summary=modelAttentionSummary([good,off,need,catalog,cool],new Map(),now);
+ const all=modelStateRows(summary,'state-enabled'),verified=modelStateRows(summary,'state-verified'),pending=modelStateRows(summary,'state-pending');
+ assert.equal(all.length,summary.enabled);assert.equal(verified.length,summary.verified);assert.equal(pending.length,summary.pending.length);
+ assert.deepEqual(verified.map(r=>r.model.tool),['good']);
+ assert.deepEqual(modelStateRows(summary,'state-enabled','need').map(r=>r.model.tool),['need']);
+ assert.deepEqual(modelStateRows(summary,'state-verified','need'),[]);
+ assert.deepEqual(modelStateRows(summary,'state-pending','good'),pending);
+ assert.equal(pending.find(r=>r.model.tool==='need').reason,'上次上游异常');
+ assert.equal(pending.find(r=>r.model.tool==='catalog').reason,'仅目录收录');
+ assert.equal(pending.find(r=>r.model.tool==='catalog').badge,'待验证');
+ assert.equal(pending.find(r=>r.model.tool==='cool').badge,'等待');
+ for(const tab of modelStateTabs){assert.ok(isModelStateTab(tab));assert.equal(parseTab('/monitor?tab='+tab),tab);assert.equal(navigationTab(tab),'overview');}
+ assert.equal(parseTab('/monitor?tab=forged-state'),'overview');assert.equal(navigationTab('models'),'models');
 });

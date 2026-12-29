@@ -9,7 +9,7 @@ import {mergeMonitorSnapshot,observedActive,modelDisplayState,summaryInterval,li
 import {fixedQuotaRows} from "./quota-reset.mjs";
 import {quotaPresentation,quotaOrder} from "./quota-display.mjs";
 import {modelMaker} from "../lib/model-makers.mjs";
-import {modelRowVM,sameRowVM,matchesModel,parseTab,modelAttentionSummary} from "./workspace-state.mjs";
+import {modelRowVM,sameRowVM,matchesModel,parseTab,modelAttentionSummary,modelStateRows,isModelStateTab,navigationTab} from "./workspace-state.mjs";
 import {PageHeading,SectionHeading,SectionGroup,Surface,Status,RowValue,SearchField} from "./design-system";
 type Budget={usageOnly?:boolean;unlimited?:boolean;utcDay:string;maxCalls:number|null;maxTokens:number|null;calls:number;tokens:number;callsRemaining:number|null;tokensRemaining:number|null;exhausted:boolean;warning:boolean};
 type Model={maker?:string|null;catalogOnly?:boolean;tool:string;model:string;label:string;short:string;provider:string;group:string;configured:boolean;keyConfigured?:boolean;ownerEnabled?:boolean;enabledByTier?:boolean;tierOptIn?:boolean;siriSelectable?:boolean;paid?:boolean;tier?:string;state?:string;health?:{cooldown_seconds:number;last_status?:string|null;cooldown_until?:number|null;consecutive_failures?:number;updated_at?:number|null};budget?:Budget};
@@ -24,7 +24,8 @@ type TaskProfile={id:string;label:string;primary:TaskRoute|null;backup:TaskRoute
 type Snapshot={tasks?:TaskProfile[]|null;view?:string;historyIncluded?:boolean;activeEvents?:Event[];recentCompleted?:Event|null;siliconflowBudgetAvailable?:boolean;sfBalance?:SFBalance|null;siliconflow?:{dailyCost?:number;monthlyCost?:number;unlimited?:boolean;day:string;dayLeft:number;monthLeft:number;pending:number;models:{name:string;calls:number;cost:number}[]};lastClient?:string|null;models:Model[];events:Event[];latest:Event[];stats:Stats;todayStats?:Stats;failureStats?:{count:number;since:number;dayStart:number;nextReset:number};serverTime:number;historyDays:number;settings?:{legacyTools:boolean;siri?:SiriSettings|null;siriQuick?:string|null}};
 type SFBalance={balance:string;checkedAt:number;stale:boolean;source:string};
 type SiriSettings={mode:"auto"|"custom";primary:string|null;reviewers:string[]};
-type Tab="overview"|"models"|"siri"|"quota"|"history"|"settings";
+type StateTab="state-enabled"|"state-verified"|"state-pending";
+type Tab="overview"|"models"|"siri"|"quota"|"history"|"settings"|StateTab;
 const tabs:{id:Tab;label:string}[]=[{id:"overview",label:"首页"},{id:"models",label:"模型"},{id:"siri",label:"任务"},{id:"quota",label:"余额"},{id:"history",label:"历史"}];
 const labels:Record<string,string>={checking:"检查额度",running:"调用中",success:"成功",error:"失败",blocked:"已拦截",interrupted:"中断"};
 const colors:Record<string,string>={"SiliconFlow":"#b4a0ff","Google AI Studio":"#82aeff","火山方舟":"#ffc17f","Z.ai":"#cc9aff","Groq":"#6bead9","Cloudflare Workers AI":"#ff9c54","OpenRouter":"#94bed1","OrcaRouter":"#76d6fb","AMD Radeon Cloud":"#ff8297","NVIDIA NIM":"#a2e87a"};
@@ -221,21 +222,21 @@ function QuotaPanel({paused,sfSnapshot,sfUsage,sfBudgetAvailable,onSFSave,cache}
  {data?<>{free.length>0&&<><SectionHeading title="免费 API 额度"/><Surface className="quota-list">{free.map(q=><FreeQuotaRow key={q.id} q={q} onSaved={onSaved} clock={data}/>)}</Surface></>}<p className="page-note">更新 {clock(data.serverTime)} · 只读查询，不调用模型。余额不同币种不相加；本地统计不等同官方账单。</p></>:<p className="empty">{loading?"正在读取提供商余额…":"点击刷新额度。"}</p>}
  </section>;
 }
-function ModelDetail({m,e,onClose,onHistory,onRefresh,onToggle,pending}:{m:Model;e?:Event;onClose:()=>void;onHistory:()=>void;onRefresh:()=>Promise<unknown>;onToggle:()=>void;pending:boolean}){
+function ModelDetail({m,e,onClose,onHistory,onRefresh,onToggle,pending,readOnly=false}:{m:Model;e?:Event;onClose:()=>void;onHistory:()=>void;onRefresh:()=>Promise<unknown>;onToggle:()=>void;pending:boolean;readOnly?:boolean}){
  const b=m.budget,[editing,setEditing]=useState(false),[calls,setCalls]=useState(String(b?.maxCalls??20)),[tokens,setTokens]=useState(String(b?.maxTokens??50000)),[saving,setSaving]=useState(false),[error,setError]=useState("");
- const save=async(ev:React.FormEvent)=>{ev.preventDefault();setSaving(true);setError("");try{
+ const save=async(ev:React.FormEvent)=>{ev.preventDefault();if(readOnly)return;setSaving(true);setError("");try{
   const r=await fetch("/api/budgets",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({route_id:m.tool,max_calls:Number(calls),max_tokens:Number(tokens)})});
   if(!r.ok)throw Error("无法保存预算，请检查范围。");await onRefresh();setEditing(false);
  }catch(e){setError(e instanceof Error?e.message:"保存失败")}finally{setSaving(false)}};
  return <div className="selected surface"><div className="selected-head"><BrandBadge provider={m.provider} route={m.tool}/><div className="selected-title"><b>{m.label}</b><small>{makerOf(m)} · API {providerTitle(m.provider)} · {modelState(m,e)}{m.state==="cooldown"?" · 剩余 "+(m.health?.cooldown_seconds??0)+" 秒":""}</small></div><button aria-label="关闭模型详情" onClick={onClose}>×</button></div>
  <div className="selected-stats"><span>上次耗时<strong>{duration(e?.duration_ms)}</strong></span><span>Token<strong>{fmt(e?.input_tokens)} / {fmt(e?.output_tokens)}</strong></span><span>费用<strong>{cost(e?.cost_usd)}</strong></span></div>
- {b&&<section className="budget-detail" aria-label="本地每日预算"><div className="budget-head"><b>{b.usageOnly?"今日用量":"每日保护预算"}</b>{!b.usageOnly&&<button className="text-button" onClick={()=>{setCalls(String(b.maxCalls??20));setTokens(String(b.maxTokens??50000));setEditing(v=>!v)}}>{editing?"取消":"编辑"}</button>}</div>
+ {b&&<section className="budget-detail" aria-label="本地每日预算"><div className="budget-head"><b>{b.usageOnly?"今日用量":"每日保护预算"}</b>{!readOnly&&!b.usageOnly&&<button className="text-button" onClick={()=>{setCalls(String(b.maxCalls??20));setTokens(String(b.maxTokens??50000));setEditing(v=>!v)}}>{editing?"取消":"编辑"}</button>}</div>
  {b.maxCalls==null||b.maxTokens==null?<p>今日已调用 {fmt(b.calls)} 次 · {fmt(b.tokens)} Token · 本地不限次数和每日 Token</p>:<div className="budget-meters"><div><small>调用次数</small><strong>{fmt(b.calls)} / {fmt(b.maxCalls)}</strong><div className={"meter "+(b.warning?"warn":"")}><span style={{width:Math.min(100,b.calls/b.maxCalls*100)+"%"}}/></div></div><div><small>计入 Token</small><strong>{fmt(b.tokens)} / {fmt(b.maxTokens)}</strong><div className={"meter "+(b.warning?"warn":"")}><span style={{width:Math.min(100,b.tokens/b.maxTokens*100)+"%"}}/></div></div></div>}
  {b.warning&&<p className="budget-warning">{b.exhausted?"预算不足，已阻止新调用。":"预算即将用尽。"}</p>}
  <small className="budget-note">UTC 00:00 重新统计 · 实际用量以供应商为准。</small>
- {editing&&<form className="budget-form" onSubmit={save}><label>每日调用上限<input type="number" min="1" max="1000" required value={calls} onChange={e=>setCalls(e.target.value)}/></label><label>每日 Token 上限<input type="number" min="1" max="2000000" required value={tokens} onChange={e=>setTokens(e.target.value)}/></label><button disabled={saving} type="submit">{saving?"保存中…":"保存预算"}</button></form>}
+ {!readOnly&&editing&&<form className="budget-form" onSubmit={save}><label>每日调用上限<input type="number" min="1" max="1000" required value={calls} onChange={e=>setCalls(e.target.value)}/></label><label>每日 Token 上限<input type="number" min="1" max="2000000" required value={tokens} onChange={e=>setTokens(e.target.value)}/></label><button disabled={saving} type="submit">{saving?"保存中…":"保存预算"}</button></form>}
  {error&&<p className="alert" role="alert">{error}</p>}</section>}
- <div className="detail-actions"><button className="text-button" onClick={onHistory}>查看调用记录 ›</button>{m.ownerEnabled!==undefined&&<button className="text-button" disabled={pending} onClick={onToggle}>{m.ownerEnabled?"关闭模型":"启用模型"}</button>}</div></div>;
+ <div className="detail-actions"><button className="text-button" onClick={onHistory}>查看调用记录 ›</button>{!readOnly&&m.ownerEnabled!==undefined&&<button className="text-button" disabled={pending} onClick={onToggle}>{m.ownerEnabled?"关闭模型":"启用模型"}</button>}</div></div>;
 }
 function Sky({models,primaryIds,latest,activeByModel,online,selected,choose,recentRoute,center,centerFamily}:{models:Model[];primaryIds:Set<string>;latest:Map<string,Event>;activeByModel:Map<string,Event>;online:boolean;selected:string;choose:(id:string)=>void;recentRoute:string;center:string;centerFamily:string}){
  const lit=(m:Model)=>online&&activeByModel.has(m.tool);
@@ -405,7 +406,7 @@ function Details({children,close}:{children:React.ReactNode;close:()=>void}){
 }
 const dateFormat=new Intl.DateTimeFormat("zh-CN",{month:"2-digit",day:"2-digit"});
 const stamp=(v:number)=>dateFormat.format(v)+" "+clock(v);
-const MonitorFooter=memo(function MonitorFooter({store}:{store:ReturnType<typeof createMonitorClock>}){const now=useSyncExternalStore(store.subscribe,store.get);return <footer><span className="footer-brand">SolarOS 1.4 · 正式版</span>不记录提问和回答 {now?" · "+clock(now):""}</footer>});
+const MonitorFooter=memo(function MonitorFooter({store}:{store:ReturnType<typeof createMonitorClock>}){const now=useSyncExternalStore(store.subscribe,store.get);return <footer><span className="footer-brand">SolarOS 1.5 · 正式版</span>不记录提问和回答 {now?" · "+clock(now):""}</footer>});
 type ModelRowProps={m:Model;vm:ReturnType<typeof modelRowVM>;selected:boolean;lit:boolean;pending:boolean;choose:(id:string)=>void;toggle:(m:Model)=>Promise<void>};
 const ModelRow=memo(function ModelRow({m,vm,selected,lit,pending,choose,toggle}:ModelRowProps){return <div><div className="model-row"><button className="model" onClick={()=>choose(vm.tool)} aria-pressed={selected}><BrandBadge provider={vm.provider} route={vm.tool} lit={lit} lazy/><span><b>{vm.name}</b><small>{vm.maker} · API {providerTitle(vm.provider)}</small><span className={"model-state "+vm.tone}>{vm.state}{vm.warning?" · 预算将尽":""} · {vm.paid?"付费":"免费"}</span></span><span className="chevron">›</span></button>{vm.ownerEnabled!==undefined&&<button className={"model-switch "+(vm.ownerEnabled?"on":"")+(vm.ownerEnabled&&!vm.configured?" waiting":"")} role="switch" aria-checked={vm.ownerEnabled} aria-label={(vm.ownerEnabled?"关闭 ":"启用 ")+vm.name} disabled={pending} onClick={()=>void toggle(m)}><span/></button>}</div></div>},(a,b)=>a.selected===b.selected&&a.lit===b.lit&&a.pending===b.pending&&a.choose===b.choose&&a.toggle===b.toggle&&a.m.enabledByTier===b.m.enabledByTier&&a.m.tier===b.m.tier&&sameRowVM(a.vm,b.vm));
 const emptyModels:Model[]=[],emptyEvents:Event[]=[];
@@ -413,7 +414,7 @@ export default function Solar(){
  const quotaCache=useRef<QuotaData|null>(null);
  const [footerClock]=useState(createMonitorClock);
  const [topologyOpen,setTopologyOpen]=useState(false);
- const [attentionOpen,setAttentionOpen]=useState(false);
+ const [stateSearch,setStateSearch]=useState("");
  const [modelGroup,setModelGroup]=useState<"all"|"primary"|"backup">("all");
  const [provider,setProvider]=useState(""),[availability,setAvailability]=useState(""),[pageSize,setPageSize]=useState(25);
  const [data,setData]=useState<Snapshot|null>(null),[online,setOnline]=useState(false),[paused,setPaused]=useState(false),[error,setError]=useState(""),[selected,setSelected]=useState(""),[tab,setTab]=useState<Tab>(()=>parseTab(location.href) as Tab),[filter,setFilter]=useState("all"),[historyModel,setHistoryModel]=useState(""),[search,setSearch]=useState(""),[billingFilter,setBillingFilter]=useState(""),[historySearch,setHistorySearch]=useState(""),[historyClient,setHistoryClient]=useState(""),[historyRange,setHistoryRange]=useState("today"),[resettingFailures,setResettingFailures]=useState(false),[resetConfirm,setResetConfirm]=useState(false),[resetNotice,setResetNotice]=useState(""),[expanded,setExpanded]=useState<Record<string,boolean>>({primary:true,backup:true}),[orbitPage,setOrbitPage]=useState(0),[pending,setPending]=useState(""),[toggleError,setToggleError]=useState(""),[copyState,setCopyState]=useState(""),[settingsPending,setSettingsPending]=useState(false),[settingsError,setSettingsError]=useState("");
@@ -422,6 +423,7 @@ export default function Solar(){
  useEffect(()=>{document.documentElement.dataset.theme="auto";try{localStorage.removeItem("solar-theme")}catch{}},[]);
  const [centerMode,setCenterMode]=useState(()=>{try{const v=localStorage.getItem("solar-center-mode")??"auto";return v==="auto"||Object.hasOwn(clientLabels,v)&&!["other","multi"].includes(v)?v:"auto"}catch{return "auto"}});
  const selectCenter=(v:string)=>{setCenterMode(v);try{localStorage.setItem("solar-center-mode",v)}catch{}};
+ const monitorTab=navigationTab(tab);
  const view=tab==="history"?"history":"summary";
  const viewRef=useRef(view);viewRef.current=view;
  const dataRef=useRef<Snapshot|null>(null),lastSummaryAt=useRef(0);
@@ -465,10 +467,10 @@ export default function Solar(){
    // Reuse a recent snapshot on navigation. Only history needs a larger
    // snapshot; overview/history still poll real activity at the original cadence.
    if(inFlight.current&&inFlight.current.view!==view){inFlight.current.controller.abort();inFlight.current=null}
-   if(paused||tab!=="overview"&&tab!=="history")liveInFlight.current?.controller.abort();
-   if(paused){if(tab==="history"&&dataRef.current?.historyIncluded!==true)void refresh();return}
+   if(paused||monitorTab!=="overview"&&monitorTab!=="history")liveInFlight.current?.controller.abort();
+   if(paused){if(monitorTab==="history"&&dataRef.current?.historyIncluded!==true)void refresh();return}
    let stop=false,t:ReturnType<typeof setTimeout>,generation=0;
-   const liveTab=tab==="overview"||tab==="history";
+   const liveTab=monitorTab==="overview"||monitorTab==="history";
    async function tick(){
      const g=++generation;if(stop||document.visibilityState!=="visible")return;
      const mode=pollMode(dataRef.current,view,Date.now()-lastSummaryAt.current,liveTab);
@@ -481,7 +483,7 @@ export default function Solar(){
    const visibility=()=>{clearTimeout(t);generation++;if(document.visibilityState==="visible")void tick();else liveInFlight.current?.controller.abort()};
    document.addEventListener("visibilitychange",visibility);void tick();
    return()=>{stop=true;generation++;clearTimeout(t);document.removeEventListener("visibilitychange",visibility)};
- },[refresh,refreshLive,paused,tab,view]);
+ },[refresh,refreshLive,paused,monitorTab,view]);
  const models=data?.models??emptyModels,stats=data?.stats,todayStats=data?.todayStats,events=data?.events??emptyEvents,now=data?.serverTime??0;
  const failureStats=data?.failureStats;const failureSince=failureStats?.since??0;const todayStart=failureStats?.dayStart??Math.floor((now+28800000)/86400000)*86400000-28800000;
  const currentFailure=(e:Event)=>e.state!=="error"||e.updated_at>=failureSince;
@@ -504,9 +506,10 @@ export default function Solar(){
  const orbitPages=Math.max(1,Math.ceil(fleet.length/8)),page=Math.min(orbitPage,orbitPages-1);
  const skyModels:Model[]=fleet.slice(page*8,(page+1)*8);
  const choose=useCallback((id:string)=>setSelected(v=>v===id?"":id),[]);
- useEffect(()=>{if(tab!=="overview"||!selected)return;const close=(e:KeyboardEvent)=>{if(e.key==="Escape")setSelected("")};window.addEventListener("keydown",close);return()=>window.removeEventListener("keydown",close)},[selected,tab]);
- const setNavigation=(next:Tab,write=true)=>{if(write){const u=new URL(location.href);u.searchParams.delete("page");u.searchParams.set("tab",next);u.hash="";if(u.href!==location.href)history.pushState(null,"",u)}setResetConfirm(false);if(next!=="overview")setTopologyOpen(false);setTab(next);setSelected("");if(next==="history"){setHistoryModel("");setFilter("all");setHistorySearch("");setHistoryClient("");setHistoryRange("today")}window.scrollTo({top:0,behavior:"instant"})};
+ useEffect(()=>{if(navigationTab(tab)!=="overview"||!selected)return;const close=(e:KeyboardEvent)=>{if(e.key==="Escape")setSelected("")};window.addEventListener("keydown",close);return()=>window.removeEventListener("keydown",close)},[selected,tab]);
+ const setNavigation=(next:Tab,write=true)=>{if(write){const u=new URL(location.href);u.searchParams.delete("page");u.searchParams.set("tab",next);u.hash="";if(u.href!==location.href)history.pushState({solarStateFromHome:tab==="overview"&&isModelStateTab(next)},"",u)}setResetConfirm(false);setStateSearch("");if(next!=="overview")setTopologyOpen(false);setTab(next);setSelected("");if(next==="history"){setHistoryModel("");setFilter("all");setHistorySearch("");setHistoryClient("");setHistoryRange("today")}window.scrollTo({top:0,behavior:"instant"})};
  const navigate=(next:Tab)=>setNavigation(next);
+ const returnHome=()=>{if(isModelStateTab(tab)&&history.state?.solarStateFromHome===true)history.back();else navigate("overview")};
  useEffect(()=>{const pop=()=>setNavigation(parseTab(location.href) as Tab,false);window.addEventListener("popstate",pop);window.addEventListener("hashchange",pop);return()=>{window.removeEventListener("popstate",pop);window.removeEventListener("hashchange",pop)}},[]);
  const showHistoryFor=(id="")=>{navigate("history");setTopologyOpen(false);setHistoryModel(id);setFilter("all");setHistorySearch("");setHistoryClient("");setHistoryRange("today");setTab("history");setSelected("");window.scrollTo({top:0,behavior:"instant"})};
  const filtered=useMemo(()=>tab!=="history"?emptyEvents:events.filter(e=>(!historyModel||e.tool===historyModel+"_ask")&&(filter==="all"||e.state===filter)&&(!historyClient||e.client_family===historyClient)&&(historyRange!=="24h"||e.started_at>=now-86400000)&&(historyRange!=="today"||(e.started_at>=todayStart&&currentFailure(e)))&&(!historySearch.trim()||[e.model,e.provider,e.tool,eventClientLabel(e.client_family),models.find(m=>m.tool+"_ask"===e.tool)?.label].join(" ").toLowerCase().includes(historySearch.trim().toLowerCase()))),[tab,events,models,historyModel,filter,historyClient,historyRange,now,todayStart,failureSince,historySearch]);
@@ -555,12 +558,13 @@ export default function Solar(){
  const grouped=useMemo(()=>modelGroups(matches),[matches]);
  const recentRows=[...realEvents,...events.filter(e=>!realEvents.some(a=>a.id===e.id)&&currentFailure(e))].slice(0,3);
  const attention=useMemo(()=>modelAttentionSummary(models,latest,now),[models,latest,now]);
+ const stateRows=useMemo(()=>isModelStateTab(tab)?modelStateRows(attention,tab,stateSearch):[],[attention,tab,stateSearch]);
  const costs=data?.siliconflow;
  const paidTotal=costs?.models.reduce((total,m)=>total+m.cost,0);
  const connText=error?"连接异常":paused?"已暂停":data?"实时连接":"连接中";
  return <main className="solar">
  <header className="hero-head">
-  <h1><span className="logo" aria-hidden="true"/><span className="brand-text">SolarOS<small>1.4</small></span></h1>
+  <h1><span className="logo" aria-hidden="true"/><span className="brand-text">SolarOS<small>1.5</small></span></h1>
   <div className="controls">
    <button className="signal" aria-label={paused?"继续自动刷新":"暂停自动刷新"} title={paused?"继续自动刷新":"暂停自动刷新"} onClick={()=>setPaused(v=>!v)}>
     <i className={online&&!paused?"green":""}/>{online&&!paused?"在线":connText}<Icon id={paused?"play":"pause"}/>
@@ -576,17 +580,10 @@ export default function Solar(){
  <Surface className="service-state"><i className={online&&!paused?"green":""}/><div><b>{online&&!paused?"服务运行正常":connText}</b><small>{data?new Set(groupsAll.primary.map(m=>m.provider)).size+" 家供应商 · "+groupsAll.primary.length+" 款已启用":"正在读取服务状态"}</small></div><button className="text-button" onClick={()=>navigate("models")}>详情 ›</button></Surface>
  <SectionGroup title="模型状态" action={<button className="text-button" onClick={()=>navigate("models")}>管理模型 ›</button>}>
  <Surface className="focus-metrics">
- <button onClick={()=>navigate("models")}><strong>{data?attention.enabled:"—"}</strong><small>已启用</small></button>
- <button onClick={()=>navigate("models")}><strong>{data?attention.verified:"—"}</strong><small>已验证可用</small></button>
- <button className={"attention-toggle"+(attentionOpen?" expanded":"")} aria-expanded={attentionOpen} aria-controls="attention-panel" onClick={()=>setAttentionOpen(v=>!v)}><strong>{data?attention.pending.length:"—"}</strong><small>待处理 <span aria-hidden="true">{attentionOpen?"⌃":"⌄"}</span></small></button>
- </Surface>
- <div id="attention-panel" hidden={!attentionOpen}>
- {attentionOpen&&<Surface className="attention-panel">
- <header><div><b>待处理模型 <small aria-live="polite">{data?attention.pending.length:"—"}</small></b><p>仅显示已启用且需要复核或处理的模型</p></div><button className="text-button attention-close" onClick={()=>{setAttentionOpen(false);document.querySelector<HTMLButtonElement>(".attention-toggle")?.focus()}}>收起 <span aria-hidden="true">⌃</span></button></header>
- {!data?<p className="empty" role="status">正在读取模型状态…</p>:attention.pending.length?<div className="attention-list" role="list">{attention.pending.map(({model:m,kind,reason})=><div role="listitem" key={m.tool}><button className="attention-row" data-route={m.tool} onClick={()=>choose(m.tool)} aria-haspopup="dialog"><BrandBadge provider={m.provider} route={m.tool} compact/><span className="attention-name"><b>{m.label.split(" · ")[0]}</b><small>{providerTitle(m.provider)} · {reason}</small></span><span className="attention-badge" data-kind={kind}>{kind==="waiting"?"等待":kind==="action"?"需处理":"待复核"}</span><span className="chevron" aria-hidden="true">›</span></button></div>)}</div>:<p className="empty" role="status">没有待处理模型</p>}
- <p className="attention-note">已关闭模型不计入 · 点选查看详情，不发起调用{!online||paused?" · 保留上次状态":""}</p>
- </Surface>}
- </div></SectionGroup>
+ <button data-state-link="state-enabled" onClick={()=>navigate("state-enabled")}><strong>{data?attention.enabled:"—"}</strong><small>已启用 <span aria-hidden="true">›</span></small></button>
+ <button data-state-link="state-verified" onClick={()=>navigate("state-verified")}><strong>{data?attention.verified:"—"}</strong><small>已验证可用 <span aria-hidden="true">›</span></small></button>
+ <button data-state-link="state-pending" onClick={()=>navigate("state-pending")}><strong>{data?attention.pending.length:"—"}</strong><small>待处理 <span aria-hidden="true">›</span></small></button>
+ </Surface></SectionGroup>
  </section>
  <section className="focus-stream">
  <SectionHeading title="最近调用" action={<button className="text-button" onClick={()=>showHistoryFor()}>全部历史 ›</button>}/>
@@ -619,6 +616,16 @@ export default function Solar(){
  </div> </Surface></section>
 
  </div>}
+ {isModelStateTab(tab)&&<section className="page-panel model-state-page" data-state-page={tab} aria-labelledby="model-state-title">
+ <button className="text-button state-back" onClick={returnHome}><span aria-hidden="true">‹</span> 返回首页</button>
+ <header className="section-head ds-page-heading state-page-heading">
+ <div><h2 id="model-state-title">{tab==="state-enabled"?"已启用模型":tab==="state-verified"?"已验证可用":"待处理模型"}</h2><p>{tab==="state-enabled"?"所有已启用模型，包含健康及待处理状态。":tab==="state-verified"?"最近一次已验证成功的模型。":"仅显示已启用且需要复核或处理的模型。"}</p></div>
+ <strong className={"state-page-count "+(tab==="state-verified"?"positive":tab==="state-pending"?"state-amber":"")} aria-live="polite">{data?(tab==="state-enabled"?attention.enabled:tab==="state-verified"?attention.verified:attention.pending.length)+" 款":"—"}</strong>
+ </header>
+ {tab!=="state-pending"&&<SearchField placeholder="搜索模型、开发公司、API 平台" label="搜索当前状态模型" value={stateSearch} onChange={setStateSearch}/>}
+ {!data?<Surface><p className="empty" role="status">{error?"模型状态暂不可用，请刷新。":"正在读取模型状态…"}</p></Surface>:stateRows.length?<Surface className="state-model-list"><div role="list" aria-label="当前状态模型">{stateRows.map(({model:m,kind,badge,reason})=><div role="listitem" key={m.tool}><button className="state-model-row" data-route={m.tool} onClick={()=>choose(m.tool)} aria-haspopup="dialog"><BrandBadge provider={m.provider} route={m.tool} lazy/><span className="state-model-name"><b>{m.label.split(" · ")[0]}</b><small>{makerOf(m)} · API {providerTitle(m.provider)}</small>{reason&&<small className="state-model-reason">{reason}</small>}</span><span className={"state-model-badge "+(kind==="verified"?"positive":"state-amber")} data-kind={kind}>{badge}</span><span className="chevron" aria-hidden="true">›</span></button></div>)}</div></Surface>:<Surface><p className="empty" role="status">{stateSearch.trim()?"没有符合搜索条件的模型":tab==="state-pending"?"没有待处理模型":tab==="state-verified"?"暂无已验证可用的模型":"暂无已启用模型"}</p></Surface>}
+ <p className="state-page-note">{!online||paused?(data?"保留上次状态 · ":"状态未同步 · "):""}{tab==="state-pending"?"记录随真实状态更新，不会自动调用模型。":"仅查看当前状态，点选详情不会发起调用。"}{stateSearch.trim()?" · 当前显示 "+stateRows.length+" 款":""}</p>
+ </section>}
   {tab==="models"&&<section className="page-panel"><PageHeading title="模型" description="启用即参与调度；关闭不会改变任务优先顺序"/>{toggleError&&<p className="alert" role="alert">{toggleError}</p>}<SearchField placeholder="搜索模型、开发公司、API 平台" label="搜索模型或提供商" value={search} onChange={setSearch}/><div className="ds-filter-row">
  <select aria-label="供应商" value={provider} onChange={e=>setProvider(e.target.value)}>
  <option value="">全部 API 平台</option>{providers.map(p=><option key={p}>{p}</option>)}</select>
@@ -632,11 +639,11 @@ export default function Solar(){
  {tab==="siri"&&<section className="page-panel siri-page"><PageHeading title="任务" description="不同问题交给最适合的 AI"/><TaskRoutes tasks={data?.tasks} models={models}/><SiriWorkspace config={data?.settings?.siri??null} quick={data?.settings?.siriQuick} models={models} onSaved={refresh}/></section>}
  {tab==="quota"&&<QuotaPanel cache={quotaCache} paused={paused} sfSnapshot={data?.sfBalance??null} sfUsage={data?.siliconflow} sfBudgetAvailable={data?.siliconflowBudgetAvailable} onSFSave={refresh}/>}
  {current&&<Details close={()=>setSelected("")}>
-  <ModelDetail key={current.tool} m={current} e={detail} onClose={()=>setSelected("")} onHistory={()=>showHistoryFor(current.tool)} onRefresh={refresh} onToggle={()=>void toggleModel(current)} pending={!!pending}/>
+  <ModelDetail key={current.tool} m={current} e={detail} onClose={()=>setSelected("")} onHistory={()=>showHistoryFor(current.tool)} onRefresh={refresh} onToggle={()=>void toggleModel(current)} pending={!!pending} readOnly={isModelStateTab(tab)}/>
   {toggleError&&<p className="alert" role="alert">{toggleError}</p>}
  </Details>}
  {tab==="settings"&&<section className="page-panel settings-grid">
- <PageHeading title="设置" description="连接、供应商与账户安全 · SolarOS 1.4"/><div className="settings-section-title"><SectionHeading title="连接"/></div>
+ <PageHeading title="设置" description="连接、供应商与账户安全 · SolarOS 1.5"/><div className="settings-section-title"><SectionHeading title="连接"/></div>
  <div className="surface settings-card"><h3>MCP 连接地址</h3><p>复制到支持 MCP 的客户端。</p><code>{location.origin}/mcp</code><button onClick={()=>void copyEndpoint()}>{copyState||"复制地址"}</button></div>
  <div className="settings-section-title"><SectionHeading title="API 供应商" action={<a href="/setup">管理 ›</a>}/></div><Surface className="provider-list">{providers.map(p=>{const rows=models.filter(m=>m.provider===p);return <a className="provider-row" href="/setup" key={p}><BrandBadge provider={p}/><div><b>{p}</b><small>{rows.length} 款模型 · {rows.filter(m=>m.ownerEnabled).length} 款已启用</small></div><Status tone={rows.some(m=>m.keyConfigured)?"success":"neutral"}>{rows.some(m=>m.keyConfigured)?"已配置":"待配置"}</Status><span className="chevron">›</span></a>})}<p><a href="/setup">打开 API 密钥管理 ›</a></p></Surface><div className="settings-section-title"><SectionHeading title="外观"/></div>
  <div className="surface settings-card"><h3>界面外观</h3><p>自动跟随 iPhone 或电脑的系统浅色 / 深色模式，无需手动刷新。</p><span className="status-label">跟随系统</span></div>
@@ -663,6 +670,6 @@ export default function Solar(){
  {filtered.length>pageSize&&<button className="more" onClick={()=>setPageSize(n=>n+25)}>再看 {Math.min(25,filtered.length-pageSize)} 条</button>}
  </section>}
  <MonitorFooter store={footerClock}/>
- <nav className="navigation" aria-label="监控导航">{tabs.map(t=><button key={t.id} aria-current={tab===t.id?"page":undefined} onClick={()=>navigate(t.id)} className={(tab===t.id?"nav-active ":"")}><Icon id={t.id}/>{t.label}</button>)}</nav>
+ <nav className="navigation" aria-label="监控导航">{tabs.map(t=><button key={t.id} aria-current={navigationTab(tab)===t.id?"page":undefined} onClick={()=>navigate(t.id)} className={(navigationTab(tab)===t.id?"nav-active ":"")}><Icon id={t.id}/>{t.label}</button>)}</nav>
  </main>;
 }
