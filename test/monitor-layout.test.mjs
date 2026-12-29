@@ -70,7 +70,8 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
   }
   if(el.contentWindow.performance.getEntriesByType("resource").filter(r=>r.name.includes("/api/monitor?view=summary")).length!==1)throw Error("bootstrap request not reused");
   if(d().documentElement.dataset.theme!=='auto'||el.contentWindow.localStorage.getItem('solar-theme'))throw Error('theme override');
-  const bg=el.contentWindow.getComputedStyle(d().body).backgroundColor;const prefersDark=el.contentWindow.matchMedia('(prefers-color-scheme: dark)').matches;if(location.search.includes('dark=1')&&!prefersDark)throw Error('dark system emulation unavailable');if(bg!==(prefersDark?'rgb(13, 16, 22)':'rgb(244, 246, 249)'))throw Error('theme '+bg);
+  const bg=el.contentWindow.getComputedStyle(d().body).backgroundColor;const prefersDark=el.contentWindow.matchMedia('(prefers-color-scheme: dark)').matches;if(location.search.includes('dark=1')&&!prefersDark)throw Error('dark system emulation unavailable');if(bg!==(prefersDark?'rgb(7, 11, 24)':'rgb(217, 195, 220)'))throw Error('theme '+bg);
+  const ribbon=one('.tide-ribbon');for(let j=0;j<35&&!ribbon?.naturalWidth;j++)await wait();if(!ribbon||!ribbon.naturalWidth||!ribbon.getAttribute('src').endsWith('.webp')||ribbon.getAttribute('alt')!==''||!one('.focus-stream .call .client-meta').innerText.includes('客户端'))throw Error('Tide artwork or explicit client label missing');
   if(!one('.ds-page-heading')||!one('.focus-metrics')||one('.ds-failure-reset')||one('.ds-overview-balance')||all('nav button').length!==5)throw Error('SolarOS shared overview');
   if(w===390){
     const win=el.contentWindow;win.holdLive=true;
@@ -214,8 +215,8 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
   if(/^\/brand-fallback\.[a-f0-9]{16}\.json$/.test(path)){
    res.writeHead(200,{'Content-Type':'application/json'});res.end(await readFile(new URL('../dist'+path,import.meta.url)));return;
   }
-  if(/^\/brand\.[a-z0-9-]+\.[a-f0-9]{16}\.(svg|png)$/.test(path)){
-   res.writeHead(200,{'Content-Type':path.endsWith('.svg')?'image/svg+xml':'image/png'});res.end(await readFile(new URL('../dist'+path,import.meta.url)));return;
+  if(/^\/brand\.[a-z0-9-]+\.[a-f0-9]{16}\.(svg|png|webp)$/.test(path)){
+   res.writeHead(200,{'Content-Type':path.endsWith('.svg')?'image/svg+xml':path.endsWith('.webp')?'image/webp':'image/png'});res.end(await readFile(new URL('../dist'+path,import.meta.url)));return;
   }
   if(req.url.includes('offline=1')&&path==='/api/monitor'){res.writeHead(503);res.end('offline');return;}
   if(req.url.includes('pendingRecovered=1')&&path==='/api/monitor'){

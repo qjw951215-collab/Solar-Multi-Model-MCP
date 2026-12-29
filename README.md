@@ -1,6 +1,6 @@
 <div align="center">
 
-# SolarOS 1.5 · 太阳系 AI 助手
+# SolarOS 1.6 · 太阳系 AI 助手
 
 **正式版 · 自托管多模型 MCP · 自带 API Key（BYOK）**
 
@@ -19,7 +19,7 @@ Self-hosted Model Context Protocol gateway · 57 model routes in the base regist
 ## 正式版亮点
 
 - **真实模型路由**：独立部署可选原免费路线；三家付费模式按任务本地选模：硅基流动与 TackleKey 是主力，明确失败（401/402/404/429）时按顺序切换另一主力，最后才用 AIHubMix。每个供应商最多一次；超时、5xx 或无法确认扣费的异常不自动重复发送。点名模型只使用已验证的同版本备用，AIHubMix 独有型号仍可直接点名。旧 route_id 兼容，不将不同模型替代为同一型号。
-- **SolarOS 1.5 控制台**：首页、模型、任务（含 Siri）、余额、历史五个底部菜单，右上角统一设置入口；移动端与桌面端自适应，跟随系统深浅模式；首页点击「已启用」「已验证可用」「待处理」分别进入独立筛选页面，显示模型开发者、API 平台、原因与冷却状态，可直接查看详情；支持返回、深层链接及浏览器前进后退；已关闭模型不计入，不会触发推理；模型 Logo、真实调用关系与客户端标识，空闲不显示调用连线。
+- **SolarOS 1.6 控制台**：首页、模型、任务（含 Siri）、余额、历史五个底部菜单，右上角统一设置入口；移动端与桌面端自适应，跟随系统深浅模式；潮光剧场视觉系统（丁香暮色 / 墨海极光，潮线品牌图像）；首页点击「已启用」「已验证可用」「待处理」分别进入独立筛选页面，显示模型开发者、API 平台、原因与冷却状态，可直接查看详情；支持返回、深层链接及浏览器前进后退；已关闭模型不计入，不会触发推理；模型 Logo、真实调用关系与客户端标识，空闲不显示调用连线。
 - **模型管理**：启用即显示在主力，关闭移回备选；配置权限、健康和冷却决定能否实际调用。分组不代表实时推理验证。
 - **额度管理**：付费平台使用统一的紧凑余额卡，展开查看官方快照、核对时间与本地使用量；免费额度独立显示，各自重置倒计时位于卡片详情。未公开的官方剩余额度保持未知；AIHubMix、TackleKey 可选真实账户余额后台同步（默认关闭，需授权核验）；硅基流动保留每日官方快照，无需每天重新部署。
 - **Siri 自适应语音**：网页设定自动或自选主模型与最多三位协同模型；简单问题直接回答，复杂问题可多模型交叉验证，仅输出一份成功回答。图片支持自动选择单条已验证媒体线路；Sonnet 5.6 图片输入需要对应平台独立验证。PDF/短媒体仍由 Gemini 处理；明确同意后才发送媒体，失败不复送。
@@ -28,7 +28,7 @@ Self-hosted Model Context Protocol gateway · 57 model routes in the base regist
 
 <div align="center"><img src="docs/web-panel-preview.jpg" alt="历史网页管理面板示意" width="340"></div>
 
-> 历史面板截图，合成测试数据，仅作调用可视化示意；当前 UI 以 SolarOS 1.5 为准。动态图不是 ChatGPT 内部路由。
+> 历史面板截图，合成测试数据，仅作调用可视化示意；当前 UI 以 SolarOS 1.6 为准。动态图不是 ChatGPT 内部路由。
 
 ## 模型与供应商
 
@@ -117,7 +117,7 @@ npm start
 
 ## English
 
-**SolarOS 1.5** is a private, self-hosted BYOK MCP gateway. The base registry has 57 model routes; a fully authorized consolidation profile has 43 paid routes across SiliconFlow, AIHubMix and TackleKey. Your deployment may differ. Choose your own accounts and credentials; no shared hosted endpoint is provided.
+**SolarOS 1.6** is a private, self-hosted BYOK MCP gateway. The base registry has 57 model routes; a fully authorized consolidation profile has 43 paid routes across SiliconFlow, AIHubMix and TackleKey. Your deployment may differ. Choose your own accounts and credentials; no shared hosted endpoint is provided.
 
 The responsive dashboard supports system light/dark mode, real call topology, model toggles, Siri routing, official balance snapshots with clear timestamps, and iPhone Safari password autofill. Paid inference requires owner authorization; the shipped Worker template uses usage-only local accounting, not a spending cap. No automatic top-ups. Unknown official limits remain unknown.
 

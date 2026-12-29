@@ -18,16 +18,16 @@ test('login fits narrow and wide screens, uses native focus and dark/light token
  const wait=()=>new Promise(r=>setTimeout(r,70));
  async function check(w){
    const frame=document.createElement('iframe');frame.width=w;frame.height=844;frame.src='/login-preview';document.body.append(frame);
-   for(let i=0;i<35&&!frame.contentDocument.querySelector('#solar-token');i++)await wait();
+   for(let i=0;i<35&&(!frame.contentDocument.querySelector('#solar-token')||!frame.contentWindow.getComputedStyle(frame.contentDocument.documentElement).getPropertyValue('--canvas')||!frame.contentDocument.querySelector('.hero img.logo')?.naturalWidth);i++)await wait();
    const d=frame.contentDocument,win=frame.contentWindow,one=s=>d.querySelector(s);
    if(d.documentElement.scrollWidth>w+1)throw Error('horizontal overflow '+w);
    const pwd=one('#solar-token'),label=one('.autofill');
-   if(!pwd||!label||pwd.type!=='password'||pwd.autocomplete!=='current-password'||one('#solar-account').autocomplete!=='username')throw Error('native form metadata');
+   if(!one('.hero img.logo')?.naturalWidth||!pwd||!label||pwd.type!=='password'||pwd.autocomplete!=='current-password'||one('#solar-account').autocomplete!=='username')throw Error('native form metadata');
    if(pwd.value||one('#solar-account').value!=='SolarOS'||!one('input[name=remember]').checked)throw Error('empty secure field');
    label.click();if(d.activeElement!==pwd)throw Error('focus label did not focus the password field');
    if(label.getBoundingClientRect().height<44||one('.submit').getBoundingClientRect().height<44)throw Error('small tap target');
    const dark=win.matchMedia('(prefers-color-scheme: dark)').matches,bg=win.getComputedStyle(d.documentElement).backgroundColor;
-   if(bg!==(dark?'rgb(13, 16, 22)':'rgb(244, 246, 249)'))throw Error('scheme '+bg);
+   if(bg!==(dark?'rgb(7, 11, 24)':'rgb(217, 195, 220)'))throw Error('scheme '+bg);
    if(location.search.includes('dark=1')&&!dark)throw Error('dark system emulation');
    for(const e of d.querySelectorAll('.login,.hero,.card,.field,.remember,.security,.foot'))if(e.getBoundingClientRect().right>w+1)throw Error('element overflow '+e.className);
    frame.remove();return w;

@@ -1,19 +1,23 @@
-/* SOLAR UI v1 — owner-approved visual system. Changes require a preview.
-   Semantic colors are system-adaptive; spacing, radii, and type are shared. */
+/* SOLAR OS 1.6 — owner-approved 潮光剧场 / Tide Script. System-adaptive.
+   Opaque text tokens retain contrast on translucent surfaces; no backdrop blur. */
 :root {
  color-scheme:light dark;
- --bg:#f4f6f9;--panel:#fff;--panel-hi:#f8fafc;--line:#e1e6ed;--line-hi:#cbd4e2;
- --text:#162231;--muted:#67768a;--tint:#e9eef5;--blue:#155ec6;--green:#137e56;
- --amber:#a06619;--red:#b82e43;--accent:var(--blue);--selected:#e6f0ff;--button-ink:#fff;
- --shadow:none;--radius:16px;--control-radius:12px;--badge-radius:10px;
+ --bg:#d9c3dc;--canvas:linear-gradient(155deg,#D9C3DC 0%,#E7C8BC 52%,#B8D8D1 100%);
+ --panel:rgb(235 213 226 / .48);--panel-solid:#ebd5e2;--panel-hi:rgb(245 224 235 / .68);--line:#5e396c33;--line-hi:#75547e55;
+ --text:#241532;--muted:#4d385b;--tint:rgb(235 213 226 / .70);--blue:#37245c;--green:#244f49;
+ --amber:#743e27;--red:#8d234d;--accent:var(--blue);--selected:#e8ccdf;--button-ink:#fff;
+ --shadow:0 10px 28px #68477c16,inset 0 1px 0 #fff6;--radius:28px;--control-radius:16px;--badge-radius:10px;
  --space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:24px;
- --page-title:28px;--section-title:16px;--row-title:14px;--caption:12px;
- --row-height:70px;--tap:44px;
+ --page-title:28px;--section-title:16px;--row-title:14px;--caption:12px;--row-height:70px;--tap:44px;
 }
 @media(prefers-color-scheme:dark){
  :root{
-  --bg:#0d1016;--panel:#171c25;--panel-hi:#1c222d;--line:#29313d;--line-hi:#46536a;
-  --text:#f1f4f8;--muted:#99a5b5;--tint:#222a37;--blue:#83b4ff;--green:#68d5aa;
-  --amber:#f0bf78;--red:#ff8a9b;--selected:#233958;--button-ink:#0d182a;
+ --bg:#070b18;--canvas:linear-gradient(155deg,#070B18 0%,#111027 55%,#09191F 100%);
+ --panel:rgb(40 36 64 / .52);--panel-solid:#282440;--panel-hi:rgb(56 44 75 / .72);--line:#e0d2ff29;--line-hi:#e0d2ff4d;
+ --text:#f5ebdd;--muted:#b9b0c9;--tint:rgb(48 40 70 / .72);--blue:#a9e7e0;--green:#a9e7e0;
+ --amber:#f0d4ad;--red:#ff9bc4;--selected:#39304d;--button-ink:#101b24;
+ --shadow:0 10px 28px #00000c42,inset 0 1px 0 #ffffff19;
  }
 }
+@media(prefers-reduced-transparency:reduce){:root{--panel:var(--panel-solid);--panel-hi:var(--panel-solid);--tint:var(--panel-solid);--canvas:none;--shadow:none}}
+@media(forced-colors:active){:root{--bg:Canvas;--canvas:none;--panel:Canvas;--panel-solid:Canvas;--panel-hi:Canvas;--tint:Canvas;--text:CanvasText;--muted:CanvasText;--blue:LinkText;--green:CanvasText;--amber:CanvasText;--red:CanvasText;--line:CanvasText;--line-hi:CanvasText;--selected:Highlight;--shadow:none}}
