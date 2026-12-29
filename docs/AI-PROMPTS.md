@@ -1,6 +1,6 @@
 # 三平台 AI 一键部署 · Solar Multi-Model MCP
 
-没有服务器？任选一种你目前可使用的 AI，让它帮助部署 **你自己的** Cloudflare Workers Free 服务器。已经部署过？直接登录自己的 iOS App，不需要重新部署。
+没有服务器？任选一种你目前可使用的 AI，让它帮助部署 **你自己的** Cloudflare Workers Free 服务器。已经部署过？直接在浏览器登录自己的 HTTPS `/monitor`，不需要重新部署。
 
 ## 选择你的 AI（点开后复制整段）
 
@@ -15,16 +15,16 @@
 ## 搭好后怎样使用？
 
 1. 让 AI 交付自己的 HTTPS **/mcp** 地址，并在受保护的位置保存自己设定的访问口令。
-2. [安装 Solar iOS App（测试版）并登录已有服务器](IOS-USER-GUIDE.md)。iOS 16+；IPA 未签名，需要自己的有效签名方式。
-3. 选择已启用的免费模型；在 App 的 API 管理或自己服务器的 /setup 管理自有 Key。
+2. 在 Safari 或其他浏览器打开自己的 HTTPS `/monitor`，在安全登录页输入访问口令；无需额外客户端。
+3. 选择已启用的免费模型；在自己服务器的 `/setup` 管理自有 Key。
 
-可选：若你还想把同一台服务器加入原来的 AI 客户端，参考 [ChatGPT 连接](CHATGPT.md) 或 [豆包个人连接器](DOUBAO-DESKTOP.md)。这不是 iOS App 的必需步骤。DeepSeek 普通对话未验证可直接连接自定义远程 MCP；不要假定支持。
+可选：若你还想把同一台服务器加入原来的 AI 客户端，参考 [ChatGPT 连接](CHATGPT.md) 或 [豆包个人连接器](DOUBAO-DESKTOP.md)。仅使用 Web 控制台时无需连接第三方 AI 客户端。DeepSeek 普通对话未验证可直接连接自定义远程 MCP；不要假定支持。
 
 ## 完整参考
 
 - [Cloudflare 自己部署](CLOUDFLARE.md)
 - [通用中英文 AI 部署规范](AI-DEPLOY.md)
-- [MCP 地址怎么找、iOS 安装及部署](IOS-USER-GUIDE.md)
+- [MCP 接入与使用](../README.md#接入与使用) · [Siri 快捷指令](SIRI.md)
 - [官方 DeepSeek Computer Use 要求](https://api-docs.deepseek.com/guides/computer_use/)
 - [安全说明](../SECURITY.md)
 
