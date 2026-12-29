@@ -1,6 +1,9 @@
 import {modelMaker,makerAliases} from '../lib/model-makers.mjs';
 import {modelDisplayState} from './monitor-state.mjs';
-const tabs=new Set(['overview','models','siri','quota','history','settings']);
+export const modelStateTabs=Object.freeze(['state-enabled','state-verified','state-pending']);
+export const isModelStateTab=tab=>modelStateTabs.includes(tab);
+export const navigationTab=tab=>isModelStateTab(tab)?'overview':tab;
+const tabs=new Set(['overview','models','siri','quota','history','settings',...modelStateTabs]);
 const aliases={home:'overview',tasks:'siri',task:'siri',balance:'quota',records:'history'};
 export function parseTab(url){
  const u=new URL(url,'https://solar.invalid');
@@ -71,7 +74,20 @@ export function modelAttentionSummary(models,latest,now){
  }
  const priority={action:0,waiting:1,review:2};
  pending.sort((a,b)=>priority[a.kind]-priority[b.kind]||b.at-a.at||a.model.tool.localeCompare(b.model.tool));
- return {enabled:enabled.length,verified:verified.length,pending};
+ return {enabled:enabled.length,verified:verified.length,pending,enabledModels:enabled,verifiedModels:verified};
+}
+// Present a single snapshot's exact mutually exclusive verified/pending
+// subsets without reclassifying rows or inventing a fresh health probe.
+export function modelStateRows(summary,tab,query=''){
+ const issues=new Map(summary.pending.map(p=>[p.model.tool,p]));
+ const models=tab==='state-pending'?summary.pending.map(p=>p.model):tab==='state-verified'?summary.verifiedModels:tab==='state-enabled'?summary.enabledModels:[];
+ return models.filter(m=>tab==='state-pending'||matchesModel(modelRowVM(m),{query})).map(model=>{
+  const issue=issues.get(model.tool);
+  if(!issue)return {model,kind:'verified',badge:'已验证可用',reason:''};
+  const unverified=issue.reason==='目录已发现 · 尚未验证'||issue.reason==='尚未实测 · 待验证';
+  return {model,kind:issue.kind,badge:issue.kind==='waiting'?'等待':issue.kind==='action'?'需处理':unverified?'待验证':'待复核',
+   reason:unverified?(model.catalogOnly?'仅目录收录':'尚未实测'):issue.reason.replace(/ · 待复核$/,'')};
+ });
 }
 export function modelRowVM(m,e,healthEvent=e,now){
  const maker=m.maker??modelMaker(m.tool);

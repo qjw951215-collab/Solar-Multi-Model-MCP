@@ -46,7 +46,7 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
  const previewSnapshot={...snapshot,models:demoModels,tasks:demoTasks,events:demoEvents,latest:demoEvents,activeEvents:[],settings:{...snapshot.settings,siriQuick:'claude_haiku_55'}};
  const previewQuota={...quotas,providers:[{...quotas.providers.find(q=>q.id==='siliconflow'),billingMode:'paid'},...['AIHubMix','TackleKey'].map((provider,i)=>({id:provider.toLowerCase(),provider,billingMode:'paid',url:'https://example.invalid/console',note:'合成预览数据',state:'console',officialSnapshotWritable:true,officialSnapshot:{source:'official_api',checkedAt:now,stale:false,rows:[{label:'账户可用余额',value:i?'¥10.4321':'$1.2345'}]}}))]};
  const [js,css]=await Promise.all(['js','css'].map(ext=>readFile(new URL('../dist/app.'+ext,import.meta.url))));
- const frame='<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/app.css"><div id="root"></div><script>window.onerror=m=>window.failure=m;const transport=window.fetch.bind(window);window.fetch=(url,opts)=>{if(location.search.includes("preview=1")&&String(url).startsWith("/api/"))url=String(url)+(String(url).includes("?")?"&":"?")+"preview=1";if(window.pendingRecovered&&String(url).startsWith("/api/monitor"))url=String(url)+"&pendingRecovered=1";if(window.holdQuota&&String(url)==="/api/quotas"){window.quotaStarted=true;return new Promise((resolve,reject)=>{window.releaseQuota=()=>transport(url,opts).then(resolve,reject);opts.signal?.addEventListener("abort",()=>reject(new DOMException("Aborted","AbortError")),{once:true})})}if(window.holdLive&&String(url).includes("view=live")){window.liveStarted=true;return new Promise((resolve,reject)=>{const signal=opts?.signal;if(!signal){window.liveMissingSignal=true;return}const stop=()=>{window.liveAborted=true;reject(new DOMException("Aborted","AbortError"))};if(signal.aborted)stop();else signal.addEventListener("abort",stop,{once:true})})}return transport(url,opts)}</script><script>'+dashboardBootstrap+'</script><script type="module" src="/app.js"></script><script>if(location.search.includes("attention=1")){const ob=new MutationObserver(()=>{const b=document.querySelector(".attention-toggle");if(b&&b.querySelector("strong").textContent!=="—"){ob.disconnect();b.click()}});ob.observe(document.getElementById("root"),{childList:true,subtree:true,characterData:true})}</script>';
+ const frame='<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/app.css"><div id="root"></div><script>window.onerror=m=>window.failure=m;const transport=window.fetch.bind(window);window.fetch=(url,opts)=>{if(location.search.includes("preview=1")&&String(url).startsWith("/api/"))url=String(url)+(String(url).includes("?")?"&":"?")+"preview=1";if(window.pendingRecovered&&String(url).startsWith("/api/monitor"))url=String(url)+"&pendingRecovered=1";if((window.stateOffline||location.search.includes("offline=1"))&&String(url).startsWith("/api/monitor"))url=String(url)+"&offline=1";if(location.search.includes("holdInitial=1")&&!window.initialReleased&&String(url).includes("view=summary"))return new Promise(resolve=>{window.releaseInitial=()=>{window.initialReleased=true;transport(url,opts).then(resolve)}});if(window.holdQuota&&String(url)==="/api/quotas"){window.quotaStarted=true;return new Promise((resolve,reject)=>{window.releaseQuota=()=>transport(url,opts).then(resolve,reject);opts.signal?.addEventListener("abort",()=>reject(new DOMException("Aborted","AbortError")),{once:true})})}if(window.holdLive&&String(url).includes("view=live")){window.liveStarted=true;return new Promise((resolve,reject)=>{const signal=opts?.signal;if(!signal){window.liveMissingSignal=true;return}const stop=()=>{window.liveAborted=true;reject(new DOMException("Aborted","AbortError"))};if(signal.aborted)stop();else signal.addEventListener("abort",stop,{once:true})})}return transport(url,opts)}</script><script>'+dashboardBootstrap+'</script><script type="module" src="/app.js"></script>';
  const harness=`<!doctype html><meta charset="utf-8"><body><pre id="result">loading</pre><script>
  localStorage.setItem('solar-theme','dark');
  const wait=()=>new Promise(r=>setTimeout(r,80));
@@ -56,10 +56,10 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
   for(let i=0;i<35&&!one('.call');i++)await wait();
   const verify=tag=>{
    if(d().documentElement.scrollWidth>w+1)throw Error(tag+' page overflow '+w);
-   for(const n of all('header,section,article,.model-row,.orbit-head,summary,.call,.task-row,.task-primary,.navigation,.metrics,.hero-head h1,.settings-card,.model-list,.tag,.quota-reset-row,.quota-reset-value,.paid-quota-row,.paid-quota-list,.attention-panel,.attention-row,.attention-name')){
+   for(const n of all('header,section,article,.model-row,.orbit-head,summary,.call,.task-row,.task-primary,.navigation,.metrics,.hero-head h1,.settings-card,.model-list,.tag,.quota-reset-row,.quota-reset-value,.paid-quota-row,.paid-quota-list,.state-model-list,.state-model-row,.state-model-name,.state-page-heading')){
     if(n.offsetWidth&&n.scrollWidth>n.clientWidth+2){const outer=n.getBoundingClientRect(),children=[...n.querySelectorAll('*')].map(c=>({el:c,rect:c.getBoundingClientRect()})).filter(c=>c.rect.right>outer.right+2||c.rect.left<outer.left-2).map(c=>c.el.tagName+'.'+c.el.className+' '+Math.round(c.rect.right-outer.right)+'px').slice(0,8);throw Error(tag+' '+w+' overflow '+n.tagName+' '+n.className+' parent='+n.parentElement.className+' '+n.scrollWidth+'/'+n.clientWidth+' descendants='+children.join('|')+' '+n.outerHTML.slice(0,180));}
    }
-   for(const n of all('.controls button,nav button,.model-switch,.siri-summary-row,.task-row summary,.attention-row,.attention-close,.attention-toggle'))if(n.offsetWidth&&(n.offsetHeight<44||n.offsetWidth<44))throw Error(tag+' target below 44px '+n.className+' '+n.offsetWidth+'x'+n.offsetHeight);
+   for(const n of all('.controls button,nav button,.model-switch,.siri-summary-row,.task-row summary,.state-model-row,.state-back,[data-state-link]'))if(n.offsetWidth&&(n.offsetHeight<44||n.offsetWidth<44))throw Error(tag+' target below 44px '+n.className+' '+n.offsetWidth+'x'+n.offsetHeight);
   };
   if(one('.quota-reset-card')||one('.planet')||one('.topology').open||one('.spend')||one('.sf-balance')||one('.siri-settings')||!one('.focus-stream .call').innerText.includes('调用中')||!one('.focus-stream .call').innerText.includes('GPT'))throw Error('overview '+w+' '+d().body.innerText.slice(0,160)+' '+(el.contentWindow.failure||''));
   if(!one('.brand-badge img'))throw Error('brand marks not rendered');
@@ -83,34 +83,44 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
     win.holdLive=false;await wait();
     if(one('.alert[role="alert"]'))throw Error('intentional request abort presented as failure');
   }
-  const disclosure=one('.attention-toggle'),beforeUrl=el.contentWindow.location.href;
-  if(disclosure.getAttribute('aria-expanded')!=='false'||!one('#attention-panel').hidden||disclosure.querySelector('strong').textContent!=='1')throw Error('pending collapsed count');
-  disclosure.click();await wait();
-  if(disclosure.getAttribute('aria-expanded')!=='true'||one('#attention-panel').hidden||all('.attention-row').length!==1||one('.attention-row').dataset.route!=='doubao'||!one('.attention-row').innerText.includes('限流')||el.contentWindow.location.href!==beforeUrl)throw Error('pending disclosure/filter/navigation');
-  const badgeColor=el.contentWindow.getComputedStyle(one('.attention-row .brand-badge')).backgroundColor;
-  if(badgeColor!=='rgb(244, 248, 251)')throw Error('dark-compatible model badge contrast');
-  verify('home pending');
-  if(w===320){const texts=all('.attention-name b,.attention-name small,.attention-badge');for(const n of texts)n.style.fontSize=(2*parseFloat(el.contentWindow.getComputedStyle(n).fontSize))+'px';await wait();verify('pending 200% text');for(const n of texts)n.style.fontSize='';}
-  if(w===390){
-   const before=el.contentWindow.performance.getEntriesByType('resource').filter(e=>e.name.includes('/api/')).length;
-   one('.attention-row').click();await wait();if(!one('dialog[open]')||!one('dialog').innerText.includes('豆包')||el.contentWindow.location.href!==beforeUrl)throw Error('pending item detail');
-   one('[aria-label="关闭模型详情"]').click();await wait();if(one('dialog[open]')||!one('.attention-row'))throw Error('pending detail dismissal');
-   // User interface performs only existing monitor reads, never a diagnostic inference.
-   const extra=el.contentWindow.performance.getEntriesByType('resource').filter(e=>e.name.includes('/api/')).slice(before);
-   if(extra.some(e=>!e.name.includes('/api/monitor')))throw Error('unexpected API while opening pending item');
-   el.contentWindow.pendingRecovered=true;one('[aria-label="刷新数据"]').click();
-   for(let j=0;j<35&&!one('.attention-panel')?.innerText.includes('没有待处理模型');j++)await wait();
-   if(all('.attention-row').length||disclosure.querySelector('strong').textContent!=='0'||!one('.attention-panel')?.innerText.includes('没有待处理模型'))throw Error('recovered item not removed');
-   el.contentWindow.pendingRecovered=false;one('[aria-label="刷新数据"]').click();
-   for(let j=0;j<35&&!one('.attention-row');j++)await wait();
+  const setSearch=(value)=>{const n=one('[aria-label="搜索当前状态模型"]');Object.getOwnPropertyDescriptor(el.contentWindow.HTMLInputElement.prototype,'value').set.call(n,value);n.dispatchEvent(new Event('input',{bubbles:true}))};
+  const homepageCounts=Object.fromEntries(all('[data-state-link]').map(n=>[n.dataset.stateLink,Number(n.querySelector('strong').textContent)]));
+  if(one('#attention-panel')||homepageCounts['state-enabled']!==44||homepageCounts['state-verified']!==43||homepageCounts['state-pending']!==1)throw Error('home metric counts');
+  for(const category of ['state-enabled','state-verified','state-pending']){
+   one('[data-state-link="'+category+'"]').click();await wait();
+   if(one('.overview')||!one('[data-state-page="'+category+'"]')||one('.focus-metrics')||one('.model-group')||!one('.state-back')||all('.state-model-row').length!==homepageCounts[category]||!one('.state-page-count').textContent.includes(String(homepageCounts[category]))||!el.contentWindow.location.search.includes('tab='+category)||all('nav button')[0].getAttribute('aria-current')!=='page')throw Error('independent state page/count '+category+' '+w);
+   if(category==='state-pending'){
+    if(one('[aria-label="搜索当前状态模型"]')||one('.state-model-row').dataset.route!=='doubao'||!one('.state-model-reason').innerText.includes('限流')||one('.state-model-reason').innerText.includes('待复核'))throw Error('pending only / nonduplicate reason');
+   }else{
+    if(!one('[aria-label="搜索当前状态模型"]'))throw Error('category search absent');
+    if(category==='state-verified'&&all('.state-model-row').some(n=>n.dataset.route==='doubao'||n.querySelector('.state-model-badge').dataset.kind!=='verified'))throw Error('verified contains unverified');
+    if(w===390){setSearch('豆包');await wait();if(all('.state-model-row').length!==(category==='state-enabled'?1:0))throw Error('scoped search '+category);setSearch('');await wait();if(all('.state-model-row').length!==homepageCounts[category])throw Error('search reset')}
+   }
+   const badgeColor=el.contentWindow.getComputedStyle(one('.state-model-row .brand-badge')).backgroundColor;
+   if(badgeColor!=='rgb(244, 248, 251)')throw Error('dark-compatible model badge contrast');
+   if(all('.state-model-row').some(n=>!n.querySelector('.chevron')||!n.querySelector('.state-model-name small').innerText.includes('API')))throw Error('missing row affordance/maker provider');
+   verify(category);
+   if(w===320&&category==='state-pending'){const texts=all('.state-model-name b,.state-model-name small,.state-model-badge');for(const n of texts)n.style.fontSize=(2*parseFloat(el.contentWindow.getComputedStyle(n).fontSize))+'px';await wait();verify('state pending 200% text');for(const n of texts)n.style.fontSize='';}
+   if(w===390){
+    const win=el.contentWindow,before=win.performance.getEntriesByType('resource').filter(e=>e.name.includes('/api/')).length,beforeUrl=win.location.href;
+    one('.state-model-row').click();await wait();if(!one('dialog[open]')||one('dialog').innerText.includes('关闭模型')&&one('dialog .detail-actions').innerText.includes('关闭模型')||one('dialog .budget-form')||one('dialog .budget-head button')||win.location.href!==beforeUrl)throw Error('read-only state item detail '+category);
+    one('[aria-label="关闭模型详情"]').click();await wait();if(one('dialog[open]')||!one('.state-model-row'))throw Error('state detail close '+category);
+    const extra=win.performance.getEntriesByType('resource').filter(e=>e.name.includes('/api/')).slice(before);
+    if(extra.some(e=>!e.name.includes('/api/monitor')))throw Error('unexpected API from state item');
+    if(category==='state-pending'){
+     win.stateOffline=true;one('[aria-label="刷新数据"]').click();for(let j=0;j<35&&!one('.state-page-note')?.innerText.includes('保留上次状态');j++)await wait();
+     if(all('.state-model-row').length!==1||!one('.state-page-note').innerText.includes('保留上次状态'))throw Error('offline cached state lost');win.stateOffline=false;
+     win.pendingRecovered=true;one('[aria-label="刷新数据"]').click();
+     for(let j=0;j<35&&!one('.model-state-page')?.innerText.includes('没有待处理模型');j++)await wait();
+     if(all('.state-model-row').length||!one('.state-page-count').textContent.includes('0')||!one('.model-state-page').innerText.includes('没有待处理模型'))throw Error('state live recovery/zero');
+     win.pendingRecovered=false;one('[aria-label="刷新数据"]').click();for(let j=0;j<35&&!one('.state-model-row');j++)await wait();
+    }
+   }
+   // Use bottom Home while six frames run in parallel. Dedicated back/forward
+   // is tested separately in an isolated iframe once these have been removed.
+   all('nav button')[0].click();await wait();
+   if(!one('.overview')||one('.model-state-page'))throw Error('return home from '+category);
   }
-  // Parallel viewport iframes can steal each other's global focus after an
-  // await. Observe focus restoration directly during the click instead.
-  disclosure.addEventListener('focus',()=>disclosure.dataset.restoredFocus='true',{once:true});
-  one('.attention-close').focus();one('.attention-close').click();
-  const restored=disclosure.dataset.restoredFocus==='true'||d().activeElement===disclosure;
-  await wait();if(disclosure.getAttribute('aria-expanded')!=='false'||!one('#attention-panel').hidden)throw Error('pending collapse');
-  if(!restored)throw Error('pending focus restoration');
   verify('home');one('.topology').open=true;for(let j=0;j<35&&!one('.planet');j++)await wait();if(!one('.vector-brand image'))throw Error('lazy topology brand');one('.planet').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));await wait();
   if(!one('dialog[open]'))throw Error('keyboard dialogue');el.contentWindow.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));await wait();if(one('dialog[open]'))throw Error('keyboard escape');
   for(const i of [1,2,3,4,5]){
@@ -172,7 +182,25 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
   }
   el.remove();return w;
  }
- Promise.all([320,375,390,768,1024,1440].map(check)).then(v=>document.getElementById('result').textContent='PASS '+v).catch(e=>document.getElementById('result').textContent=String(e));
+ async function stateHistory(){
+  const el=document.createElement('iframe');el.width=390;el.height=844;el.src='/monitor?tab=state-pending&holdInitial=1';document.body.append(el);
+  const win=()=>el.contentWindow,one=q=>el.contentDocument.querySelector(q);
+  const until=async(predicate,label)=>{for(let j=0;j<35&&!predicate();j++)await wait();if(!predicate())throw Error(label)};
+  await until(()=>one('.model-state-page')&&win().releaseInitial,'deep link loading page');
+  if(!one('.model-state-page').innerText.includes('正在读取模型状态')||one('.state-page-count').textContent!=='—')throw Error('loading must not show zero');
+  win().releaseInitial();await until(()=>one('.state-model-row'),'deep link first data');
+  one('.state-back').click();await until(()=>one('.overview'),'deep link return Home');
+  one('[data-state-link="state-verified"]').click();await until(()=>one('[data-state-page="state-verified"]'),'history state link');
+  win().history.back();await until(()=>one('.overview'),'browser back');
+  win().history.forward();await until(()=>one('[data-state-page="state-verified"]'),'browser forward');
+  one('.state-back').click();await until(()=>one('.overview'),'explicit back to Home');
+  el.remove();
+  const offline=document.createElement('iframe');offline.width=390;offline.height=844;offline.src='/monitor?tab=state-pending&offline=1';document.body.append(offline);
+  await until(()=>offline.contentDocument.querySelector('.model-state-page')?.innerText.includes('模型状态暂不可用'),'offline deep link state');
+  if(offline.contentDocument.querySelector('.state-page-count').textContent!=='—'||offline.contentDocument.querySelector('.state-model-row'))throw Error('offline unknown wrongly zero/rows');
+  offline.remove();
+ }
+ Promise.all([320,375,390,768,1024,1440].map(check)).then(async v=>{await stateHistory();document.getElementById('result').textContent='PASS '+v}).catch(e=>document.getElementById('result').textContent=String(e));
  </script>`;
  const server=createServer(async(req,res)=>{
   const path=req.url.split('?')[0];
@@ -189,6 +217,7 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
   if(/^\/brand\.[a-z0-9-]+\.[a-f0-9]{16}\.(svg|png)$/.test(path)){
    res.writeHead(200,{'Content-Type':path.endsWith('.svg')?'image/svg+xml':'image/png'});res.end(await readFile(new URL('../dist'+path,import.meta.url)));return;
   }
+  if(req.url.includes('offline=1')&&path==='/api/monitor'){res.writeHead(503);res.end('offline');return;}
   if(req.url.includes('pendingRecovered=1')&&path==='/api/monitor'){
    const recoveredEvents=snapshot.events.map(e=>e.tool==='doubao_ask'?{...e,state:'success',error_code:null}:e);
    res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({...snapshot,events:recoveredEvents,latest:recoveredEvents}));return;
@@ -201,14 +230,14 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
  t.after(async()=>{server.close();await rm(dir,{recursive:true,force:true,maxRetries:3})});
  for(const dark of [false,true]){
-  const {stdout}=await run(chrome,['--headless','--disable-gpu','--no-first-run','--disable-background-networking','--user-data-dir='+join(dir,dark?'dark':'light'),...(dark?['--force-dark-mode']:[]),'--virtual-time-budget=12000','--dump-dom','http://127.0.0.1:'+server.address().port+'/?dark='+(dark?'1':'0')],{timeout:35000,maxBuffer:2e6});
+  const {stdout}=await run(chrome,['--headless','--disable-gpu','--no-first-run','--disable-background-networking','--user-data-dir='+join(dir,dark?'dark':'light'),...(dark?['--force-dark-mode']:[]),'--virtual-time-budget=18000','--dump-dom','http://127.0.0.1:'+server.address().port+'/?dark='+(dark?'1':'0')],{timeout:35000,maxBuffer:2e6});
   assert.equal(stdout.match(/<pre id="result">([^<]+)/)?.[1],'PASS 320,375,390,768,1024,1440');
  }
  if(process.env.SOLAR_UI_PREVIEWS==='true'){
   await mkdir('test-artifacts/solar-ui',{recursive:true});
-  for(const dark of [false,true])for(const tab of ['overview','attention','models','siri','quota','history','settings']){
+  for(const dark of [false,true])for(const tab of ['overview','state-enabled','state-verified','state-pending','models','siri','quota','history','settings']){
    const name=tab+'-'+(dark?'dark':'light'),target='test-artifacts/solar-ui/'+name+'.png';
-   await run(chrome,['--headless','--disable-gpu','--no-first-run','--disable-background-networking','--hide-scrollbars','--user-data-dir='+join(dir,'preview-'+name),...(dark?['--force-dark-mode']:[]),'--window-size=390,844','--virtual-time-budget=2200','--screenshot='+target,'http://127.0.0.1:'+server.address().port+'/monitor?tab='+(tab==='attention'?'overview':tab)+'&preview=1'+(tab==='attention'?'&attention=1':'')],{timeout:25000,maxBuffer:2e6});
+   await run(chrome,['--headless','--disable-gpu','--no-first-run','--disable-background-networking','--hide-scrollbars','--user-data-dir='+join(dir,'preview-'+name),...(dark?['--force-dark-mode']:[]),'--window-size=390,844','--virtual-time-budget=2200','--screenshot='+target,'http://127.0.0.1:'+server.address().port+'/monitor?tab='+tab+'&preview=1'],{timeout:25000,maxBuffer:2e6});
    assert.ok((await readFile(target)).length>10000,'rendered '+name);
   }
  }
