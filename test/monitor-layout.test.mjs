@@ -104,7 +104,13 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
    el.contentWindow.pendingRecovered=false;one('[aria-label="刷新数据"]').click();
    for(let j=0;j<35&&!one('.attention-row');j++)await wait();
   }
-  one('.attention-close').click();await wait();if(disclosure.getAttribute('aria-expanded')!=='false'||!one('#attention-panel').hidden||d().activeElement!==disclosure)throw Error('pending collapse/focus');
+  // Parallel viewport iframes can steal each other's global focus after an
+  // await. Observe focus restoration directly during the click instead.
+  disclosure.addEventListener('focus',()=>disclosure.dataset.restoredFocus='true',{once:true});
+  one('.attention-close').focus();one('.attention-close').click();
+  const restored=disclosure.dataset.restoredFocus==='true'||d().activeElement===disclosure;
+  await wait();if(disclosure.getAttribute('aria-expanded')!=='false'||!one('#attention-panel').hidden)throw Error('pending collapse');
+  if(!restored)throw Error('pending focus restoration');
   verify('home');one('.topology').open=true;for(let j=0;j<35&&!one('.planet');j++)await wait();if(!one('.vector-brand image'))throw Error('lazy topology brand');one('.planet').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));await wait();
   if(!one('dialog[open]'))throw Error('keyboard dialogue');el.contentWindow.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));await wait();if(one('dialog[open]'))throw Error('keyboard escape');
   for(const i of [1,2,3,4,5]){
