@@ -147,3 +147,31 @@ test('paid diagnostics allow a bounded reasoning allowance and record failures o
   assert.equal(rows.find(r=>r.route_id==='claude_haiku_55').last_status,'ok');
  }finally{sqlite.close()}
 });
+
+test('owner Sonnet image smoke verifies content & exact route independently, does not leak answers or survive key changes',async()=>{
+ const {sqlite,env}=fixture();env.SOLAR_PAID_ONLY='true';
+ try{
+  const {testAggregatorVision,testTackleModels,testHubModels}=await import('../worker/provider-settings.mjs');
+  const {imageFixture}=await import('../worker/vision-fixture.mjs');
+  const {sonnetVisionVerified}=await import('../lib/siri-media.mjs');
+  for(const provider of ['tacklekey','aihubmix']){
+   await applyProviderChange(env,form(provider,{key:'sk-'+fake+'-'+provider}));
+   let calls=0;
+   assert.equal((await testAggregatorVision(env,provider,async()=>{calls++;throw Error()})).reason,'text_verification_required');assert.equal(calls,0);
+   const text=await (provider==='tacklekey'?testTackleModels:testHubModels)(env,['claude_sonnet_56'],async(url,init)=>{const b=JSON.parse(init.body);return Response.json({model:b.model,choices:[{message:{content:'OK'},finish_reason:'stop'}]})});
+   assert.ok(text.results[0].ok);
+   const before=await loadProviderSettings(env);assert.equal(sonnetVisionVerified(before.env,provider),false);
+   const probe=async(value,wrong=false)=>testAggregatorVision(env,provider,async(url,init)=>{
+    calls++;const b=JSON.parse(init.body);assert.equal(b.max_tokens,1024);assert.equal(b.messages[0].content[1].image_url.url,'data:image/png;base64,'+imageFixture.data);assert.equal(new URL(url).hostname,provider==='tacklekey'?'api.tacklekey.com':'aihubmix.com');
+    return Response.json({model:wrong?'wrong/model':b.model,choices:[{message:{content:value},finish_reason:'stop'}]});
+   });
+   assert.equal((await probe('RED BLUE',true)).visionVerified,false);
+   const wrong=await probe('private incorrect response');assert.equal(wrong.visionVerified,false);assert.ok(!JSON.stringify(wrong).includes('private incorrect response'));
+   assert.equal((await probe('RED BLUE')).visionVerified,true);assert.equal(calls,3);
+   assert.equal(sonnetVisionVerified((await loadProviderSettings(env)).env,provider),true);
+   assert.ok(!JSON.stringify(sqlite.prepare('SELECT * FROM solar_provider_settings').all()).includes(imageFixture.data));
+   await applyProviderChange(env,form(provider,{key:'sk-'+fake+'-new-'+provider}));
+   assert.equal(sonnetVisionVerified((await loadProviderSettings(env)).env,provider),false);
+  }
+ }finally{sqlite.close()}
+});

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
-import {readFile} from 'node:fs/promises';
+import {readFile,readdir} from 'node:fs/promises';
 import {createHash,randomBytes} from 'node:crypto';
 const origin='https://solar.example',owner='test-only-'+randomBytes(32).toString('hex');
 const siriToken=randomBytes(32).toString('hex');
@@ -323,3 +323,46 @@ try{
  assert.equal(sfLedger.n,0);
  console.log('Worker integration passed: owner login, D1, OAuth DCR/PKCE, CSRF, MCP, provider settings, Siri quick/deep and private image/PDF mock, no external model calls.');
 }finally{await mf.dispose()}
+
+// Separate paid Worker integration with the identical build, encrypted saved
+// provider records, real owner session/Origin checks and synthetic outbound.
+let visionCalls=0,visionRefusal=false;
+const paidMF=new Miniflare(convertV4MiniflareOptions({modules:true,scriptPath:'.worker-build/index.js',compatibilityDate:'2026-12-24',compatibilityFlags:['nodejs_compat'],kvNamespaces:['OAUTH_KV'],d1Databases:['DB'],
+ bindings:{MCP_ACCESS_TOKEN:owner,SIRI_ACCESS_TOKEN:siriToken,MCP_SETTINGS_ENCRYPTION_KEY:randomBytes(32).toString('hex'),SOLAR_PAID_ONLY:'true',SOLAR_LOCAL_QUOTAS:'off',MCP_ENABLED_TIERS:'all'},
+ outboundService:async req=>{
+  if(req.method==='GET')return Response.json({}); // deferred official balance metadata, no inference
+  visionCalls++;const url=new URL(req.url),body=await req.json();assert.equal(url.hostname,'api.tacklekey.com');
+  assert.equal(body.model,'anthropic/claude-sonnet-5.6');
+  if(visionRefusal)return new Response(null,{status:429});
+  const media=Array.isArray(body.messages[0].content);
+  if(media)assert.match(body.messages[0].content[1].image_url.url,/^data:image\/png;base64,/);
+  return Response.json({model:body.model,choices:[{message:{content:media?(body.max_tokens===1024?'RED BLUE':'synthetic image result'):'OK'},finish_reason:'stop'}]});
+ },serviceBindings:{ASSETS:async()=>new Response('synthetic')}}));
+const paidR=(path,opts={})=>paidMF.dispatchFetch(origin+path,{redirect:'manual',...opts});
+const paidPost=(path,data,headers={})=>paidR(path,{method:'POST',body:new URLSearchParams(data),headers});
+const paidJson=(path,data,headers={})=>paidR(path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(data)});
+try{
+ const db=await paidMF.getD1Database('DB');
+ for(const f of (await readdir('drizzle')).filter(f=>f.endsWith('.sql')).sort())for(const stmt of (await readFile('drizzle/'+f,'utf8')).replaceAll('--> statement-breakpoint','').replace(/^--[^\n]*\n/gm,'').split(';'))if(stmt.trim())await db.prepare(stmt).run();
+ const login=await paidPost('/login',{token:owner},{Origin:origin}),cookie=login.headers.get('set-cookie').split(';')[0],auth={cookie,Origin:origin};
+ const save=await paidPost('/setup/save',{provider:'tacklekey',action:'save',confirmed:'yes',key:'sk-synthetic-vision-worker-key',token:owner },auth);
+ assert.match(save.headers.get('location'),/saved/);
+ const route=await paidJson('/api/routes',{route_id:'claude_sonnet_56',enabled:true,confirm_tier:true},auth);assert.equal(route.status,200);
+ const path='/setup/tackle-test',form={models:'claude_sonnet_56',test_mode:'vision',consent:'yes'};
+ assert.equal((await paidPost(path,form,{Origin:origin})).status,403);
+ assert.equal((await paidPost(path,form,{...auth,Origin:'https://bad.example'})).status,403);
+ assert.equal((await paidPost(path,{...form,consent:'no'},auth)).status,400);
+ assert.equal((await paidPost(path,form,auth)).status,400);assert.equal(visionCalls,0);
+ assert.equal((await paidPost(path,{models:'claude_sonnet_56'},auth)).status,200);assert.equal(visionCalls,1);
+ assert.match(await (await paidR('/setup',{headers:{cookie}})).text(),/同意付费 · 测试 Sonnet 图片/);
+ const media={mode:'media',model:'auto',prompt:'Synthetic private sample',media:{mime_type:'image/png',data:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3l8AAAAASUVORK5CYII='},consent:true};
+ const siriHeaders={Authorization:'Bearer '+siriToken};
+ assert.equal((await (await paidJson('/api/siri',media,siriHeaders)).json()).ok,false);assert.equal(visionCalls,1);
+ const vision=await paidPost(path,form,auth);assert.match(await vision.text(),/图片内容验证通过/);assert.equal(visionCalls,2);
+ assert.match(await (await paidR('/setup',{headers:{cookie}})).text(),/图片能力：已单独验证/);
+ const auto=await (await paidJson('/api/siri',media,siriHeaders)).json();assert.equal(auto.ok,true);assert.equal(auto.provider,'TackleKey');assert.equal(auto.reply,'synthetic image result');assert.equal(visionCalls,3);
+ const status=await (await paidJson('/api/siri',{mode:'status'},siriHeaders)).json();assert.ok(status.media.models.includes('claude_sonnet_56'));
+ const logs=await (await paidR('/api/monitor',{headers:{cookie}})).json();assert.ok(!JSON.stringify(logs).includes(media.media.data));assert.ok(!JSON.stringify(logs).includes(media.prompt));assert.ok(logs.events.some(e=>e.provider==='TackleKey'&&e.model==='anthropic/claude-sonnet-5.6'));
+ visionRefusal=true;assert.equal((await (await paidJson('/api/siri',media,siriHeaders)).json()).ok,false);assert.equal(visionCalls,4);
+ console.log('Paid Worker Sonnet vision integration passed: separate encrypted capability, owner consent/CSRF, auto image and no replay or payload logging.');
+}finally{await paidMF.dispose()}
