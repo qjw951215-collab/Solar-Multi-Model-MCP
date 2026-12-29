@@ -20,4 +20,4 @@
 
 - /api/quotas is owner-only, private/no-store, and reads only fixed AMD and OpenRouter GET allowance endpoints. The response contains whitelisted numeric quota fields, configuration state and local 24h usage metadata, not provider response bodies, credentials, prompts or answers. Unknown remaining allowance is never estimated from local usage.
 
-- 硅基流动默认只允许已确认的免费路线。按量付费备用必须由所有者明确授权，所有六条共享每日 ¥0.65 和每月 ¥20 本地估算保护上限。日志只记录固定错误类别和必要计量元数据。官方余额未知时不推断，明确被拒绝的请求不计预估生成 Token；未计量的已派发请求继续保守保留预留。普通交叉验证绝不使用付费路线。
+- 公共默认部署只启用由部署者核实的免费路线。按量付费须由所有者明确授权并配置本人独立服务商账户与 API Key，禁止自动充值、未经授权的付费回退或对可能扣费的异常自动重试。部署者可以启用已授权的付费点名、任务路由、Siri 及交叉验证；默认本地保护按配置执行，部分付费备用可共享每日 ¥0.65 与每月 ¥20 的本地估算上限。设置 `SOLAR_LOCAL_QUOTAS=off` 后本地只统计用量，不限制金额、调用次数或 Token；这不绕过服务商官方限额、价格与余额，也不等于永久免费。日志仅记录固定错误类别与必要计量元数据，官方余额未知时不推断，明确拒绝及不确定扣费的请求保持既有保护。
