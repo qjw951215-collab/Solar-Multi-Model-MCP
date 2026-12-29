@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {modelMaker} from '../lib/model-makers.mjs';
 import {routes,routeStatuses} from '../lib/config-schema.mjs';
-import {effectiveTaskRoutes,preferredChoices,taskProfiles} from '../lib/selection.mjs';
+import {effectiveTaskRoutes,preferredChoices,paidFailoverPlan,taskProfiles} from '../lib/selection.mjs';
 import {modelRowVM,sameRowVM,matchesModel,parseTab} from '../web/workspace-state.mjs';
 import {claudeIds} from '../lib/claude.mjs';
 const key='sk-synthetic-only-abcdef';
@@ -11,7 +11,7 @@ test('task preview is the real automatic selection order for every class and ski
  const now=Date.now(),shared={available:true,unlimited:true},health={sf_hy_flash:{last_status:'error',consecutive_failures:1,updated_at:now}};
  const status=routeStatuses(env,health,now,{},shared),profiles=effectiveTaskRoutes(status,now,env);
  for(const p of profiles){
-  const rule=taskProfiles.find(t=>t.id===p.id),actual=preferredChoices(status,now,rule.example,env,rule.voice?{voice:true,quick:true}:{});
+  const rule=taskProfiles.find(t=>t.id===p.id),actual=paidFailoverPlan(preferredChoices(status,now,rule.example,env,rule.voice?{voice:true,quick:true}:{}));
   assert.equal(p.primary?.route_id,actual[0]?.id);assert.equal(p.backup?.route_id,actual[1]?.id);
   assert.ok(![p.primary,p.backup].filter(Boolean).some(v=>status[v.route_id].catalogOnly||!status[v.route_id].ownerEnabled));
  }

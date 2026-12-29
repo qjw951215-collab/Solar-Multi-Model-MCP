@@ -1,6 +1,6 @@
 <div align="center">
 
-# SolarOS 1.1 · 太阳系 AI 助手
+# SolarOS 1.2 · 太阳系 AI 助手
 
 **正式版 · 自托管多模型 MCP · 自带 API Key（BYOK）**
 
@@ -18,17 +18,17 @@ Self-hosted Model Context Protocol gateway · 57 model routes in the base regist
 
 ## 正式版亮点
 
-- **真实模型路由**：独立部署可选原免费路线；三家付费模式按任务本地选模，已验证 Claude 同版本由 TackleKey 主供、AIHubMix 备用，中文及专业场景按任务优先使用硅基流动。旧 route_id 兼容，不将不同模型替代为同一型号。
-- **SolarOS 1.1 控制台**：首页、模型、任务（含 Siri）、余额、历史五个底部菜单，右上角统一设置入口；移动端与桌面端自适应，跟随系统深浅模式；模型 Logo、真实调用关系与客户端标识，空闲不显示调用连线。
+- **真实模型路由**：独立部署可选原免费路线；三家付费模式按任务本地选模：硅基流动与 TackleKey 是主力，明确失败（401/402/404/429）时按顺序切换另一主力，最后才用 AIHubMix。每个供应商最多一次；超时、5xx 或无法确认扣费的异常不自动重复发送。点名模型只使用已验证的同版本备用，AIHubMix 独有型号仍可直接点名。旧 route_id 兼容，不将不同模型替代为同一型号。
+- **SolarOS 1.2 控制台**：首页、模型、任务（含 Siri）、余额、历史五个底部菜单，右上角统一设置入口；移动端与桌面端自适应，跟随系统深浅模式；模型 Logo、真实调用关系与客户端标识，空闲不显示调用连线。
 - **模型管理**：启用即显示在主力，关闭移回备选；配置权限、健康和冷却决定能否实际调用。分组不代表实时推理验证。
 - **额度管理**：付费平台使用统一的紧凑余额卡，展开查看官方快照、核对时间与本地使用量；免费额度独立显示，各自重置倒计时位于卡片详情。未公开的官方剩余额度保持未知；AIHubMix、TackleKey 可选真实账户余额后台同步（默认关闭，需授权核验）；硅基流动保留每日官方快照，无需每天重新部署。
 - **Siri 自适应语音**：网页设定自动或自选主模型与最多三位协同模型；简单问题直接回答，复杂问题可多模型交叉验证，仅输出一份成功回答。可选图片/PDF/短媒体接口需要独立授权、原始供应商配置及确认。
 - **登录与性能**：iPhone Safari 支持系统密码自动填充，Face ID 由系统负责；Worker 可记住登录 30 天。并行统计、轻量额度首屏、增量刷新、按需 Logo 缓存提升弱网体验。
-- **私有安全**：Cloudflare OAuth 2.1 + D1/KV，或 Node.js 24+ / Docker + SQLite；不记录提问、回答或明文 API Key；限流冷却，不自动重试。上游各自的内容处理条款仍适用。
+- **私有安全**：Cloudflare OAuth 2.1 + D1/KV，或 Node.js 24+ / Docker + SQLite；不记录提问、回答或明文 API Key；限流冷却，明确拒绝时才允许上述有限备援。上游各自的内容处理条款仍适用。
 
 <div align="center"><img src="docs/web-panel-preview.jpg" alt="历史网页管理面板示意" width="340"></div>
 
-> 历史面板截图，合成测试数据，仅作调用可视化示意；当前 UI 以 SolarOS 1.1 为准。动态图不是 ChatGPT 内部路由。
+> 历史面板截图，合成测试数据，仅作调用可视化示意；当前 UI 以 SolarOS 1.2 为准。动态图不是 ChatGPT 内部路由。
 
 ## 模型与供应商
 
@@ -117,7 +117,7 @@ npm start
 
 ## English
 
-**SolarOS 1.1** is a private, self-hosted BYOK MCP gateway. The base registry has 57 model routes; a fully authorized consolidation profile has 43 paid routes across SiliconFlow, AIHubMix and TackleKey. Your deployment may differ. Choose your own accounts and credentials; no shared hosted endpoint is provided.
+**SolarOS 1.2** is a private, self-hosted BYOK MCP gateway. The base registry has 57 model routes; a fully authorized consolidation profile has 43 paid routes across SiliconFlow, AIHubMix and TackleKey. Your deployment may differ. Choose your own accounts and credentials; no shared hosted endpoint is provided.
 
 The responsive dashboard supports system light/dark mode, real call topology, model toggles, Siri routing, official balance snapshots with clear timestamps, and iPhone Safari password autofill. Paid inference requires owner authorization; the shipped Worker template uses usage-only local accounting, not a spending cap. No automatic top-ups. Unknown official limits remain unknown.
 

@@ -50,6 +50,9 @@
 | `orca_deepseek` | AIHubMix | `deepseek-v4.1-flash-1214` | — |
 | `gpt_oss_20b` | TackleKey | `openai/gpt-oss-20b` | — |
 
+## 付费自动主备策略
+自动选模保留任务分工，先尝试符合任务的硅基流动或 TackleKey，再尝试另一家可用主力，最后才尝试已验证且就绪的 AIHubMix。每个供应商最多一次，只有明确拒绝（401、402、404、429）可继续；超时、5xx、内容过滤或响应异常不重发，避免重复计费。点名模型不偷偷换其他型号；未钉住供应商的已验证同版本可在拒绝后改用 AIHubMix。AIHubMix 独有型号仍可点名，显式交叉验证维持独立来源。媒体、禁用、冷却、未验证目录或余额保护均保持原规则。
+
 ## 基础注册表与原始备用线路（57 条）
 
 57 条固定 route_id（包含多个提供商的独立路线），不意味着全部已启用或永久免费。默认 MCP_ENABLED_TIERS=stable，MCP_LEGACY_PER_MODEL_TOOLS=false；分级不等于实时可用。
