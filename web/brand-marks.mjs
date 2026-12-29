@@ -9,9 +9,10 @@ const providers={
  groq:"groq","groq 免费层":"groq",cloudflare:"cloudflare","cloudflare workers ai":"cloudflare",
  openrouter:"openrouter","openrouter 免费模型":"openrouter",
  amd:"amd","amd radeon cloud":"amd",nvidia:"nvidia","nvidia nim":"nvidia",
- aihubmix:"aihubmix",orcarouter:"orcarouter"
+ tacklekey:"tacklekey",aihubmix:"aihubmix",orcarouter:"orcarouter"
 };
 const routeFamilies={
+ claude_opus_56:"claude",claude_sonnet_56:"claude",claude_fable_52:"claude",claude_haiku_55:"claude",
  gemini:"gemini",gemini_helium:"gemini",gemini_hydrogen:"gemini",doubao:"coze",
  deepseek:"deepseek",orca_deepseek:"deepseek",sf_deepseek:"deepseek",sf_deepseek_pro:"deepseek",
  amd_qwen4:"qwen",amd_qwen_flash:"qwen",cf_qwen_coder:"qwen",qwen_38:"qwen",sf_qwen:"qwen",sf_qwen3_8b:"qwen",
@@ -29,7 +30,7 @@ const known=(obj,key)=>Object.hasOwn(obj,key)?obj[key]:null;
 export function providerMark(provider){return known(providers,String(provider??"").toLowerCase().trim())}
 export function modelMark(route,provider){return known(routeFamilies,String(route??"").replace(/_ask$/,""))??providerMark(provider)}
 export function clientMark(family){return known(clients,family)}
-export function brandUri(key){return key&&Object.hasOwn(brandAssets,key)?brandAssets[key].uri:null}
+export function brandUri(key){if(key==="tacklekey")return "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiI+PHJlY3Qgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIiByeD0iOCIgZmlsbD0iIzE3NTZiZCIvPjxwYXRoIGQ9Ik00IDloMTFtLTUuNSAwdjE1TTE4IDh2MTZtMC03IDktOW0tOSA3IDkgOSIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIyLjgiIGZpbGw9Im5vbmUiLz48L3N2Zz4=";return key&&Object.hasOwn(brandAssets,key)?brandAssets[key].uri:null}
 export function brandInitials(key,label=""){
  if(key==="orcarouter")return "OR";
  const str=String(label??"").trim();
