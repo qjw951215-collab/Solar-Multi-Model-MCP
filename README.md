@@ -16,7 +16,7 @@ Self-hosted Model Context Protocol gateway · 57 model routes in the base regist
 
 > **本项目仅提供源码和部署指南，不提供共享服务器、账户或 API Key。** 每位使用者独立部署，使用自己的密钥和额度。新部署的付费授权默认关闭；已授权付费线路可能产生真实费用，不自动充值。
 
-## 新手快速开始（无需编程）
+## 公开自助部署 · 使用自己的 API（无需编程）
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/qjw951215-collab/Solar-Multi-Model-MCP)
 
@@ -25,6 +25,17 @@ Self-hosted Model Context Protocol gateway · 57 model routes in the base regist
 3. 打开属于自己的 `https://你的域名/monitor`，登录后在 `/setup` 添加自己的模型 API Key。
 
 [三步图文式操作说明](docs/CLOUDFLARE.md) · [接入 ChatGPT](docs/CHATGPT.md) · [本地 Node/Docker](docs/LOCAL.md)
+
+**公开版与个人私有实例是什么关系？**
+
+| | 公开自助部署（新用户） | 已存在的独立维护实例（维护者） |
+| --- | --- | --- |
+| 源码 | 同一公开源码，按需自行部署 | 同一核心源码 |
+| 服务器、网址、D1 / KV | 完全属于部署者自己的 Cloudflare 账户 | 单独的私有基础设施，不在本仓库分发 |
+| 模型密钥、额度 | 部署者自己配置、自己承担费用 | 独立账户和私有密钥，不会供公开用户调用 |
+| 部署方式 | 官方按钮 / `npm run deploy` | 现有自定义维护流程（`npm run deploy:worker`） |
+
+本仓库只提供公共源码和部署工具。公开部署不会连接、访问或消费维护者的账户和额度。公共仓库中不提供任何个人服务 URL、密钥、资源 ID 或共享账户。
 
 免费服务器不等于免费模型；没有第三方模型账户或授权时，仅可查看控制台，不保证所有模型可以调用。无需付费 AI 会员部署，具体 MCP 客户端功能以该客户端支持范围为准。
 
