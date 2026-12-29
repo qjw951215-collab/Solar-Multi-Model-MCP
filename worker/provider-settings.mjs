@@ -185,12 +185,13 @@ async function testAggregatorModels(env,provider,ids,fetcher){
  for(const id of ids){
   const result=await a.chat({id,key,prompt:'Reply exactly OK.',maxTokens:128,fetcher,timeoutMs:20000});
   const ok=!result.error&&typeof result.answer==='string'&&(provider==='tacklekey'?/^OK[.]?$/i.test(result.answer.trim()):result.answer.trim().toUpperCase()==='OK');
-  results.push({id,model:a.models[id],ok,usage:result.usage??null,error:ok?null:result.error??'未收到预期短答'});
-  if([401,402,403,429].includes(result.httpStatus)&&provider==='tacklekey'||result.httpStatus===402)break;
+  results.push({id,model:a.models[id],ok,usage:result.usage??null,httpStatus:result.httpStatus,error:ok?null:result.error??'未收到预期短答'});
+  if(([401,402,429].includes(result.httpStatus)||!isClaude(id)&&result.httpStatus===403)&&provider==='tacklekey'||result.httpStatus===402)break;
  }
  const fresh=await loadProviderSettings(env),current=fresh.settings[provider];
  if(!a.configured(fresh.env)||fresh.env[a.key]!==key||!current)return {ok:false,reason:'settings_changed',results};
- const previously=new Set(current.value.verified??[]),verified=[...new Set([...previously,...results.filter(x=>x.ok).map(x=>x.id)])];
+ const denied=new Set(results.filter(x=>isClaude(x.id)&&x.httpStatus===403).map(x=>x.id));
+ const previously=new Set(current.value.verified??[]),verified=[...new Set([...[...previously].filter(id=>!denied.has(id)),...results.filter(x=>x.ok).map(x=>x.id)])];
  const value={...current.value,verified},sealed=await seal(env,provider,value);
  const saved=await env.DB.prepare('UPDATE solar_provider_settings SET iv=?,ciphertext=?,updated_at=? WHERE provider=? AND updated_at=?').bind(sealed.iv,sealed.ciphertext,Date.now(),provider,current.updatedAt).run();
  if(Number(saved.meta?.changes??saved.changes??0)!==1)return {ok:false,reason:'settings_changed',results};
