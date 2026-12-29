@@ -23,10 +23,14 @@ const login=renderLoginPage({rememberDays:1,allowRemember:false});
 const setup=html('模型配置','<h1>Solar MCP · 模型配置</h1><p><a href="/monitor">返回太阳系监控</a></p><p>在你自己的服务器 .env 或 Secret 管理器中设置 API Key。网页不会显示、接收或存储模型密钥。</p><pre>GEMINI_API_KEY / GEMINI_FREE_TIER_CONFIRMED\nARK_API_KEY / ARK_FREE_ONLY_CONFIRMED\nOPENROUTER_API_KEY / OPENROUTER_EXPANDED_FREE_CONFIRMED\nAMD_API_KEY / AMD_FREE_TIER_CONFIRMED\nNVIDIA_TRIAL_TERMS_CONFIRMED\nNVIDIA_API_KEY / NVIDIA_DIRECT_FREE_CONFIRMED\nZAI_API_KEY / ZAI_FREE_TIER_CONFIRMED\nGROQ_API_KEY / GROQ_FREE_TIER_CONFIRMED\nCLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN / CLOUDFLARE_FREE_TIER_CONFIRMED</pre><p>确认各提供商免费额度后再启用；重启服务。OpenRouter 必须使用 0 美元限额。调用 models_status 查看配置，默认只启用 stable 路由；设置 MCP_ENABLED_TIERS=all 才允许所有分级。</p><form method="post" action="/logout"><button>退出登录</button></form>');
 const assets={'/app.js':['dist/app.js','text/javascript; charset=utf-8'],'/app.css':['dist/app.css','text/css; charset=utf-8']};
 async function bodyOf(req,limit=65536){let size=0;const chunks=[];for await(const c of req){size+=c.length;if(size>limit)throw Error('body too large');chunks.push(c)}return Buffer.concat(chunks)}
+const paidSetup=html('付费模型配置','<h1>Solar MCP · 付费接口</h1><p>仅使用硅基流动、TackleKey 和 AIHubMix。密钥在本地环境或密钥管理器中配置。使用逗号分隔已验证的路由编号，不要填写密钥到网页。</p><pre>SILICONFLOW_API_KEY / SILICONFLOW_PAID_CONFIRMED / SILICONFLOW_FREE_CONFIRMED（兼容开关）<br>TACKLEKEY_API_KEY / TACKLEKEY_CONFIRMED / TACKLEKEY_VERIFIED_IDS<br>AIHUBMIX_API_KEY / AIHUBMIX_CONFIRMED / AIHUBMIX_VERIFIED_IDS</pre><a href="/monitor">返回监控</a>');
 export function makeServer(config=process.env,{fetcher=fetch,DB:providedDB}={}){
  const token=config.MCP_ACCESS_TOKEN?.trim();
  if(!validAccessToken(config))throw Error('Set your own MCP_ACCESS_TOKEN (at least 32 random characters).');
- const owned=providedDB?null:createDB(config.DB_PATH),env={...config,DB:providedDB??owned.DB};
+ const owned=providedDB?null:createDB(config.DB_PATH),env={...(config===process.env?{SOLAR_PAID_ONLY:"true",SOLAR_SF_PRIORITY:"paid"}:{}),...config,DB:providedDB??owned.DB};
+ for(const key of ['AIHUBMIX_VERIFIED_IDS','TACKLEKEY_VERIFIED_IDS']){
+  if(typeof env[key]==='string')env[key]=env[key].split(',').map(id=>id.trim()).filter(Boolean);
+ }
  // A browser session is signed and expires on the server, independent of Cookie Max-Age.
  const ttl=86400000, sign=exp=>createHmac('sha256',token).update('solar-mcp-web-session-v2:'+exp).digest('hex');
  const flags='Path=/; HttpOnly; SameSite=Strict'+(config.COOKIE_SECURE==='true'?'; Secure':'');
@@ -105,7 +109,7 @@ export function makeServer(config=process.env,{fetcher=fetch,DB:providedDB}={}){
    if(method!=='GET')return respond(405,'GET required');
    if(path==='/'||path==='/monitor'||path==='/setup'){
      if(!browserAuth)return respond(200,login,{'Content-Type':'text/html; charset=utf-8'});
-     return respond(200,path==='/setup'?setup:await readFile(localFile('dist/index.html')),{'Content-Type':'text/html; charset=utf-8',...(path==='/setup'?{}:{'Content-Security-Policy':dashboardPolicy(headers['Content-Security-Policy'])})});
+     return respond(200,path==='/setup'?(env.SOLAR_PAID_ONLY==='true'?paidSetup:setup):await readFile(localFile('dist/index.html')),{'Content-Type':'text/html; charset=utf-8',...(path==='/setup'?{}:{'Content-Security-Policy':dashboardPolicy(headers['Content-Security-Policy'])})});
    }
    if(fingerprintedAsset(path)&&browserAuth){try{return respond(200,await readFile(localFile('dist'+path)),{'Content-Type':assetContentType(path),'Cache-Control':immutableAssetCache})}catch{return respond(404,'Not found')}}
    if(Object.hasOwn(assets,path)&&browserAuth){const [file,type]=assets[path];return respond(200,await readFile(localFile(file)),{'Content-Type':type})}
