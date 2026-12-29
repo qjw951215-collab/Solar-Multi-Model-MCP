@@ -36,3 +36,19 @@ test("SolarOS 1.6 public docs and web entry points have no retired native-client
  for(const path of ["README.md","web/index.html","lib/web-login.mjs","web/solar.tsx"])assert.match(read(path),/SolarOS 1\.6/,path);
  assert.match(read("README.md"),/iPhone Safari/);assert.match(read("README.md"),/Face ID/);assert.match(read("README.md"),/docs\/SIRI\.md/);
 });
+
+test("new user homepage and client compatibility guide link to real local docs",()=>{
+  for(const filename of ["README.md","docs/CLIENTS.md"]){
+    for(const m of read(filename).matchAll(/\]\(([^)\s]+)\)/g)){
+      const target=m[1].split("#")[0];
+      if(!target || /^[a-z]+:/i.test(target)) continue;
+      assert.ok(existsSync(new URL(target,new URL("../"+filename,import.meta.url))),filename+" -> "+target);
+    }
+  }
+  const home=read("README.md"), guide=read("docs/CLIENTS.md");
+  assert.match(home,/https:\/\/deploy\.workers\.cloudflare\.com\/\?url=https:\/\/github\.com\/qjw951215-collab\/Solar-Multi-Model-MCP/);
+  assert.match(home,/docs\/CLIENTS\.md/);
+  assert.match(guide,/待实测/);
+  assert.match(guide,/普通免费聊天/);
+  assert.match(guide,/DCR/);
+});

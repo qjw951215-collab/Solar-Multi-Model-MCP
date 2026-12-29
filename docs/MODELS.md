@@ -74,7 +74,7 @@
 | [OrcaRouter](https://www.orcarouter.ai/console/token) | ORCAROUTER_API_KEY | ORCAROUTER_FREE_TIER_CONFIRMED=true；零美元余额且不绑定支付方式、仅允许固定 -free 型号，禁用付费工具，目录动态核实，并校验响应中官方 cost_usd 为零及正确模型。 |
 | [OpenRouter](https://openrouter.ai/settings/keys) | OPENROUTER_API_KEY | OPENROUTER_EXPANDED_FREE_CONFIRMED=true，key 限额严格 $0；NVIDIA 另设 NVIDIA_TRIAL_TERMS_CONFIRMED=true（自行核实同意条款） |
 | [NVIDIA NIM](https://build.nvidia.com/nvidia/nemotron-3.5-bolt-e4b) | NVIDIA_API_KEY | NVIDIA_DIRECT_FREE_CONFIRMED=true；免费的 Developer Program 会员仅本人非生产开发评估。使用官方免费端点，禁止付费、共享、敏感资料。 |
-| [硅基流动 SiliconFlow](https://cloud.siliconflow.cn/me/account/ak) | SILICONFLOW_API_KEY | SILICONFLOW_FREE_CONFIRMED=true（确认 Qwen3 8B、GLM Z1 9B、混元翻译 7B 免费）；SILICONFLOW_PAID_CONFIRMED=false 默认关闭。点名付费需明确授权，MCP 点名不设本地金额上限。Worker 已配置 SOLAR_LOCAL_QUOTAS=off，Siri 备用和后台测试同样无本地消费上限；官方余额未知时不猜测。 |
+| [硅基流动 SiliconFlow](https://cloud.siliconflow.cn/me/account/ak) | SILICONFLOW_API_KEY | SILICONFLOW_FREE_CONFIRMED=true（确认 Qwen3 8B、GLM Z1 9B、混元翻译 7B 免费）；SILICONFLOW_PAID_CONFIRMED=false 默认关闭。点名付费需明确授权，MCP 点名不设本地金额上限。公开部署默认保留本地保护；维护实例若自行配置 SOLAR_LOCAL_QUOTAS=off，Siri 备用和后台测试同样无本地消费上限；官方余额未知时不猜测。 |
 | [Z.ai](https://z.ai/manage-apikey/apikey-list) | ZAI_API_KEY | ZAI_FREE_TIER_CONFIRMED=true（固定免费模型、关闭自动充值） |
 | [Groq](https://console.groq.com/keys) | GROQ_API_KEY | GROQ_FREE_TIER_CONFIRMED=true（Free 计划，不升级） |
 | [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/get-started/rest-api/) | CLOUDFLARE_ACCOUNT_ID、CLOUDFLARE_API_TOKEN | CLOUDFLARE_FREE_TIER_CONFIRMED=true；确认 Workers Free 当前套餐为 $0，每日共享 10000 Neurons。只用限定账户的 Workers AI API token，不绑定卡、不开通付费计划。 |

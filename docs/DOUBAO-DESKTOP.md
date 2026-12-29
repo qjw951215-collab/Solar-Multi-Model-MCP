@@ -27,7 +27,7 @@
 请为我在豆包工作电脑版（Windows/macOS）安装私人 Solar Multi-Model MCP 当前版。官方网站/仓库：https://github.com/qjw951215-collab/Solar-Multi-Model-MCP 。请读取 docs/DOUBAO-DESKTOP.md 和 docs/AI-DEPLOY.md。
 如果已部署，复用我自己的 HTTPS /mcp 地址，不重置密钥、口令或数据库，不重部署；如果未部署，按照 AI-DEPLOY.md 为我在自己的 Cloudflare Workers Free 账户完成独立服务和监控网页。不绑卡、不充值、不升级、不使用作者实例、不调用付费 OpenAI API。
 在豆包工作「连接器」添加仅本人使用的远程 Streamable HTTP MCP，名称 Solar MCP，服务器 URL 为 https://your-solar.example/mcp（请先让我核对真实地址）。优先标准 MCP OAuth + DCR + PKCE，不在配置或聊天里硬编码任何真实凭证，不发布到商店。如果当前自定义连接器不支持 OAuth，按豆包开放平台的个人标准协议插件文档，使用「创建插件与工作台」或官方 Doubao Dev CLI dbx，创建个人 personal 标准 MCP 插件并安装到当前账号，不创建小程序 App。保留其他连接器。需要我登录、输入访问口令或批准 OAuth 时，请打开正确域名的安全页面交我操作。
-先验证 tools/list、models_status(include_disabled:true)（只读，无模型推理）；应发现 3 个核心工具、48 个固定模型/提供商入口。不能把未配置模型冒充可用。仅在我明确同意后，对我指定的已确认免费模型发起一次非敏感合成测试（例如 2+2 只答数字），在自己的 /monitor 核对真实记录，报告精确模型、提供商、调用结果及可获知费用。不自动重试、回退付费或共享密钥。
+先验证 tools/list、models_status(include_disabled:true)（只读，无模型推理）；应发现 3 个核心工具、57 个固定模型/提供商入口。不能把未配置模型冒充可用。仅在我明确同意后，对我指定的已确认免费模型发起一次非敏感合成测试（例如 2+2 只答数字），在自己的 /monitor 核对真实记录，报告精确模型、提供商、调用结果及可获知费用。不自动重试、回退付费或共享密钥。
 如果豆包当前版本不支持该远程 OAuth 授权方式，报告实际失败步骤及限制；不要关闭鉴权或改用别人的账户。最后交付连接状态、实际验收结果和我的 /monitor、/setup 链接。不要承诺手机端支持，除非确实完成实机验证。
 ~~~
 
@@ -55,7 +55,7 @@ dbx upload
 | OAuth | 自己部署的域名，无需在聊天发送密钥 |
 | tools/list | 3 个核心工具（ask_model、cross_check、models_status） |
 | models_status | 配置/启用状态；非真实推理可用性 |
-| models_status(include_disabled:true) | 全部 48 条路由，含分级、冷却和配置状态 |
+| models_status(include_disabled:true) | 全部 57 条路由，含分级、冷却和配置状态 |
 | 真实调用（明确授权后） | 指定模型返回；/monitor 记录真实提供商、耗时和已报告 Token |
 | /monitor 的免费额度 | AMD 实际点数、OpenRouter 剩余次数；其他显示已核实上限或官方额度入口，未知不猜测 |
 
