@@ -19,7 +19,7 @@
 - 复杂问题最多 4 个不同模型：至多 3 个独立候选并发，最后由主模型综合；优先不同供应商，必要时选择同供应商的不同模型。根据健康、每日余额、确认项和启用状态裁减，不凑数。
 - 可选 `"depth":"quick"` 仅用一个模型，`"depth":"deep"` 启用最多四个；不填即自适应。旧 `cross_check` 在语音模式下也自适应；明确指定两个 targets 时保留其范围。
 - 模型只发一次推理请求；没有自动重试。候选阶段单次上游约 6.5 秒，主模型约 7 秒，实际还包含网络、存储与调度时间。过滤失败结果，只朗读一份答案；全部失败时只返回一句自然提示，细节留在后台元数据。
-- 不使用 AMD/NVIDIA 官方开发试用进行日常 Siri；Google 直连接口有地区限制；经验证的同型号聚合路线独立授权。新部署不默认授权任何付费服务，已明确授权的付费线路可参与语音，按量计费；本地预算是否生效由部署配置决定。当前 Worker 模板只计量，不设本地上限。媒体模式保持原始独立接口，不走文本聚合迁移或付费备用。
+- 不使用 AMD/NVIDIA 官方开发试用进行日常 Siri；Google 直连接口有地区限制；经验证的同型号聚合路线独立授权。新部署不默认授权任何付费服务，已明确授权的付费线路可参与语音，按量计费；本地预算是否生效由部署配置决定。当前 Worker 模板只计量，不设本地上限。媒体模式只接受明确同意的文件，自动图片选择在发送前确定一个符合媒体能力的接口；失败不重发、不换供应商。
 
 旧兼容模式：`{"mode":"ask","model":"gemini","prompt":"非敏感问题"}` 固定单模型；关闭 voice 开关时 `cross_check` 保留两个不同 stable 提供商的原输出，不影响普通 MCP 三个工具规则。可通过 `SIRI_CROSS_CHECK_TARGETS` 配置旧版默认两条 stable 路线。 `{"mode":"status"}` 只读查询，不调用推理。
 
@@ -33,7 +33,7 @@
 ```json
 {
   "mode": "media",
-  "model": "cf_llama4",
+  "model": "auto",
   "prompt": "描述这张图片",
   "media": {
     "mime_type": "image/jpeg",
@@ -43,10 +43,16 @@
 }
 ```
 
-- 图片：JPEG 或 PNG，最长边不超过 2048 像素，默认 `cf_llama4`（Cloudflare Llama 4 Scout），也可明确选 `gemini`。
+- 图片：JPEG 或 PNG，最长边不超过 2048 像素，使用 `model: "auto"` 或省略 model，发送前按健康、已验证媒体能力和预算选一个模型。付费模式优先 TackleKey 的已验证 Sonnet 5.6、Nemotron Super VL，再考虑 AIHubMix 的已验证 Sonnet、Gemini、Llama；独立免费部署保留 Llama Scout 与 Gemini。明确点名时不会自动切换不同模型。
 - PDF：`model: "gemini"`、`mime_type: "application/pdf"`，选择 PDF 文件后 Base64 编码；默认分析完整可传输的小 PDF，不把 PDF 假装成文本。
 - 短音频：`audio/mpeg`、`audio/mp4` 或 `audio/wav`；短视频：`video/mp4`；都用 `gemini`。媒体最多一个 512 KiB 文件，仅内联数据，不接受远程链接或持久化上传。较大 PDF 可先拆分、图片可先压缩；长媒体应另行设计分段流程。
 - `consent: true` 必须由用户实际选择同意后设置。不得在共享快捷指令硬编码私人口令。后续同样读取 reply 并朗读。
-- Gemini 先用官方免费 [countTokens](https://aistudio.google.com/docs/tokens) 预估输入（非推理），预留余量、再原子检查本地预算；失败不发推理。Cloudflare 图片使用保守预留；所有媒体请求共享既有路线预算/冷却，不开启付费，不自动换供应商。官方模型支持情况：[Gemini Flash-Lite](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite)、[Llama 4 Scout](https://developers.cloudflare.com/workers-ai/models/llama-4-scout-17b-16e-instruct/)。
+- 独立免费 Gemini 先用官方免费 [countTokens](https://aistudio.google.com/docs/tokens) 预估输入（非推理），预留余量、再原子检查本地预算；失败不发推理。Cloudflare 图片使用保守预留；付费媒体使用本地保守预留，不额外发送文件到 Token 预检接口；所有媒体请求共享既有路线预算/冷却，已授权的付费调用可能扣费且绝不自动换供应商。官方模型支持情况：[Gemini Flash-Lite](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite)、[Llama 4 Scout](https://developers.cloudflare.com/workers-ai/models/llama-4-scout-17b-16e-instruct/)。
 
 验证：Node 与 Workers 的模拟集成测试覆盖单模型 / 多模型、媒体传输、Token 预检、权限、边界和元数据脱敏。部署后需在自己的 iPhone 用无敏感信息的图片和 PDF 真机测试；模拟通过不等同于上游媒体接口实时可用。
+
+### Claude Sonnet 5.6 图片能力独立验证（仅已授权付费部署）
+
+[Anthropic 官方](https://platform.claude.com/docs/en/models/sonnet-5-6/overview)说明模型可输入文字和图片；[AIHubMix 的发布说明](https://aihubmix.com/blog/claude-sonnet-5-6-is-live-what-changed-and-who-should-upgrade)提供其平台能力资料。模型声明不证明当前账户的精确代理线路已通过图片测试。
+
+只有已有同款文字验证、且该提供商独立图片测试成功后，才启用 Sonnet 图片输入。登录私有设置页 `/setup`，展开对应平台的「同型号测试与迁移」，点按「同意付费 · 测试 Sonnet 图片」；管理端沿用已登录的同源 POST（`/setup/tackle-test` 或 `/setup/aihub-test`，表单字段 `models=claude_sonnet_56&test_mode=vision&consent=yes`）。每次需所有者明确同意，固定合成双色图片、一次请求、1024 输出 Token 上限，可能扣费；不发送用户文件、不记录回答、没有自动重试。正确识别图片内容和精确型号后，在加密供应商配置中保存该能力；更换密钥或图片复测失败会撤销。环境变量自部署方案仅在自行真实验证之后设置 `TACKLEKEY_SONNET_VISION_VERIFIED=true` 或 `AIHUBMIX_SONNET_VISION_VERIFIED=true`，同时保留该模型文字验证 ID。不应将密钥或真实图片贴到公开 issue、README 或聊天中。

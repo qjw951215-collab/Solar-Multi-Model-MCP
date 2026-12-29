@@ -405,7 +405,7 @@ function Details({children,close}:{children:React.ReactNode;close:()=>void}){
 }
 const dateFormat=new Intl.DateTimeFormat("zh-CN",{month:"2-digit",day:"2-digit"});
 const stamp=(v:number)=>dateFormat.format(v)+" "+clock(v);
-const MonitorFooter=memo(function MonitorFooter({store}:{store:ReturnType<typeof createMonitorClock>}){const now=useSyncExternalStore(store.subscribe,store.get);return <footer><span className="footer-brand">SolarOS 1.2 · 正式版</span>不记录提问和回答 {now?" · "+clock(now):""}</footer>});
+const MonitorFooter=memo(function MonitorFooter({store}:{store:ReturnType<typeof createMonitorClock>}){const now=useSyncExternalStore(store.subscribe,store.get);return <footer><span className="footer-brand">SolarOS 1.3 · 正式版</span>不记录提问和回答 {now?" · "+clock(now):""}</footer>});
 type ModelRowProps={m:Model;vm:ReturnType<typeof modelRowVM>;selected:boolean;lit:boolean;pending:boolean;choose:(id:string)=>void;toggle:(m:Model)=>Promise<void>};
 const ModelRow=memo(function ModelRow({m,vm,selected,lit,pending,choose,toggle}:ModelRowProps){return <div><div className="model-row"><button className="model" onClick={()=>choose(vm.tool)} aria-pressed={selected}><BrandBadge provider={vm.provider} route={vm.tool} lit={lit} lazy/><span><b>{vm.name}</b><small>{vm.maker} · API {providerTitle(vm.provider)}</small><span className={"model-state "+vm.tone}>{vm.state}{vm.warning?" · 预算将尽":""} · {vm.paid?"付费":"免费"}</span></span><span className="chevron">›</span></button>{vm.ownerEnabled!==undefined&&<button className={"model-switch "+(vm.ownerEnabled?"on":"")+(vm.ownerEnabled&&!vm.configured?" waiting":"")} role="switch" aria-checked={vm.ownerEnabled} aria-label={(vm.ownerEnabled?"关闭 ":"启用 ")+vm.name} disabled={pending} onClick={()=>void toggle(m)}><span/></button>}</div></div>},(a,b)=>a.selected===b.selected&&a.lit===b.lit&&a.pending===b.pending&&a.choose===b.choose&&a.toggle===b.toggle&&a.m.enabledByTier===b.m.enabledByTier&&a.m.tier===b.m.tier&&sameRowVM(a.vm,b.vm));
 const emptyModels:Model[]=[],emptyEvents:Event[]=[];
@@ -558,7 +558,7 @@ export default function Solar(){
  const connText=error?"连接异常":paused?"已暂停":data?"实时连接":"连接中";
  return <main className="solar">
  <header className="hero-head">
-  <h1><span className="logo" aria-hidden="true"/><span className="brand-text">SolarOS<small>1.2</small></span></h1>
+  <h1><span className="logo" aria-hidden="true"/><span className="brand-text">SolarOS<small>1.3</small></span></h1>
   <div className="controls">
    <button className="signal" aria-label={paused?"继续自动刷新":"暂停自动刷新"} title={paused?"继续自动刷新":"暂停自动刷新"} onClick={()=>setPaused(v=>!v)}>
     <i className={online&&!paused?"green":""}/>{online&&!paused?"在线":connText}<Icon id={paused?"play":"pause"}/>
@@ -627,7 +627,7 @@ export default function Solar(){
   {toggleError&&<p className="alert" role="alert">{toggleError}</p>}
  </Details>}
  {tab==="settings"&&<section className="page-panel settings-grid">
- <PageHeading title="设置" description="连接、供应商与账户安全 · SolarOS 1.2"/><div className="settings-section-title"><SectionHeading title="连接"/></div>
+ <PageHeading title="设置" description="连接、供应商与账户安全 · SolarOS 1.3"/><div className="settings-section-title"><SectionHeading title="连接"/></div>
  <div className="surface settings-card"><h3>MCP 连接地址</h3><p>复制到支持 MCP 的客户端。</p><code>{location.origin}/mcp</code><button onClick={()=>void copyEndpoint()}>{copyState||"复制地址"}</button></div>
  <div className="settings-section-title"><SectionHeading title="API 供应商" action={<a href="/setup">管理 ›</a>}/></div><Surface className="provider-list">{providers.map(p=>{const rows=models.filter(m=>m.provider===p);return <a className="provider-row" href="/setup" key={p}><BrandBadge provider={p}/><div><b>{p}</b><small>{rows.length} 款模型 · {rows.filter(m=>m.ownerEnabled).length} 款已启用</small></div><Status tone={rows.some(m=>m.keyConfigured)?"success":"neutral"}>{rows.some(m=>m.keyConfigured)?"已配置":"待配置"}</Status><span className="chevron">›</span></a>})}<p><a href="/setup">打开 API 密钥管理 ›</a></p></Surface><div className="settings-section-title"><SectionHeading title="外观"/></div>
  <div className="surface settings-card"><h3>界面外观</h3><p>自动跟随 iPhone 或电脑的系统浅色 / 深色模式，无需手动刷新。</p><span className="status-label">跟随系统</span></div>

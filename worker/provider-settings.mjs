@@ -1,3 +1,5 @@
+import {sonnetVisionVerified} from '../lib/siri-media.mjs';
+import {imageFixture,visionQuestion,matchesVisionAnswer} from './vision-fixture.mjs';
 import {isClaude} from '../lib/claude.mjs';
 import {hubPaid,hubModels,hubConfigured,validHubKey,hubChat} from '../lib/aihubmix.mjs';
 import {tackleActive,tackleModels,tackleConfigured,validTackleKey,tackleChat} from '../lib/tacklekey.mjs';
@@ -52,8 +54,9 @@ function validateRecord(id,value){
  if(value.confirmed!==undefined&&typeof value.confirmed!=='boolean')throw Error('invalid_record');
  if(value.paid!==undefined&&(id!=='siliconflow'||typeof value.paid!=='boolean'))throw Error('invalid_record');
  if(value.verified!==undefined&&(!aggregatorId(id)||!Array.isArray(value.verified)||value.verified.some(x=>!Object.hasOwn(aggregation[id].models,x))||new Set(value.verified).size!==value.verified.length))throw Error('invalid_record');
+ if(value.visionVerified!==undefined&&(!aggregatorId(id)||typeof value.visionVerified!=='boolean'))throw Error('invalid_record');
  if(value.nvidia!==undefined&&(id!=='openrouter'||typeof value.nvidia!=='boolean'))throw Error('invalid_record');
- for(const k of Object.keys(value))if(!['enabled','key','account','confirmed','nvidia','paid','verified'].includes(k))throw Error('invalid_record');
+ for(const k of Object.keys(value))if(!['enabled','key','account','confirmed','nvidia','paid','verified','visionVerified'].includes(k))throw Error('invalid_record');
  return value;
 }
 async function open(env,id,row){
@@ -106,7 +109,7 @@ export async function loadProviderSettings(env){
    if(!value.enabled)for(const flag of d.flags)merged[flag]='false';
    else if(value.confirmed===true){
     for(const flag of d.flags)merged[flag]='true';
-    if(aggregatorId(id))merged[aggregation[id].verified]=value.verified??[];
+    if(aggregatorId(id)){merged[aggregation[id].verified]=value.verified??[];merged[id.toUpperCase()+'_SONNET_VISION_VERIFIED']=value.visionVerified===true?'true':'false';}
     if(id==='siliconflow')merged.SILICONFLOW_PAID_CONFIRMED=value.paid===true?'true':'false';
     if(id==='ark')merged.ARK_FREE_ONLY_CONFIRMED='false'; // require the 400k hard limit
     if(id==='openrouter')merged.NVIDIA_TRIAL_TERMS_CONFIRMED=value.nvidia===true?'true':'false';
@@ -128,6 +131,7 @@ export function publicProviderStatus(state){
    enabled:aggregatorId(id)?aggregation[id].configured(state.env):models.some(k=>statuses[k].ready===true),managed:!!setting,corrupt:setting?.corrupt===true,updatedAt:setting?.updatedAt??null,
    paid:id==='siliconflow'&&state.env.SILICONFLOW_PAID_CONFIRMED==='true',
    nvidia:id==='openrouter'&&state.env.NVIDIA_TRIAL_TERMS_CONFIRMED==='true',
+   visionVerified:aggregatorId(id)?sonnetVisionVerified(state.env,id):undefined,
    verified:aggregatorId(id)?(state.env[aggregation[id].verified]??[]).filter(k=>!paidOnly||id!=="aihubmix"||hubPaid(k)):undefined,models:models.map(k=>({name:extraFreeModels[k]?.label??({gemini:'Gemini 3.5 Flash-Lite',doubao:'豆包 Coze-2.2-Turbo',deepseek:'DeepSeek V4.1 Flash'})[k],configured:statuses[k].configured,ready:statuses[k].ready}))};
  });
 }
@@ -150,7 +154,7 @@ export async function applyProviderChange(env,form){
   if(corrupt&&d.account&&!account)return {ok:false,reason:'invalid_account'};
   if(supplied&&(!validKey(supplied)||(id==='amd'&&!validAMDKey(supplied))||(id==='nim'&&!validNVIDIAKey(supplied))))return {ok:false,reason:'invalid_key'};
   if(account&&(!d.account||!validAccount(account)))return {ok:false,reason:'invalid_account'};
-  if(supplied){if(aggregatorId(id)&&supplied!==updated.key)updated.verified=[];updated.key=supplied;}
+  if(supplied){if(aggregatorId(id)&&supplied!==updated.key){updated.verified=[];updated.visionVerified=false;}updated.key=supplied;}
   if(d.account&&account)updated.account=account;
   if(!validKey(updated.key??env[d.key]))return {ok:false,reason:'missing_key'};
   if(id==='nim'&&!validNVIDIAKey(updated.key??env[d.key]))return {ok:false,reason:'invalid_key'};
@@ -193,7 +197,7 @@ async function testAggregatorModels(env,provider,ids,fetcher){
  if(!a.configured(fresh.env)||fresh.env[a.key]!==key||!current)return {ok:false,reason:'settings_changed',results};
  const denied=new Set(results.filter(x=>isClaude(x.id)&&x.httpStatus===403).map(x=>x.id));
  const previously=new Set(current.value.verified??[]),verified=[...new Set([...[...previously].filter(id=>!denied.has(id)),...results.filter(x=>x.ok).map(x=>x.id)])];
- const value={...current.value,verified},sealed=await seal(env,provider,value);
+ const value={...current.value,verified,...(denied.has('claude_sonnet_56')?{visionVerified:false}:{})},sealed=await seal(env,provider,value);
  const saved=await env.DB.prepare('UPDATE solar_provider_settings SET iv=?,ciphertext=?,updated_at=? WHERE provider=? AND updated_at=?').bind(sealed.iv,sealed.ciphertext,Date.now(),provider,current.updatedAt).run();
  if(Number(saved.meta?.changes??saved.changes??0)!==1)return {ok:false,reason:'settings_changed',results};
  // A new backend has different health; do not inherit the retired route cooldown.
@@ -213,4 +217,22 @@ async function testAggregatorModels(env,provider,ids,fetcher){
   }
  }
  return {ok:true,results,verified};
+}
+
+// Separate owner-confirmed image test. One fixed synthetic file, exact model,
+// no arbitrary prompt, no retry and no response/image/key persistence.
+export async function testAggregatorVision(env,provider,fetcher=fetch){
+ const id='claude_sonnet_56',a=aggregation[provider];
+ if(!a||env.SOLAR_PAID_ONLY!=='true')return {ok:false,reason:'invalid_test'};
+ const state=await loadProviderSettings(env),record=state.settings[provider];
+ if(!state.editable||!a.configured(state.env)||!record?.value?.key||!state.env[a.verified]?.includes(id))return {ok:false,reason:'text_verification_required'};
+ const key=state.env[a.key];
+ const result=await a.chat({id,key,prompt:visionQuestion,media:imageFixture,maxTokens:1024,fetcher,timeoutMs:20000});
+ const ok=!result.error&&matchesVisionAnswer(result.answer);
+ const fresh=await loadProviderSettings(env),current=fresh.settings[provider];
+ if(!a.configured(fresh.env)||fresh.env[a.key]!==key||!current||!fresh.env[a.verified]?.includes(id))return {ok:false,reason:'settings_changed'};
+ const value={...current.value,visionVerified:ok},sealed=await seal(env,provider,value);
+ const saved=await env.DB.prepare('UPDATE solar_provider_settings SET iv=?,ciphertext=?,updated_at=? WHERE provider=? AND updated_at=?').bind(sealed.iv,sealed.ciphertext,Date.now(),provider,current.updatedAt).run();
+ if(Number(saved.meta?.changes??saved.changes??0)!==1)return {ok:false,reason:'settings_changed'};
+ return {ok:true,visionVerified:ok,results:[{id,model:a.models[id],ok,usage:result.usage??null,httpStatus:result.httpStatus,error:ok?null:result.error??'图片内容未通过校验'}]};
 }

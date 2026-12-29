@@ -9,7 +9,7 @@ import {siriApi} from "../lib/siri-api.mjs";
 import {clientFamily} from '../lib/client-display.mjs';
 import {OAuthProvider,AuthorizationError} from '@cloudflare/workers-oauth-provider';
 import {monitoredMcp,monitorSnapshot,quotaSnapshot,resetMonitorFailures} from '../lib/mcp-monitor.mjs';
-import {loadProviderSettings,publicProviderStatus,applyProviderChange,testHubModels,testTackleModels} from './provider-settings.mjs';
+import {loadProviderSettings,publicProviderStatus,applyProviderChange,testHubModels,testTackleModels,testAggregatorVision} from './provider-settings.mjs';
 import {updateRouteBudget} from "../lib/route-budgets.mjs";
 import {updateRoutePreference,updatePanelPreference} from '../lib/route-preferences.mjs';
 import {validAccessToken} from '../lib/config-schema.mjs';
@@ -126,9 +126,11 @@ const defaultHandler={async fetch(req,env,ctx){
   try{
    const f=await form(req),ids=String(f.get('models')??'').split(',');
    const tackle=path==='/setup/tackle-test',label=tackle?'TackleKey':'AIHubMix';
-   const result=await (tackle?testTackleModels:testHubModels)(env,ids);
-   const rows=(result.results??[]).map(x=>'<li>'+escape(x.model)+'：'+(x.ok?'短答验证通过':escape(x.error))+'；输入 '+escape(x.usage?.inputTokens??'未知')+'、输出 '+escape(x.usage?.outputTokens??'未知')+'</li>').join('');
-   return html(label+' 测试','<h1>'+label+' 同型号验证</h1><p>'+escape(result.ok?'本次通过 '+(result.results??[]).filter(x=>x.ok).length+' / '+(result.results??[]).length+'。Claude 优先使用 TackleKey，AIHubMix 为备用。':result.reason)+'</p><ul>'+rows+'</ul><a href="/setup">返回配置</a>',result.ok?200:400);
+   const mode=f.get('test_mode')??'text';
+   if(!['text','vision'].includes(mode)||mode==='vision'&&(f.get('consent')!=='yes'||ids.length!==1||ids[0]!=='claude_sonnet_56'))return respond('Invalid vision test or missing explicit consent',400);
+   const result=mode==='vision'?await testAggregatorVision(env,tackle?'tacklekey':'aihubmix'):await (tackle?testTackleModels:testHubModels)(env,ids);
+   const rows=(result.results??[]).map(x=>'<li>'+escape(x.model)+'：'+(x.ok?(mode==='vision'?'图片内容验证通过':'短答验证通过'):escape(x.error))+'；输入 '+escape(x.usage?.inputTokens??'未知')+'、输出 '+escape(x.usage?.outputTokens??'未知')+'</li>').join('');
+   return html(label+' 测试','<h1>'+label+' 同型号验证</h1><p>'+escape(result.ok?'本次通过 '+(result.results??[]).filter(x=>x.ok).length+' / '+(result.results??[]).length+(mode==='vision'?'。图片能力单独验证；不发送用户文件。':'。Claude 优先使用 TackleKey，AIHubMix 为备用。'):result.reason)+'</p><ul>'+rows+'</ul><a href="/setup">返回配置</a>',result.ok?200:400);
   }catch{return respond('Invalid or unavailable test',400)}
  }
  if(path==='/setup/sf-test'&&m==='POST'){
