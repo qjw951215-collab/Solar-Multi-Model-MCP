@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {mergeMonitorSnapshot,observedActive,modelDisplayState,liveInterval,summaryInterval,pollMode,quotaCacheFresh,quotaClock,dashboardChanged,createMonitorClock} from "../web/monitor-state.mjs";
+import {mergeMonitorSnapshot,observedActive,modelDisplayState,liveInterval,summaryInterval,pollMode,quotaCacheFresh,mergeQuotaOfficialSnapshots,quotaClock,dashboardChanged,createMonitorClock} from "../web/monitor-state.mjs";
 const model={tool:"gemini",model:"gemini-3.5-flash-lite",provider:"Google AI Studio",state:"ready",configured:true,health:{last_status:null,consecutive_failures:0}};
 const event=(id,state,started,updated,client_family="chatgpt",dispatched=1)=>({id,tool:"gemini_ask",model:model.model,provider:model.provider,state,started_at:started,updated_at:updated,client_family,dispatched});
 const initial=(p={})=>({view:"summary",historyIncluded:false,models:[model],latest:[],events:[],activeEvents:[],recentCompleted:null,lastClient:null,stats:{calls:0},serverTime:1000,...p});
@@ -82,4 +82,17 @@ test("time-only live snapshots still invalidate on recent completion expiry and 
  assert.equal(dashboardChanged({...s,serverTime:86409999},{...s,serverTime:86410001}),true);
  const pre=Date.parse("2026-12-28T15:59:59Z");
  assert.equal(dashboardChanged({...s,serverTime:pre},{...s,serverTime:pre+2000}),true);
+});
+
+
+test("fast official snapshot refresh preserves original full-read cache age and live quota, ignores old results",()=>{
+ const snap=(checkedAt,stale=false)=>({source:"official_api",checkedAt,stale,rows:[{label:"账户余额",value:"$1"}]});
+ const d={serverTime:1000,receivedAt:2000,providers:[{id:"aihubmix",state:"console",officialSnapshot:snap(10)},{id:"amd",state:"live",remaining:5}]};
+ const next=mergeQuotaOfficialSnapshots(d,{serverTime:5000,providers:[{id:"aihubmix",officialSnapshot:snap(20)},{id:"amd",state:"pending_live"}]});
+ assert.equal(next.serverTime,1000);assert.equal(next.receivedAt,2000);
+ assert.strictEqual(next.providers[1],d.providers[1]);assert.equal(next.providers[0].officialSnapshot.checkedAt,20);
+ assert.strictEqual(mergeQuotaOfficialSnapshots(next,{providers:[{id:"aihubmix",officialSnapshot:snap(10)}]}),next);
+ assert.strictEqual(mergeQuotaOfficialSnapshots(next,{providers:[{id:"aihubmix",officialSnapshot:snap(20)}]}),next);
+ const stale=mergeQuotaOfficialSnapshots(next,{providers:[{id:"aihubmix",officialSnapshot:snap(20,true)}]});
+ assert.equal(stale.providers[0].officialSnapshot.stale,true);
 });

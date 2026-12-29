@@ -127,3 +127,23 @@ test('TackleKey encrypted opt-in, strict exact model smoke test, migration and k
   assert.deepEqual((await loadProviderSettings(env)).env.TACKLEKEY_VERIFIED_IDS,[]);
  }finally{sqlite.close();}
 });
+
+test('paid diagnostics allow a bounded reasoning allowance and record failures only on the active provider',async()=>{
+ const {sqlite,env}=fixture();
+ try{
+  env.SOLAR_PAID_ONLY='true';
+  const {testTackleModels,testHubModels}=await import('../worker/provider-settings.mjs');
+  await applyProviderChange(env,form('tacklekey',{key:'sk-'+fake}));
+  await applyProviderChange(env,form('aihubmix',{key:'sk-'+fake}));
+  const caps=[];
+  const result=await testTackleModels(env,['glm_47_flash','claude_haiku_55'],async(url,init)=>{
+   const body=JSON.parse(init.body);caps.push(body.max_tokens);
+   return Response.json({model:body.model,choices:[{message:{content:'OK'},finish_reason:'stop'}]});
+  });
+  assert.deepEqual(caps,[1024,128]);assert.deepEqual(result.results.map(r=>r.ok),[true,true]);
+  await testHubModels(env,['sf_qwen3_8b','claude_haiku_55'],async()=>new Response(null,{status:400}));
+  const rows=sqlite.prepare('SELECT route_id,last_status,last_error_code FROM route_health').all();
+  assert.equal(rows.find(r=>r.route_id==='sf_qwen3_8b').last_error_code,400);
+  assert.equal(rows.find(r=>r.route_id==='claude_haiku_55').last_status,'ok');
+ }finally{sqlite.close()}
+});

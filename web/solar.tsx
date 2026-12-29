@@ -5,26 +5,30 @@ import {clientLabels,displayClient} from "../lib/client-display.mjs";
 import {brandUri,brandFallbackUri,brandInitials,modelMarks,providerMark,clientMark} from "./brand-marks.mjs";
 import {routes} from "../lib/config-schema.mjs";
 import {modelGroups,orbitPrimary,orbitFleet} from "../lib/orbit-primary.mjs";
-import {mergeMonitorSnapshot,observedActive,modelDisplayState,summaryInterval,liveInterval,pollMode,QUOTA_INTERVAL,quotaCacheFresh,quotaClock,dashboardChanged,createMonitorClock} from "./monitor-state.mjs";
+import {mergeMonitorSnapshot,observedActive,modelDisplayState,summaryInterval,liveInterval,pollMode,QUOTA_INTERVAL,QUOTA_SNAPSHOT_INTERVAL,mergeQuotaOfficialSnapshots,quotaCacheFresh,quotaClock,dashboardChanged,createMonitorClock} from "./monitor-state.mjs";
 import {fixedQuotaRows} from "./quota-reset.mjs";
 import {quotaPresentation,quotaOrder} from "./quota-display.mjs";
+import {modelMaker} from "../lib/model-makers.mjs";
+import {modelRowVM,sameRowVM,matchesModel,parseTab} from "./workspace-state.mjs";
 import {PageHeading,SectionHeading,SectionGroup,Surface,Status,RowValue,SearchField} from "./design-system";
 type Budget={usageOnly?:boolean;unlimited?:boolean;utcDay:string;maxCalls:number|null;maxTokens:number|null;calls:number;tokens:number;callsRemaining:number|null;tokensRemaining:number|null;exhausted:boolean;warning:boolean};
-type Model={catalogOnly?:boolean;tool:string;model:string;label:string;short:string;provider:string;group:string;configured:boolean;keyConfigured?:boolean;ownerEnabled?:boolean;enabledByTier?:boolean;tierOptIn?:boolean;siriSelectable?:boolean;paid?:boolean;tier?:string;state?:string;health?:{cooldown_seconds:number;last_status?:string|null;consecutive_failures?:number;updated_at?:number|null};budget?:Budget};
+type Model={maker?:string|null;catalogOnly?:boolean;tool:string;model:string;label:string;short:string;provider:string;group:string;configured:boolean;keyConfigured?:boolean;ownerEnabled?:boolean;enabledByTier?:boolean;tierOptIn?:boolean;siriSelectable?:boolean;paid?:boolean;tier?:string;state?:string;health?:{cooldown_seconds:number;last_status?:string|null;consecutive_failures?:number;updated_at?:number|null};budget?:Budget};
 type Event={client_family?:string;id:string;tool:string;model:string;provider:string;state:string;started_at:number;updated_at:number;dispatched:number;duration_ms:number|null;input_tokens:number|null;output_tokens:number|null;cost_usd:number|null;error_code:string|null};
 type Stats={attempts:number;calls:number;success:number;errors:number;blocked:number;inputTokens:number;outputTokens:number;inputReported:number;outputReported:number;knownCostUSD:number|null;costReported:number};
 type OfficialQuotaSnapshot={source:"official_console"|"official_api";checkedAt:number;stale:boolean;rows:{label:string;value:string}[]};
 type Quota={billingMode?:"paid"|"free";officialSnapshotWritable?:boolean;officialSnapshot?:OfficialQuotaSnapshot|null;id:string;provider:string;url:string;note:string;state:string;unit?:string;limit?:number;used?:number;remaining?:number;usedTokens?:number|null;reset?:string;zeroDollarLimit?:boolean;local24h?:{calls:number;inputTokens:number|null;outputTokens:number|null}|null;officialRemaining?:null;localPaidBudget?:{available:boolean;unlimited?:boolean;day?:string;dayLeft?:number;monthLeft?:number;pending?:number}};
 type QuotaData={providers:Quota[];serverTime:number;receivedAt:number};
 type QuotaClockData=Pick<QuotaData,"serverTime"|"receivedAt">;
-type Snapshot={view?:string;historyIncluded?:boolean;activeEvents?:Event[];recentCompleted?:Event|null;siliconflowBudgetAvailable?:boolean;sfBalance?:SFBalance|null;siliconflow?:{dailyCost?:number;monthlyCost?:number;unlimited?:boolean;day:string;dayLeft:number;monthLeft:number;pending:number;models:{name:string;calls:number;cost:number}[]};lastClient?:string|null;models:Model[];events:Event[];latest:Event[];stats:Stats;todayStats?:Stats;failureStats?:{count:number;since:number;dayStart:number;nextReset:number};serverTime:number;historyDays:number;settings?:{legacyTools:boolean;siri?:SiriSettings|null}};
+type TaskRoute={route_id:string;model:string;provider:string;provider_id:string;verified:boolean;sameModelBackup?:string|null};
+type TaskProfile={id:string;label:string;primary:TaskRoute|null;backup:TaskRoute|null};
+type Snapshot={tasks?:TaskProfile[]|null;view?:string;historyIncluded?:boolean;activeEvents?:Event[];recentCompleted?:Event|null;siliconflowBudgetAvailable?:boolean;sfBalance?:SFBalance|null;siliconflow?:{dailyCost?:number;monthlyCost?:number;unlimited?:boolean;day:string;dayLeft:number;monthLeft:number;pending:number;models:{name:string;calls:number;cost:number}[]};lastClient?:string|null;models:Model[];events:Event[];latest:Event[];stats:Stats;todayStats?:Stats;failureStats?:{count:number;since:number;dayStart:number;nextReset:number};serverTime:number;historyDays:number;settings?:{legacyTools:boolean;siri?:SiriSettings|null;siriQuick?:string|null}};
 type SFBalance={balance:string;checkedAt:number;stale:boolean;source:string};
 type SiriSettings={mode:"auto"|"custom";primary:string|null;reviewers:string[]};
 type Tab="overview"|"models"|"siri"|"quota"|"history"|"settings";
-const tabs:{id:Tab;label:string}[]=[{id:"overview",label:"概览"},{id:"models",label:"模型"},{id:"siri",label:"Siri"},{id:"quota",label:"额度"},{id:"history",label:"记录"}];
+const tabs:{id:Tab;label:string}[]=[{id:"overview",label:"首页"},{id:"models",label:"模型"},{id:"siri",label:"任务"},{id:"quota",label:"余额"},{id:"history",label:"历史"}];
 const labels:Record<string,string>={checking:"检查额度",running:"调用中",success:"成功",error:"失败",blocked:"已拦截",interrupted:"中断"};
 const colors:Record<string,string>={"SiliconFlow":"#b4a0ff","Google AI Studio":"#82aeff","火山方舟":"#ffc17f","Z.ai":"#cc9aff","Groq":"#6bead9","Cloudflare Workers AI":"#ff9c54","OpenRouter":"#94bed1","OrcaRouter":"#76d6fb","AMD Radeon Cloud":"#ff8297","NVIDIA NIM":"#a2e87a"};
-const groups=[{id:"primary",label:"主力模型",desc:"已启用 · 硅基流动优先；实际可用性见各模型状态"},{id:"backup",label:"备选模型",desc:"未启用 · 开启后自动移入主力"}] as const;
+const groups=[{id:"primary",label:"已启用",desc:"可参与调度 · 实际可用性与实测状态如下"},{id:"backup",label:"已关闭",desc:"开启后可参与调度 · 不改变任务的优先顺序"}] as const;
 const fmt=(n?:number|null)=>n==null?"—":n.toLocaleString("zh-CN");
 const cost=(n?:number|null)=>n==null?"未报告":n===0?"$0":"$"+n.toFixed(8).replace(/0+$/,"");
 const duration=(n?:number|null)=>n==null?"—":n<1000?n+" ms":(n/1000).toFixed(2)+" s";
@@ -34,7 +38,9 @@ const clock=(n:number)=>clockFormat.format(n);
 const stateLabel=(e?:Event)=>!e?"暂无记录":e.error_code?.startsWith("CHAT_")?(failures[e.error_code.slice(5)]??"响应异常"):e.error_code==="HTTP_429"?"暂时限流":e.error_code==="HTTP_503"?"暂不可用":e.error_code==="BUDGET_EXHAUSTED"?"预算拦截":e.error_code==="PRECHECK_BLOCKED"?"免费检查拦截":e.error_code?.startsWith("PRECHECK_HTTP_")?"上游检查失败 HTTP "+e.error_code.slice(14):e.error_code==="PRECHECK_NETWORK_ERROR"?"上游检查连接失败":labels[e.state]??e.state;
 const active=(e?:Event)=>!!e&&["checking","running"].includes(e.state);
 const tierOf=(m:Model)=>m.tier??(routes as Record<string,{tier:string}>)[m.tool]?.tier??"experimental";
-const modelState=(m:Model,e?:Event)=>m.catalogOnly&&m.state==="ready"&&!e&&m.health?.last_status!=="ok"?"待实测":modelDisplayState(m,e);
+const modelState=(m:Model,e?:Event)=>modelRowVM(m,e).state;
+const makerOf=(m:Model)=>m.maker??modelMaker(m.tool)??"开发者未确认";
+const providerTitle=(p:string)=>p==="SiliconFlow"?"硅基流动":p;
 const stars=Array.from({length:94},(_,i)=>({cx:(31+i*137.31)%640,cy:(17+i*87.19)%480,r:i%9===0?1.3:.65,opacity:(i%7+2)/16}));
 const units:Record<string,string>={requests:"次",points:"点",tokens:"Token",neurons:"Neurons"};
 const qfmt=(n?:number|null,u?:string)=>n==null?"—":u==="points"?n.toLocaleString("zh-CN",{maximumFractionDigits:8}):fmt(n);
@@ -68,7 +74,7 @@ function Mark({mark,label="",lazy=false}:{mark:string|null;label?:string;lazy?:b
 }
 const BrandBadge=memo(function BrandBadge({provider,route,lit=false,compact=false,lazy=false}:{provider:string;route?:string;lit?:boolean;compact?:boolean;lazy?:boolean}){
  const {main,via}=route?modelMarks(route,provider):{main:providerMark(provider),via:null};
- return <span className={"brand-badge"+(lit?" brand-live":"")+(compact?" brand-compact":"")} aria-hidden="true" data-brand={main??"unknown"} title={provider}><Mark mark={main} label={provider} lazy={lazy}/>{via&&<span className="brand-via" data-provider-brand={via}><Mark mark={via} label={provider} lazy={lazy}/></span>}</span>;
+ return <span className={"brand-badge"+(lit?" brand-live":"")+(compact?" brand-compact":"")} aria-hidden="true" data-brand={main??"unknown"} title={provider}><Mark mark={main} label={route?(modelMaker(route)??"AI"):provider} lazy={lazy}/>{via&&<span className="brand-via" data-provider-brand={via}><Mark mark={via} label={provider} lazy={lazy}/></span>}</span>;
 });
 function VectorBrand({mark,x,y,size,label="",lit=false}:{mark:string|null;x:number;y:number;size:number;label?:string;lit?:boolean}){
  const {uri,fail}=useBrandImage(mark);
@@ -164,12 +170,39 @@ function QuotaPanel({paused,sfSnapshot,sfUsage,sfBudgetAvailable,onSFSave,cache}
   try{
    const r=await fetch("/api/quotas",{credentials:"same-origin",cache:"no-store",signal:req.signal});if(!r.ok)throw Error(r.status===401?"请先登录":"额度读取失败 "+r.status);
    const v={...await r.json(),receivedAt:Date.now()};fullFinished=true;
-   if(!req.signal.aborted){cache.current=v;setData(v);setErr("")}
+   if(!req.signal.aborted){const merged=mergeQuotaOfficialSnapshots(v,cache.current,{newerOnly:true});cache.current=merged;setData(merged);setErr("")}
   }catch(e){if(controller.current===req)setErr(req.signal.aborted?"额度读取超时":e instanceof Error?e.message:"额度读取失败")}
   finally{clearTimeout(timeout);fullFinished=true;req.abort();if(controller.current===req){busy.current=false;controller.current=null;setLoading(false)}}
  },[cache]);
  useEffect(()=>()=>{controller.current?.abort();controller.current=null;busy.current=false},[]);
  useEffect(()=>{if(paused)return;let stop=false,t:ReturnType<typeof setTimeout>,generation=0;async function tick(){const g=++generation;if(stop||document.visibilityState!=="visible")return;if(!quotaCacheFresh(cache.current,Date.now()))await refresh();if(!stop&&g===generation&&document.visibilityState==="visible"){const remaining=QUOTA_INTERVAL-(Date.now()-(cache.current?.receivedAt??0));t=setTimeout(tick,remaining>0?Math.max(1000,remaining):QUOTA_INTERVAL)}}void tick();const visible=()=>{clearTimeout(t);generation++;if(document.visibilityState==="visible")void tick()};document.addEventListener("visibilitychange",visible);return()=>{stop=true;generation++;clearTimeout(t);document.removeEventListener("visibilitychange",visible)}},[paused,refresh,cache]);
+ // Only an open, visible, unpaused balance tab observes fresh D1 snapshots.
+ // The quick endpoint never queries providers; avoid duplicate full refreshes
+ // and do not reset row disclosure/editor state or the full cache age.
+ useEffect(()=>{
+  if(paused)return;
+  let stopped=false,t:ReturnType<typeof setTimeout>,request:AbortController|null=null;
+  const schedule=()=>{clearTimeout(t);if(!stopped&&document.visibilityState==="visible")t=setTimeout(tick,QUOTA_SNAPSHOT_INTERVAL)};
+  async function tick(){
+   if(stopped||document.visibilityState!=="visible"||request)return;
+   if(!cache.current||busy.current){schedule();return}
+   const req=new AbortController();request=req;
+   const timeout=setTimeout(()=>req.abort(),5000);
+   try{
+    const r=await fetch("/api/quotas?view=quick",{credentials:"same-origin",cache:"no-store",signal:req.signal});
+    if(!r.ok)return;
+    const v=await r.json();
+    if(!stopped&&!req.signal.aborted&&document.visibilityState==="visible"&&cache.current){
+     const d=cache.current,next=mergeQuotaOfficialSnapshots(d,v);
+     if(next!==d){cache.current=next;setData(next)}
+    }
+   }catch{/* A quick read does not change the last verified display. */}
+   finally{clearTimeout(timeout);if(request===req){request=null;schedule()}}
+  }
+  const visible=()=>{clearTimeout(t);if(document.visibilityState==="visible"){if(!request)void tick()}else{request?.abort();request=null}};
+  schedule();document.addEventListener("visibilitychange",visible);
+  return()=>{stopped=true;clearTimeout(t);request?.abort();request=null;document.removeEventListener("visibilitychange",visible)};
+ },[paused,cache]);
  const onSaved=(provider:string,snapshot:OfficialQuotaSnapshot)=>{const d=cache.current;if(d){const next={...d,providers:d.providers.map(p=>p.id===provider?{...p,officialSnapshot:snapshot}:p)};cache.current=next;setData(next)}};
  const ordered=data?quotaOrder(data.providers,data.serverTime):[];
  const sf=ordered.find(q=>q.id==="siliconflow");
@@ -177,7 +210,7 @@ function QuotaPanel({paused,sfSnapshot,sfUsage,sfBudgetAvailable,onSFSave,cache}
  const showSF=!data||sf?.billingMode==="paid";
  const free=data?[...data.providers].filter(q=>q.billingMode!=="paid").sort((a,b)=>Number(["live","pending_live"].includes(b.state))-Number(["live","pending_live"].includes(a.state))):[];
  return <section className="page-panel" aria-label="额度">
- <PageHeading title="额度" description="官方余额与免费额度分开显示" action={<button disabled={loading} onClick={()=>void refresh()}>{loading?"读取中…":"刷新"}</button>}/>
+ <PageHeading title="余额" description="官方余额与免费额度分开显示" action={<button disabled={loading} onClick={()=>void refresh()}>{loading?"读取中…":"刷新"}</button>}/>
  {err&&<p className="alert" role="alert">{err}；{data?"下方为上次快照。":"余额未知。"}</p>}
  {(showSF||paid.length>0)&&<><SectionHeading title="付费平台余额" action={<small>每日核对 · 北京时间</small>}/>
  <Surface className="quota-list paid-quota-list">
@@ -194,7 +227,7 @@ function ModelDetail({m,e,onClose,onHistory,onRefresh,onToggle,pending}:{m:Model
   const r=await fetch("/api/budgets",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({route_id:m.tool,max_calls:Number(calls),max_tokens:Number(tokens)})});
   if(!r.ok)throw Error("无法保存预算，请检查范围。");await onRefresh();setEditing(false);
  }catch(e){setError(e instanceof Error?e.message:"保存失败")}finally{setSaving(false)}};
- return <div className="selected surface"><div className="selected-head"><BrandBadge provider={m.provider} route={m.tool}/><div className="selected-title"><b>{m.label}</b><small>{m.provider} · {modelState(m,e)}{m.state==="cooldown"?" · 剩余 "+(m.health?.cooldown_seconds??0)+" 秒":""}</small></div><button aria-label="关闭模型详情" onClick={onClose}>×</button></div>
+ return <div className="selected surface"><div className="selected-head"><BrandBadge provider={m.provider} route={m.tool}/><div className="selected-title"><b>{m.label}</b><small>{makerOf(m)} · API {providerTitle(m.provider)} · {modelState(m,e)}{m.state==="cooldown"?" · 剩余 "+(m.health?.cooldown_seconds??0)+" 秒":""}</small></div><button aria-label="关闭模型详情" onClick={onClose}>×</button></div>
  <div className="selected-stats"><span>上次耗时<strong>{duration(e?.duration_ms)}</strong></span><span>Token<strong>{fmt(e?.input_tokens)} / {fmt(e?.output_tokens)}</strong></span><span>费用<strong>{cost(e?.cost_usd)}</strong></span></div>
  {b&&<section className="budget-detail" aria-label="本地每日预算"><div className="budget-head"><b>{b.usageOnly?"今日用量":"每日保护预算"}</b>{!b.usageOnly&&<button className="text-button" onClick={()=>{setCalls(String(b.maxCalls??20));setTokens(String(b.maxTokens??50000));setEditing(v=>!v)}}>{editing?"取消":"编辑"}</button>}</div>
  {b.maxCalls==null||b.maxTokens==null?<p>今日已调用 {fmt(b.calls)} 次 · {fmt(b.tokens)} Token · 本地不限次数和每日 Token</p>:<div className="budget-meters"><div><small>调用次数</small><strong>{fmt(b.calls)} / {fmt(b.maxCalls)}</strong><div className={"meter "+(b.warning?"warn":"")}><span style={{width:Math.min(100,b.calls/b.maxCalls*100)+"%"}}/></div></div><div><small>计入 Token</small><strong>{fmt(b.tokens)} / {fmt(b.maxTokens)}</strong><div className={"meter "+(b.warning?"warn":"")}><span style={{width:Math.min(100,b.tokens/b.maxTokens*100)+"%"}}/></div></div></div>}
@@ -301,8 +334,8 @@ function SiriPanel({config,models,onSaved}:{config:SiriSettings|null;models:Mode
  useEffect(()=>{if(config){setMode(config.mode);setMain(config.primary??"");setReviewers(config.reviewers)}},[configKey]);
  const eligible=modelGroups(models.filter(m=>m.siriSelectable===true&&m.ownerEnabled===true)).primary;
  const rows=[...eligible,...models.filter(m=>[main,...reviewers].includes(m.tool)&&!eligible.some(x=>x.tool===m.tool))];
- const label=(m:Model)=>m.short+" · "+m.provider+(m.paid?" · 付费":"")+(!m.ownerEnabled?" · 已关闭":m.state!=="ready"?" · "+modelState(m):"");
- const reviewerRows=rows.filter(m=>m.tool!==main&&(reviewers.includes(m.tool)||[m.short,m.provider,m.tool].join(" ").toLowerCase().includes(reviewSearch.trim().toLowerCase())));
+ const label=(m:Model)=>m.label+" · "+makerOf(m)+" · API "+providerTitle(m.provider)+(m.paid?" · 付费":"")+(!m.ownerEnabled?" · 已关闭":m.state!=="ready"?" · "+modelState(m):"");
+ const reviewerRows=rows.filter(m=>m.tool!==main&&(reviewers.includes(m.tool)||modelRowVM(m).search.includes(reviewSearch.trim().toLowerCase())));
  const canSave=config!==null&&(mode==="auto"||eligible.some(m=>m.tool===main)&&reviewers.every(id=>id!==main&&eligible.some(m=>m.tool===id)));
  const save=async()=>{
   if(!canSave)return;
@@ -317,12 +350,49 @@ function SiriPanel({config,models,onSaved}:{config:SiriSettings|null;models:Mode
  };
  return <div className="siri-settings"><SectionHeading title="运行模式"/>
  {config===null?<p role="status">正在读取 Siri 设置，或设置服务暂未就绪。</p>:<>
- <div className="segmented" role="group" aria-label="Siri 模式">{(["auto","custom"] as const).map(v=><button key={v} aria-pressed={mode===v} className={mode===v?"segment-active":""} onClick={()=>setMode(v)}>{v==="auto"?"自动选择":"自定义"}</button>)}</div>{mode==="auto"&&<><SectionGroup title="主模型"><div className="siri-auto-info"><Icon id="siri"/><div><b>自动路由</b><small>从已启用且可用模型中选择，硅基流动优先。</small></div></div></SectionGroup><SectionGroup title="协同验证"><Surface className="siri-card"><b>自动匹配协同模型</b><p>简单问题直接回答，复杂问题由适合的模型协同回答。</p><p>失败处理 · 仅输出成功回答</p></Surface></SectionGroup></>}
+ <div className="segmented" role="group" aria-label="Siri 模式">{(["auto","custom"] as const).map(v=><button key={v} aria-pressed={mode===v} className={mode===v?"segment-active":""} onClick={()=>setMode(v)}>{v==="auto"?"自动选择":"自定义"}</button>)}</div>{mode==="auto"&&<><SectionGroup title="主模型"><div className="siri-auto-info"><Icon id="siri"/><div><b>自动路由</b><small>简单语音优先任务页显示的快速模型；复杂问题按用途选择适合的主力与协同模型。</small></div></div></SectionGroup><SectionGroup title="协同验证"><Surface className="siri-card"><b>自动匹配协同模型</b><p>简单问题直接回答，复杂问题由适合的模型协同回答。</p><p>失败处理 · 仅输出成功回答</p></Surface></SectionGroup></>}
  {mode==="custom"&&<><label>主模型<select aria-label="Siri 主模型" value={main} onChange={e=>{setMain(e.target.value);setReviewers(v=>v.filter(id=>id!==e.target.value))}}><option value="">请选择</option>{rows.map(m=><option key={m.tool} value={m.tool} disabled={!eligible.some(v=>v.tool===m.tool)}>{label(m)}</option>)}</select></label>
- <fieldset><legend>协同模型 <small>已选 {reviewers.length} / 3</small></legend><p>复杂问题才会调用协同模型；主模型暂不可用时，仅从已选且健康的模型中替代。</p><input type="search" aria-label="搜索协同模型" placeholder="搜索协同模型或供应商" value={reviewSearch} onChange={e=>setReviewSearch(e.target.value)}/><div className="siri-choices">{reviewerRows.map(m=><label key={m.tool} className="siri-choice"><BrandBadge provider={m.provider} route={m.tool}/><span><b>{m.short}</b><small>{m.provider}{m.paid?" · 付费":""} · {modelState(m)}</small></span><input type="checkbox" checked={reviewers.includes(m.tool)} disabled={!reviewers.includes(m.tool)&&(reviewers.length>=3||!eligible.some(v=>v.tool===m.tool))} onChange={e=>setReviewers(v=>e.target.checked?[...v,m.tool]:v.filter(id=>id!==m.tool))}/></label>)}{!reviewerRows.length&&<p className="empty">没有符合条件的协同模型。</p>}</div></fieldset></>}
+ <fieldset><legend>协同模型 <small>已选 {reviewers.length} / 3</small></legend><p>复杂问题才会调用协同模型；主模型暂不可用时，仅从已选且健康的模型中替代。</p><input type="search" aria-label="搜索协同模型" placeholder="搜索协同模型或供应商" value={reviewSearch} onChange={e=>setReviewSearch(e.target.value)}/><div className="siri-choices">{reviewerRows.map(m=><label key={m.tool} className="siri-choice"><BrandBadge provider={m.provider} route={m.tool}/><span><b>{m.short}</b><small>{makerOf(m)} · API {providerTitle(m.provider)}{m.paid?" · 付费":""} · {modelState(m)}</small></span><input type="checkbox" checked={reviewers.includes(m.tool)} disabled={!reviewers.includes(m.tool)&&(reviewers.length>=3||!eligible.some(v=>v.tool===m.tool))} onChange={e=>setReviewers(v=>e.target.checked?[...v,m.tool]:v.filter(id=>id!==m.tool))}/></label>)}{!reviewerRows.length&&<p className="empty">没有符合条件的协同模型。</p>}</div></fieldset></>}
  <SectionGroup title="使用说明"><Surface className="siri-card"><b>仅输出一次回答</b><p>仅影响 Siri 快捷指令。失败和耗时可在记录中查看，关闭的模型不会自动选入；已授权付费模型可能产生费用。</p></Surface></SectionGroup><button className="primary-button" disabled={!canSave||saving} onClick={()=>void save()}>{saving?"保存中…":"保存 Siri 设置"}</button>{notice&&<p role="status">{notice}</p>}
  </>}
  </div>;
+}
+function TaskRoutes({tasks,models}:{tasks:Snapshot["tasks"];models:Model[]}){
+ const names=useMemo(()=>new Map(models.map(m=>[m.tool,m])),[models]);
+ const label=(r:TaskRoute)=>names.get(r.route_id)?.label.split(" · ")[0]??r.model;
+ const company=(r:TaskRoute)=>names.get(r.route_id)?.maker??modelMaker(r.route_id)??"开发者未确认";
+ const describe=(r:TaskRoute)=>company(r)+" · API "+providerTitle(r.provider);
+ const state=(r:TaskRoute)=>r.verified?"上次推理已验证":"可选 · 本次未实测";
+ const details=(t:TaskProfile)=><div key={t.id} className="task-detail">
+ {t.primary&&<div className="task-detail-row"><BrandBadge provider={t.primary.provider} route={t.primary.route_id}/><div><small>当前优先 · {state(t.primary)}</small><b>{label(t.primary)}</b><small>{describe(t.primary)}</small>{t.primary.sameModelBackup&&<small>已验证同款备用线路：{t.primary.sameModelBackup==="aihubmix"?"AIHubMix":t.primary.sameModelBackup}</small>}</div></div>}
+ {t.backup?<div className="task-detail-row"><BrandBadge provider={t.backup.provider} route={t.backup.route_id}/><div><small>下一可选模型 · {state(t.backup)}</small><b>{label(t.backup)}</b><small>{describe(t.backup)}</small></div></div>:<small>暂无可选备用模型。</small>}
+ </div>;
+ if(tasks===undefined)return <p role="status" className="page-note">正在读取任务分工…</p>;
+ if(tasks===null)return <p className="page-note">当前部署未启用三家付费任务分工；按当前已授权的模型自动调度。</p>;
+ const long=tasks.find(t=>t.id==="long"),translate=tasks.find(t=>t.id==="translate");
+ // Keep the compact approved layout when both tasks share a primary, but
+ // never conceal different backup policies or future translation recovery.
+ const combine=!!long?.primary&&long.primary.route_id===translate?.primary?.route_id&&long.primary.provider_id===translate?.primary?.provider_id;
+ return <><SectionHeading title="按用途分配模型" action={<small>自动选择</small>}/><Surface className="task-list">
+ {tasks.filter(t=>t.id!=="voice"&&(!combine||t.id!=="translate")).map(t=><details key={t.id} className="task-row"><summary>
+ <span className="task-label">{combine&&t.id==="long"?"长文 / 翻译":t.label}</span>
+ <div className="task-primary">{t.primary?<><b>{label(t.primary)}</b><small>{describe(t.primary)}</small>{!t.primary.verified&&<small>可选 · 未实测</small>}</>:<b>暂无可用主力</b>}</div>
+ <span className="chevron">›</span></summary>
+ {combine&&t.id==="long"?<><small className="task-subtitle">长文处理</small>{details(t)}<small className="task-subtitle">翻译</small>{details(translate!)}</>:details(t)}
+ <small className="task-detail-note">按当前状态与典型任务预览；实际问题、预算或健康变化可能影响选择。不额外调用模型或自动重试。</small>
+ </details>)}
+ </Surface><p className="page-note">未启用、冷却、目录未验证及有失败记录的线路不参与此自动分工。点名模型保持独立。</p></>;
+}
+function SiriWorkspace({config,models,quick,onSaved}:{config:SiriSettings|null;models:Model[];quick?:string|null;onSaved:()=>Promise<unknown>}){
+ const m=models.find(m=>m.tool===quick);
+ const [open,setOpen]=useState(false);
+ return <><SectionHeading title="Siri 语音助手" action={<button className="text-button" aria-expanded={open} onClick={()=>setOpen(v=>!v)}>{open?"收起":"管理 ›"}</button>}/>
+ <Surface className="task-list siri-summary">
+ <button className="siri-summary-row" onClick={()=>setOpen(v=>!v)} aria-expanded={open}><span><b>语音问答</b><small>{m?makerOf(m)+" · API "+providerTitle(m.provider):"未读取可用模型"}</small></span><div><b>{m?m.label.split(" · ")[0]:quick===null?"暂无可用主力":"等待同步"}</b><small>{config?.mode==="custom"?"自定义":"自动选择"}</small></div><span className="chevron">›</span></button>
+ <button className="siri-summary-row" onClick={()=>setOpen(v=>!v)} aria-expanded={open}><span><b>复杂问题</b><small>主模型与协同验证</small></span><div><b>{config?.mode==="custom"?"自定义选择":"按用途选择"}</b></div><span className="chevron">›</span></button>
+ </Surface>
+ {open&&<SiriPanel config={config} models={models} onSaved={onSaved}/>}
+ </>;
 }
 function Details({children,close}:{children:React.ReactNode;close:()=>void}){
  const ref=useRef<HTMLDialogElement>(null);
@@ -336,8 +406,8 @@ function Details({children,close}:{children:React.ReactNode;close:()=>void}){
 const dateFormat=new Intl.DateTimeFormat("zh-CN",{month:"2-digit",day:"2-digit"});
 const stamp=(v:number)=>dateFormat.format(v)+" "+clock(v);
 const MonitorFooter=memo(function MonitorFooter({store}:{store:ReturnType<typeof createMonitorClock>}){const now=useSyncExternalStore(store.subscribe,store.get);return <footer><span className="footer-brand">SolarOS 1.0 · 正式版</span>不记录提问和回答 {now?" · "+clock(now):""}</footer>});
-type ModelRowProps={m:Model;e?:Event;selected:boolean;lit:boolean;pending:boolean;choose:(id:string)=>void;toggle:(m:Model)=>Promise<void>};
-const ModelRow=memo(function ModelRow({m,e,selected,lit,pending,choose,toggle}:ModelRowProps){return <div><div className="model-row"><button className="model" onClick={()=>choose(m.tool)} aria-pressed={selected}><BrandBadge provider={m.provider} route={m.tool} lit={lit} lazy/><span><b>{m.short.split(" · ")[0]}</b><small>{m.provider}{m.paid===true?" · 付费":" · 免费"}</small><span className={"model-state "+(m.state==="ready"&&m.health?.last_status==="ok"?"healthy":m.state==="cooldown"?"caution":"")}>{modelState(m,e)}{m.budget?.warning&&!m.budget.exhausted?" · 预算将尽":""}</span></span><span className="chevron">›</span></button>{m.ownerEnabled!==undefined&&<button className={"model-switch "+(m.ownerEnabled?"on":"")+(m.ownerEnabled&&!m.configured?" waiting":"")} role="switch" aria-checked={m.ownerEnabled} aria-label={(m.ownerEnabled?"关闭 ":"启用 ")+m.short} disabled={pending} onClick={()=>void toggle(m)}><span/></button>}</div></div>},(a,b)=>a.selected===b.selected&&a.lit===b.lit&&a.pending===b.pending&&a.choose===b.choose&&a.toggle===b.toggle&&a.m.tool===b.m.tool&&a.m.short===b.m.short&&a.m.provider===b.m.provider&&a.m.catalogOnly===b.m.catalogOnly&&a.m.paid===b.m.paid&&a.m.state===b.m.state&&a.m.health?.last_status===b.m.health?.last_status&&a.m.budget?.warning===b.m.budget?.warning&&a.m.budget?.exhausted===b.m.budget?.exhausted&&a.m.ownerEnabled===b.m.ownerEnabled&&a.m.configured===b.m.configured&&a.m.enabledByTier===b.m.enabledByTier&&a.m.tier===b.m.tier&&modelState(a.m,a.e)===modelState(b.m,b.e));
+type ModelRowProps={m:Model;vm:ReturnType<typeof modelRowVM>;selected:boolean;lit:boolean;pending:boolean;choose:(id:string)=>void;toggle:(m:Model)=>Promise<void>};
+const ModelRow=memo(function ModelRow({m,vm,selected,lit,pending,choose,toggle}:ModelRowProps){return <div><div className="model-row"><button className="model" onClick={()=>choose(vm.tool)} aria-pressed={selected}><BrandBadge provider={vm.provider} route={vm.tool} lit={lit} lazy/><span><b>{vm.name}</b><small>{vm.maker} · API {providerTitle(vm.provider)}</small><span className={"model-state "+vm.tone}>{vm.state}{vm.warning?" · 预算将尽":""} · {vm.paid?"付费":"免费"}</span></span><span className="chevron">›</span></button>{vm.ownerEnabled!==undefined&&<button className={"model-switch "+(vm.ownerEnabled?"on":"")+(vm.ownerEnabled&&!vm.configured?" waiting":"")} role="switch" aria-checked={vm.ownerEnabled} aria-label={(vm.ownerEnabled?"关闭 ":"启用 ")+vm.name} disabled={pending} onClick={()=>void toggle(m)}><span/></button>}</div></div>},(a,b)=>a.selected===b.selected&&a.lit===b.lit&&a.pending===b.pending&&a.choose===b.choose&&a.toggle===b.toggle&&a.m.enabledByTier===b.m.enabledByTier&&a.m.tier===b.m.tier&&sameRowVM(a.vm,b.vm));
 const emptyModels:Model[]=[],emptyEvents:Event[]=[];
 export default function Solar(){
  const quotaCache=useRef<QuotaData|null>(null);
@@ -345,7 +415,7 @@ export default function Solar(){
  const [topologyOpen,setTopologyOpen]=useState(false);
  const [modelGroup,setModelGroup]=useState<"all"|"primary"|"backup">("all");
  const [provider,setProvider]=useState(""),[availability,setAvailability]=useState(""),[pageSize,setPageSize]=useState(25);
- const [data,setData]=useState<Snapshot|null>(null),[online,setOnline]=useState(false),[paused,setPaused]=useState(false),[error,setError]=useState(""),[selected,setSelected]=useState(""),[tab,setTab]=useState<Tab>("overview"),[filter,setFilter]=useState("all"),[historyModel,setHistoryModel]=useState(""),[search,setSearch]=useState(""),[billingFilter,setBillingFilter]=useState(""),[historySearch,setHistorySearch]=useState(""),[historyClient,setHistoryClient]=useState(""),[historyRange,setHistoryRange]=useState("today"),[resettingFailures,setResettingFailures]=useState(false),[resetNotice,setResetNotice]=useState(""),[expanded,setExpanded]=useState<Record<string,boolean>>({primary:true,backup:true}),[orbitPage,setOrbitPage]=useState(0),[pending,setPending]=useState(""),[toggleError,setToggleError]=useState(""),[copyState,setCopyState]=useState(""),[settingsPending,setSettingsPending]=useState(false),[settingsError,setSettingsError]=useState("");
+ const [data,setData]=useState<Snapshot|null>(null),[online,setOnline]=useState(false),[paused,setPaused]=useState(false),[error,setError]=useState(""),[selected,setSelected]=useState(""),[tab,setTab]=useState<Tab>(()=>parseTab(location.href) as Tab),[filter,setFilter]=useState("all"),[historyModel,setHistoryModel]=useState(""),[search,setSearch]=useState(""),[billingFilter,setBillingFilter]=useState(""),[historySearch,setHistorySearch]=useState(""),[historyClient,setHistoryClient]=useState(""),[historyRange,setHistoryRange]=useState("today"),[resettingFailures,setResettingFailures]=useState(false),[resetConfirm,setResetConfirm]=useState(false),[resetNotice,setResetNotice]=useState(""),[expanded,setExpanded]=useState<Record<string,boolean>>({primary:true,backup:true}),[orbitPage,setOrbitPage]=useState(0),[pending,setPending]=useState(""),[toggleError,setToggleError]=useState(""),[copyState,setCopyState]=useState(""),[settingsPending,setSettingsPending]=useState(false),[settingsError,setSettingsError]=useState("");
  useEffect(()=>setPageSize(25),[filter,historyModel,historySearch,historyClient,historyRange,tab]);
  // Respect the operating system live, including changes while this page is open.
  useEffect(()=>{document.documentElement.dataset.theme="auto";try{localStorage.removeItem("solar-theme")}catch{}},[]);
@@ -434,8 +504,10 @@ export default function Solar(){
  const skyModels:Model[]=fleet.slice(page*8,(page+1)*8);
  const choose=useCallback((id:string)=>setSelected(v=>v===id?"":id),[]);
  useEffect(()=>{if(tab!=="overview"||!selected)return;const close=(e:KeyboardEvent)=>{if(e.key==="Escape")setSelected("")};window.addEventListener("keydown",close);return()=>window.removeEventListener("keydown",close)},[selected,tab]);
- const navigate=(next:Tab)=>{if(next!=="overview")setTopologyOpen(false);setTab(next);setSelected("");if(next==="history"){setHistoryModel("");setFilter("all");setHistorySearch("");setHistoryClient("");setHistoryRange("today")}window.scrollTo({top:0,behavior:"instant"})};
- const showHistoryFor=(id="")=>{setTopologyOpen(false);setHistoryModel(id);setFilter("all");setHistorySearch("");setHistoryClient("");setHistoryRange("today");setTab("history");setSelected("");window.scrollTo({top:0,behavior:"instant"})};
+ const setNavigation=(next:Tab,write=true)=>{if(write){const u=new URL(location.href);u.searchParams.delete("page");u.searchParams.set("tab",next);u.hash="";if(u.href!==location.href)history.pushState(null,"",u)}setResetConfirm(false);if(next!=="overview")setTopologyOpen(false);setTab(next);setSelected("");if(next==="history"){setHistoryModel("");setFilter("all");setHistorySearch("");setHistoryClient("");setHistoryRange("today")}window.scrollTo({top:0,behavior:"instant"})};
+ const navigate=(next:Tab)=>setNavigation(next);
+ useEffect(()=>{const pop=()=>setNavigation(parseTab(location.href) as Tab,false);window.addEventListener("popstate",pop);window.addEventListener("hashchange",pop);return()=>{window.removeEventListener("popstate",pop);window.removeEventListener("hashchange",pop)}},[]);
+ const showHistoryFor=(id="")=>{navigate("history");setTopologyOpen(false);setHistoryModel(id);setFilter("all");setHistorySearch("");setHistoryClient("");setHistoryRange("today");setTab("history");setSelected("");window.scrollTo({top:0,behavior:"instant"})};
  const filtered=useMemo(()=>tab!=="history"?emptyEvents:events.filter(e=>(!historyModel||e.tool===historyModel+"_ask")&&(filter==="all"||e.state===filter)&&(!historyClient||e.client_family===historyClient)&&(historyRange!=="24h"||e.started_at>=now-86400000)&&(historyRange!=="today"||(e.started_at>=todayStart&&currentFailure(e)))&&(!historySearch.trim()||[e.model,e.provider,e.tool,eventClientLabel(e.client_family),models.find(m=>m.tool+"_ask"===e.tool)?.label].join(" ").toLowerCase().includes(historySearch.trim().toLowerCase()))),[tab,events,models,historyModel,filter,historyClient,historyRange,now,todayStart,failureSince,historySearch]);
  const toggleModel=useCallback(async(m:Model)=>{
   const enabled=!m.ownerEnabled,confirmTier=enabled&&m.enabledByTier===false;
@@ -454,7 +526,7 @@ export default function Solar(){
   try{await navigator.clipboard.writeText(location.origin+"/mcp");setCopyState("已复制")}catch{setCopyState("请长按地址复制")}
  };
  const resetFailures=async()=>{
-  if(resettingFailures||!window.confirm("清零今天的失败计数，之后的新失败重新计数。历史记录、费用和冷却状态不会删除。继续？"))return;
+  if(resettingFailures||!resetConfirm)return;setResetConfirm(false);
   setResettingFailures(true);setResetNotice("");
   try{
    const r=await fetch("/api/failure-reset",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({confirm:true})});
@@ -476,9 +548,9 @@ export default function Solar(){
  };
  const providers=useMemo(()=>[...new Set(models.map(m=>m.provider))].sort(),[models]);
  const filtering=!!(search.trim()||provider||availability||billingFilter);
- const available=models.filter(m=>m.state==="ready").length;
- const matches=useMemo(()=>tab!=="models"?emptyModels:models.filter(m=>(!billingFilter||(billingFilter==="paid")===!!m.paid)&&(!provider||provider===m.provider)&&(!availability||
-  (availability==="ready"?m.state==="ready":availability==="off"?!m.ownerEnabled:m.ownerEnabled&&m.state!=="ready"))).filter(m=>[m.short,m.label,m.provider,m.tool].join(" ").toLowerCase().includes(search.trim().toLowerCase())),[tab,models,billingFilter,provider,availability,search]);
+ const rowVMs=useMemo(()=>new Map(models.map(m=>[m.tool,modelRowVM(m,activeByModel.get(m.tool)??latest.get(m.tool))])),[models,activeByModel,latest]);
+ const available=models.filter(m=>m.state==="ready"&&!m.catalogOnly&&!m.health?.consecutive_failures).length;
+ const matches=useMemo(()=>tab!=="models"?emptyModels:models.filter(m=>matchesModel(rowVMs.get(m.tool)!,{query:search,provider,availability,billing:billingFilter})),[tab,models,rowVMs,billingFilter,provider,availability,search]);
  const grouped=useMemo(()=>modelGroups(matches),[matches]);
  const recentRows=[...realEvents,...events.filter(e=>!realEvents.some(a=>a.id===e.id)&&currentFailure(e))].slice(0,3);
  const costs=data?.siliconflow;
@@ -492,35 +564,30 @@ export default function Solar(){
     <i className={online&&!paused?"green":""}/>{online&&!paused?"在线":connText}<Icon id={paused?"play":"pause"}/>
    </button>
    {tab!=="quota"&&<button aria-label="刷新数据" title="刷新数据" onClick={()=>void refresh()}><Icon id="refresh"/></button>}
-   <button className="settings-link" title="管理中心" aria-label="管理中心" aria-current={tab==="settings"?"page":undefined} onClick={()=>navigate(tab==="settings"?"overview":"settings")}><span aria-hidden="true">⋯</span></button>
+   <button className="settings-link" title="设置" aria-label="设置" aria-current={tab==="settings"?"page":undefined} onClick={()=>navigate(tab==="settings"?"overview":"settings")}><span aria-hidden="true">⋯</span></button>
   </div>
  </header>
  {error&&<p className="alert" role="alert">{error}，保留上次数据。</p>}
  {tab==="overview"&&<div className="overview">
  <section className="focus-status" aria-label="模型服务">
- <PageHeading title="概览" description="运行状态与近期调用"/>
+ <PageHeading title="首页" description="运行状态与近期调用"/>
  <Surface className="service-state"><i className={online&&!paused?"green":""}/><div><b>{online&&!paused?"服务运行正常":connText}</b><small>{data?new Set(groupsAll.primary.map(m=>m.provider)).size+" 家供应商 · "+groupsAll.primary.length+" 款已启用":"正在读取服务状态"}</small></div><button className="text-button" onClick={()=>navigate("models")}>详情 ›</button></Surface>
  <SectionGroup title="模型状态" action={<button className="text-button" onClick={()=>navigate("models")}>管理模型 ›</button>}>
  <Surface className="focus-metrics">
  <button onClick={()=>navigate("models")}><strong>{data?groupsAll.primary.length:"—"}</strong><small>已启用</small></button>
- <button onClick={()=>navigate("models")}><strong>{data?groupsAll.primary.filter(m=>m.state==="ready").length:"—"}</strong><small>可用</small></button>
- <button onClick={()=>navigate("models")}><strong>{data?groupsAll.primary.filter(m=>m.state!=="ready").length:"—"}</strong><small>暂不可用</small></button>
+ <button onClick={()=>navigate("models")}><strong>{data?groupsAll.primary.filter(m=>m.state==="ready"&&!m.catalogOnly&&!m.health?.consecutive_failures).length:"—"}</strong><small>当前可选</small></button>
+ <button onClick={()=>navigate("models")}><strong>{data?groupsAll.primary.filter(m=>m.state!=="ready"||m.catalogOnly||!!m.health?.consecutive_failures).length:"—"}</strong><small>待处理</small></button>
  </Surface></SectionGroup>
  </section>
  <section className="focus-stream">
- <SectionHeading title="最近调用" action={<button className="text-button" onClick={()=>showHistoryFor()}>全部记录 ›</button>}/>
+ <SectionHeading title="最近调用" action={<button className="text-button" onClick={()=>showHistoryFor()}>全部历史 ›</button>}/>
  <Surface className="recent-list">
  {recentRows.map(e=><button className="call" key={e.id} onClick={()=>showHistoryFor(e.tool.replace(/_ask$/,""))}>
- <BrandBadge provider={e.provider} route={e.tool} lit={online&&!paused&&realEvents.some(v=>v.id===e.id)}/><span className="call-main"><b>{(models.find(m=>m.tool+"_ask"===e.tool)?.short??e.model).split(" · ")[0]}</b><small className="client-meta"><Mark mark={clientMark(e.client_family??"")} label={eventClientLabel(e.client_family)}/>{eventClientLabel(e.client_family)} · {e.provider}</small><small>{clock(e.started_at)}</small></span>
+ <BrandBadge provider={e.provider} route={e.tool} lit={online&&!paused&&realEvents.some(v=>v.id===e.id)}/><span className="call-main"><b>{(models.find(m=>m.tool+"_ask"===e.tool)?.short??e.model).split(" · ")[0]}</b><small className="client-meta"><Mark mark={clientMark(e.client_family??"")} label={eventClientLabel(e.client_family)}/>{eventClientLabel(e.client_family)} · API {providerTitle(e.provider)}</small><small>{clock(e.started_at)}</small></span>
  <RowValue value={duration(e.duration_ms)} caption={stateLabel(e)} tone={e.state==="success"?"success":e.state==="error"||e.state==="blocked"?"warning":"neutral"}/><span className="chevron">›</span></button>)}
  {!recentRows.length&&<p className="empty">{data?"暂无调用记录":"正在同步调用记录…"}</p>}
  </Surface>
  </section>
- <aside className="focus-side">
- <SectionHeading title="账户余额" action={<button className="text-button" onClick={()=>navigate("quota")}>全部额度 ›</button>}/>
- <SFBalanceCard snapshot={data?.sfBalance??null} usage={data?.siliconflow} onSaved={refresh}/>
- <button className="surface siri-shortcut" onClick={()=>navigate("siri")}><span className="siri-mark"><Icon id="siri"/></span><span><b>Siri 模型管理</b><small>{data?.settings?.siri?.mode==="custom"?"自定义 · 主模型与协同模型":"自动调度 · 硅基流动优先"}</small></span><span className="chevron">›</span></button>
- </aside>
  <details className="surface topology" open={topologyOpen} onToggle={e=>setTopologyOpen(e.currentTarget.open)}><summary><span>太阳系实时拓扑</span><small>{centerCaption} · {centerLabel}</small><span className="chevron">›</span></summary>
  {topologyOpen&&<section className="hero">
   <div className="orbit-head">
@@ -540,26 +607,20 @@ export default function Solar(){
  <article><small>今日成功</small><strong className="positive">{fmt(todayStats?.success)}</strong></article>
  <article><small>今日失败{failureStats&&failureStats.since>failureStats.dayStart?"（清零后）":""}</small><strong className={failureStats?.count?"negative":""}>{fmt(failureStats?.count)}</strong></article>
  <article><small>今日 Token</small><strong>{todayStats&&(todayStats.inputReported+todayStats.outputReported)>0?fmt(todayStats.inputTokens+todayStats.outputTokens):"—"}</strong></article>
- </div><div className="ds-failure-reset"><small>{failureStats&&failureStats.since>failureStats.dayStart?"清零于 "+quotaChecked(failureStats.since-1)+" 北京时间":"历史记录及模型冷却保留"}</small><button disabled={!failureStats||resettingFailures} className="text-button" onClick={()=>void resetFailures()}>{resettingFailures?"清零中…":"清零失败计数"}</button></div>
- {resetNotice&&<small className="summary-extra" role="status">{resetNotice}</small>}
- <details className="ds-rolling-summary"><summary><b>近 24 小时统计</b><span className="chevron">›</span></summary><div className="metrics">
- <article><small>调用次数</small><strong>{fmt(stats?.calls)}</strong></article><article><small>成功</small><strong className="positive">{fmt(stats?.success)}</strong></article><article><small>实际失败</small><strong className={stats?.errors?"negative":""}>{fmt(stats?.errors)}</strong></article><article><small>Token 用量</small><strong>{stats&&(stats.inputReported+stats.outputReported)>0?fmt(stats.inputTokens+stats.outputTokens):"—"}</strong></article>
- </div>{stats&&stats.success+stats.errors>0&&<div className="telemetry-track" aria-label={"已结束请求成功率 "+Math.round(100*stats.success/(stats.success+stats.errors))+"%"}><span style={{width:100*stats.success/(stats.success+stats.errors)+"%"}}/></div>}
- {!!stats?.costReported&&<small className="summary-extra">已报告费用 {cost(stats.knownCostUSD)}</small>}</details>
- </Surface></section>
+ </div> </Surface></section>
 
  </div>}
-  {tab==="models"&&<section className="page-panel"><PageHeading title="模型" description="启用即主力，关闭自动移回备选" action={<button className="text-button" onClick={()=>navigate("siri")}>Siri 管理</button>}/>{toggleError&&<p className="alert" role="alert">{toggleError}</p>}<SearchField placeholder="搜索模型、供应商" label="搜索模型或提供商" value={search} onChange={setSearch}/><div className="ds-filter-row">
+  {tab==="models"&&<section className="page-panel"><PageHeading title="模型" description="启用即参与调度；关闭不会改变任务优先顺序"/>{toggleError&&<p className="alert" role="alert">{toggleError}</p>}<SearchField placeholder="搜索模型、开发公司、API 平台" label="搜索模型或提供商" value={search} onChange={setSearch}/><div className="ds-filter-row">
  <select aria-label="供应商" value={provider} onChange={e=>setProvider(e.target.value)}>
- <option value="">全部供应商</option>{providers.map(p=><option key={p}>{p}</option>)}</select>
- <select aria-label="可用状态" value={availability} onChange={e=>setAvailability(e.target.value)}><option value="">全部状态</option><option value="ready">已就绪</option><option value="issue">待处理</option><option value="off">未启用</option></select><select aria-label="计费类型" value={billingFilter} onChange={e=>setBillingFilter(e.target.value)}><option value="">免费 / 付费</option><option value="free">免费</option><option value="paid">付费</option></select></div>
- <div className="segmented model-segments" aria-label="模型分组">{(["all","primary","backup"] as const).map(id=><button key={id} className={modelGroup===id?"segment-active":""} aria-pressed={modelGroup===id} onClick={()=>setModelGroup(id)}>{id==="all"?"全部 "+matches.length:id==="primary"?"主力 "+grouped.primary.length:"备选 "+grouped.backup.length}</button>)}</div>
+ <option value="">全部 API 平台</option>{providers.map(p=><option key={p}>{p}</option>)}</select>
+ <select aria-label="实测状态" value={availability} onChange={e=>setAvailability(e.target.value)}><option value="">全部状态</option><option value="ready">已验证可用</option><option value="issue">待处理</option><option value="off">未启用</option></select><select aria-label="计费类型" value={billingFilter} onChange={e=>setBillingFilter(e.target.value)}><option value="">免费 / 付费</option><option value="free">免费</option><option value="paid">付费</option></select></div>
+ <div className="segmented model-segments" aria-label="模型分组">{(["all","primary","backup"] as const).map(id=><button key={id} className={modelGroup===id?"segment-active":""} aria-pressed={modelGroup===id} onClick={()=>setModelGroup(id)}>{id==="all"?"全部 "+matches.length:id==="primary"?"已启用 "+grouped.primary.length:"已关闭 "+grouped.backup.length}</button>)}</div>
  {filtering&&<button className="text-button" onClick={()=>{setProvider("");setAvailability("");setSearch("");setBillingFilter("")}}>清除筛选</button>}
  {!matches.length&&<p className="empty">{data?"没有符合条件的模型":"正在读取模型…"}</p>}
- {groups.filter(t=>modelGroup==="all"||modelGroup===t.id).map(t=>{const items=grouped[t.id],opened=filtering||!!expanded[t.id];if(!items.length&&filtering)return null;return <div className="surface model-group" aria-label={t.label} key={t.id}><button className="group-head" disabled={filtering} aria-expanded={opened} onClick={()=>setExpanded(v=>({...v,[t.id]:!v[t.id]}))}><div><b>{t.label} <small>{items.length}</small></b><p>{t.desc}</p></div>{!filtering&&<span className={"chevron "+(opened?"down":"")}>›</span>}</button>{opened&&<div className="model-list">{items.length?items.map(m=><ModelRow key={m.tool} m={m} e={eventFor(m.tool)} selected={selected===m.tool} lit={online&&!paused&&activeByModel.has(m.tool)} pending={!!pending} choose={choose} toggle={toggleModel}/>):<p className="empty">{t.id==="backup"?"没有关闭的模型":"暂无模型。"}</p>}</div>}</div>})}
+ {groups.filter(t=>modelGroup==="all"||modelGroup===t.id).map(t=>{const items=grouped[t.id],opened=filtering||!!expanded[t.id];if(!items.length&&filtering)return null;return <div className="surface model-group" aria-label={t.label} key={t.id}><button className="group-head" disabled={filtering} aria-expanded={opened} onClick={()=>setExpanded(v=>({...v,[t.id]:!v[t.id]}))}><div><b>{t.label} <small>{items.length}</small></b><p>{t.desc}</p></div>{!filtering&&<span className={"chevron "+(opened?"down":"")}>›</span>}</button>{opened&&<div className="model-list">{items.length?items.map(m=><ModelRow key={m.tool} m={m} vm={rowVMs.get(m.tool)!} selected={selected===m.tool} lit={online&&!paused&&activeByModel.has(m.tool)} pending={!!pending} choose={choose} toggle={toggleModel}/>):<p className="empty">{t.id==="backup"?"没有关闭的模型":"暂无模型。"}</p>}</div>}</div>})}
  </section>}
 
- {tab==="siri"&&<section className="page-panel siri-page"><PageHeading title="Siri" description="选择语音助手使用的模型与协同策略"/><SiriPanel config={data?.settings?.siri??null} models={models} onSaved={refresh}/></section>}
+ {tab==="siri"&&<section className="page-panel siri-page"><PageHeading title="任务" description="不同问题交给最适合的 AI"/><TaskRoutes tasks={data?.tasks} models={models}/><SiriWorkspace config={data?.settings?.siri??null} quick={data?.settings?.siriQuick} models={models} onSaved={refresh}/></section>}
  {tab==="quota"&&<QuotaPanel cache={quotaCache} paused={paused} sfSnapshot={data?.sfBalance??null} sfUsage={data?.siliconflow} sfBudgetAvailable={data?.siliconflowBudgetAvailable} onSFSave={refresh}/>}
  {current&&<Details close={()=>setSelected("")}>
   <ModelDetail key={current.tool} m={current} e={detail} onClose={()=>setSelected("")} onHistory={()=>showHistoryFor(current.tool)} onRefresh={refresh} onToggle={()=>void toggleModel(current)} pending={!!pending}/>
@@ -568,21 +629,31 @@ export default function Solar(){
  {tab==="settings"&&<section className="page-panel settings-grid">
  <PageHeading title="设置" description="连接、供应商与账户安全 · SolarOS 1.0"/><div className="settings-section-title"><SectionHeading title="连接"/></div>
  <div className="surface settings-card"><h3>MCP 连接地址</h3><p>复制到支持 MCP 的客户端。</p><code>{location.origin}/mcp</code><button onClick={()=>void copyEndpoint()}>{copyState||"复制地址"}</button></div>
- <div className="settings-section-title"><SectionHeading title="API 供应商" action={<a href="/setup">管理 ›</a>}/></div><Surface className="provider-list">{providers.map(p=>{const rows=models.filter(m=>m.provider===p);return <a className="provider-row" href="/setup" key={p}><BrandBadge provider={p}/><div><b>{p}</b><small>{rows.length} 款模型 · {rows.filter(m=>m.ownerEnabled).length} 款已启用</small></div><Status tone={rows.some(m=>m.keyConfigured)?"success":"neutral"}>{rows.some(m=>m.keyConfigured)?"已配置":"待配置"}</Status><span className="chevron">›</span></a>})}<p><a href="/setup">打开 API 密钥管理 ›</a></p></Surface><div className="settings-section-title"><SectionHeading title="系统与安全"/></div>
+ <div className="settings-section-title"><SectionHeading title="API 供应商" action={<a href="/setup">管理 ›</a>}/></div><Surface className="provider-list">{providers.map(p=>{const rows=models.filter(m=>m.provider===p);return <a className="provider-row" href="/setup" key={p}><BrandBadge provider={p}/><div><b>{p}</b><small>{rows.length} 款模型 · {rows.filter(m=>m.ownerEnabled).length} 款已启用</small></div><Status tone={rows.some(m=>m.keyConfigured)?"success":"neutral"}>{rows.some(m=>m.keyConfigured)?"已配置":"待配置"}</Status><span className="chevron">›</span></a>})}<p><a href="/setup">打开 API 密钥管理 ›</a></p></Surface><div className="settings-section-title"><SectionHeading title="外观"/></div>
  <div className="surface settings-card"><h3>界面外观</h3><p>自动跟随 iPhone 或电脑的系统浅色 / 深色模式，无需手动刷新。</p><span className="status-label">跟随系统</span></div>
  <div className="surface settings-card"><h3>星系中心</h3><p>只改变本机星系图的显示名称。</p><label>中心显示 <select className="search" aria-label="中心显示" value={centerMode} onChange={e=>selectCenter(e.target.value)}><option value="auto">自动识别（推荐）</option>{Object.entries(clientLabels).filter(([id])=>!["other","multi"].includes(id)).map(([id,label])=><option value={id} key={id}>{label}</option>)}</select></label><small>客户端名称由连接元数据报告，并非其内部模型版本或身份认证。</small></div>
- <div className="surface settings-card"><h3>客户端兼容</h3><div className="settings-row"><div><b>旧版独立模型工具</b><small>默认仅 3 个核心工具。开启后，旧客户端可使用当前已启用模型的 *_ask 入口。</small></div>{data?.settings&&<button className={"model-switch "+(data.settings.legacyTools?"on":"")} role="switch" aria-checked={data.settings.legacyTools} aria-label="旧版独立模型工具" disabled={settingsPending} onClick={()=>void toggleLegacy()}><span/></button>}</div>{settingsError&&<p role="alert" className="alert">{settingsError}</p>}<p>修改兼容设置或模型开关后，客户端可能需要刷新工具列表。不会改变模型的启用或计费设置。</p></div>
+ <div className="settings-section-title"><SectionHeading title="安全与兼容"/></div><div className="surface settings-card"><h3>客户端兼容</h3><div className="settings-row"><div><b>旧版独立模型工具</b><small>默认仅 3 个核心工具。开启后，旧客户端可使用当前已启用模型的 *_ask 入口。</small></div>{data?.settings&&<button className={"model-switch "+(data.settings.legacyTools?"on":"")} role="switch" aria-checked={data.settings.legacyTools} aria-label="旧版独立模型工具" disabled={settingsPending} onClick={()=>void toggleLegacy()}><span/></button>}</div>{settingsError&&<p role="alert" className="alert">{settingsError}</p>}<p>修改兼容设置或模型开关后，客户端可能需要刷新工具列表。不会改变模型的启用或计费设置。</p></div>
  <div className="surface settings-card"><h3>安全与会话</h3><p>仅监控此 MCP；提示词、回答及明文 API 密钥不会写入调用日志。关闭模型不会清除密钥、记录或冷却状态。</p><form method="post" action="/logout"><button type="submit">退出登录</button></form></div>
  </section>}
 
- {tab==="history"&&<section className="page-panel"><PageHeading title="调用记录" description="真实请求 · 不存储提示词或回答"/>
+ {tab==="history"&&<section className="page-panel"><PageHeading title="历史" description="真实请求 · 不存储提示词或回答"/>
+ <SectionHeading title="统计" action={<small>北京时间 00:00 重置</small>}/>
+ <Surface className="history-stats"><div className="metrics"><article><small>今日调用</small><strong>{fmt(todayStats?.calls)}</strong></article><article><small>今日失败</small><strong className={failureStats?.count?"negative":""}>{fmt(failureStats?.count)}</strong></article></div>
+ <div className="ds-failure-reset"><small>{failureStats&&failureStats.since>failureStats.dayStart?"清零于 "+quotaChecked(failureStats.since-1)+" 北京时间":"历史记录、费用及冷却保留"}</small>{!resetConfirm&&<button disabled={!failureStats||resettingFailures} className="text-button" onClick={()=>setResetConfirm(true)}>{resettingFailures?"清零中…":"清零失败计数"}</button>}</div>
+ {resetConfirm&&<div className="reset-confirm" role="group" aria-label="确认清零"><b>确认清零今日失败计数？</b><p>新失败重新计数。历史、费用和冷却状态不会删除。</p><div><button onClick={()=>setResetConfirm(false)}>取消</button><button className="text-button" onClick={()=>void resetFailures()}>确认清零</button></div></div>}
+ {resetNotice&&<small className="summary-extra" role="status">{resetNotice}</small>}
+ <details className="ds-rolling-summary"><summary><b>近 24 小时统计</b><span className="chevron">›</span></summary><div className="metrics">
+ <article><small>调用次数</small><strong>{fmt(stats?.calls)}</strong></article><article><small>成功</small><strong className="positive">{fmt(stats?.success)}</strong></article><article><small>实际失败</small><strong className={stats?.errors?"negative":""}>{fmt(stats?.errors)}</strong></article><article><small>Token 用量</small><strong>{stats&&(stats.inputReported+stats.outputReported)>0?fmt(stats.inputTokens+stats.outputTokens):"—"}</strong></article>
+ </div>{stats&&stats.success+stats.errors>0&&<div className="telemetry-track" aria-label={"已结束请求成功率 "+Math.round(100*stats.success/(stats.success+stats.errors))+"%"}><span style={{width:100*stats.success/(stats.success+stats.errors)+"%"}}/></div>}
+ {!!stats?.costReported&&<small className="summary-extra">已报告费用 {cost(stats.knownCostUSD)}</small>}</details>
+</Surface>
  <SearchField placeholder="搜索模型、供应商、客户端" label="搜索调用记录" value={historySearch} onChange={setHistorySearch}/>
  <div className="ds-filter-row"><select aria-label="时间范围" value={historyRange} onChange={e=>setHistoryRange(e.target.value)}><option value="today">今日（北京时间）</option><option value="24h">最近 24 小时</option><option value="all">最近 {data?.historyDays??7} 天</option></select><select aria-label="筛选客户端" value={historyClient} onChange={e=>setHistoryClient(e.target.value)}><option value="">全部客户端</option>{[...new Set(events.map(e=>e.client_family??"other"))].map(c=><option key={c} value={c}>{eventClientLabel(c)}</option>)}</select><select aria-label="筛选模型" value={historyModel} onChange={e=>setHistoryModel(e.target.value)}><option value="">全部模型</option>{models.map(m=><option key={m.tool} value={m.tool}>{m.short} · {m.provider}</option>)}</select><select aria-label="筛选状态" value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">全部状态</option>{Object.entries(labels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></div>
  {data?.historyIncluded===false&&<p className="page-note">正在读取完整最近7天记录…</p>}
- <SectionHeading title="最新请求" action={<small>{paused?"已暂停":"实时更新"}</small>}/><div className="surface history-list">{filtered.length?filtered.slice(0,pageSize).map(e=><details key={e.id} className="history-item"><summary><BrandBadge provider={e.provider} route={e.tool} lit={online&&!paused&&realEvents.some(v=>v.id===e.id)}/><div><b>{models.find(m=>m.tool+"_ask"===e.tool)?.short??e.model}</b><small>{stamp(e.started_at)} · {eventClientLabel(e.client_family)} · {e.provider}</small><small className="history-caption">查看请求详情</small></div><RowValue value={duration(e.duration_ms)} caption={stateLabel(e)} tone={e.state==="success"?"success":e.state==="error"||e.state==="blocked"?"warning":"neutral"}/><span className="chevron">›</span></summary><div className="history-detail"><small>耗时 {duration(e.duration_ms)} · Token {fmt(e.input_tokens)} / {fmt(e.output_tokens)} · {cost(e.cost_usd)}</small>{e.error_code&&<small>错误代码：{e.error_code}</small>}</div></details>):<p className="empty">暂无符合条件的调用记录。</p>}</div>
+ <SectionHeading title="最新请求" action={<small>{paused?"已暂停":"实时更新"}</small>}/><div className="surface history-list">{filtered.length?filtered.slice(0,pageSize).map(e=><details key={e.id} className="history-item"><summary><BrandBadge provider={e.provider} route={e.tool} lit={online&&!paused&&realEvents.some(v=>v.id===e.id)}/><div><b>{models.find(m=>m.tool+"_ask"===e.tool)?.short??e.model}</b><small>{stamp(e.started_at)} · {eventClientLabel(e.client_family)} · API {providerTitle(e.provider)}</small><small className="history-caption">查看请求详情</small></div><RowValue value={duration(e.duration_ms)} caption={stateLabel(e)} tone={e.state==="success"?"success":e.state==="error"||e.state==="blocked"?"warning":"neutral"}/><span className="chevron">›</span></summary><div className="history-detail"><small>模型开发者：{modelMaker(e.tool)??"未确认"} · API 平台：{providerTitle(e.provider)}</small><small>耗时 {duration(e.duration_ms)} · Token {fmt(e.input_tokens)} / {fmt(e.output_tokens)} · {cost(e.cost_usd)}</small>{e.error_code&&<small>错误代码：{e.error_code}</small>}</div></details>):<p className="empty">暂无符合条件的调用记录。</p>}</div>
  {filtered.length>pageSize&&<button className="more" onClick={()=>setPageSize(n=>n+25)}>再看 {Math.min(25,filtered.length-pageSize)} 条</button>}
  </section>}
  <MonitorFooter store={footerClock}/>
- <nav className="navigation" aria-label="监控导航">{[...tabs,{id:"settings" as const,label:"设置"}].map(t=><button key={t.id} aria-current={tab===t.id?"page":undefined} onClick={()=>navigate(t.id)} className={(tab===t.id?"nav-active ":"")+(t.id==="settings"?"desktop-nav-settings":"")}><Icon id={t.id}/>{t.label}</button>)}</nav>
+ <nav className="navigation" aria-label="监控导航">{tabs.map(t=><button key={t.id} aria-current={tab===t.id?"page":undefined} onClick={()=>navigate(t.id)} className={(tab===t.id?"nav-active ":"")}><Icon id={t.id}/>{t.label}</button>)}</nav>
  </main>;
 }

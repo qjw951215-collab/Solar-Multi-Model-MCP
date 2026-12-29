@@ -6,4 +6,4 @@ The owner-triggered test groups send one fixed, non-sensitive short question per
 
 Old provider keys are not revoked or erased automatically; providers without remaining text routes are archived rather than displayed as active. Existing media requests keep their existing authorized transport. Disabling AIHubMix restores old routes; changing the key requires fresh verification. The dashboard displays actual provider and model IDs.
 
-No automatic recharge or model catalog substitution. Official balance observations use the existing owner-private official quota snapshot. No inference is performed by quota monitoring.
+No automatic recharge or model catalog substitution. Official balance observations use the owner-private official quota snapshot, optionally updated through the read-only account endpoint after successful owner verification. See [activation and verification](OFFICIAL-QUOTAS.md#optional-account-balance-synchronization). No inference is performed by quota monitoring.
