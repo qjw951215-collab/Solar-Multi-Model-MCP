@@ -1,6 +1,61 @@
 # 模型目录与 API 配置 / Model catalog
 
-硅基流动优先模式合并 9 组同款，保留 44 个入口。旧编号仅作兼容别名，详见 README。
+## SolarOS 1.0 完整迁移方案（44 条 / 6 家）
+
+硅基流动优先模式合并 9 组同款，保留 44 个逻辑入口。以下表格由基础路由及公开的 `lib/aihubmix.mjs`、`lib/tacklekey.mjs` 同型号迁移映射整理，表示所有适用迁移均验证并获授权后的目标配置；**不是任何用户的实时状态**。未配置、未验证或未授权的部署保留原始路由；TackleKey 验证映射优先于 AIHubMix，媒体接口仍使用原授权传输。以 `models_status({include_disabled:true})` 为准。
+
+| Route ID | 迁移后供应商 | 精确 API ID | 费用形式 |
+| --- | --- | --- | --- |
+| `sf_hunyuan_mt` | siliconflow | `tencent/Hunyuan-MT-7B` | 固定零价 |
+| `sf_glm_z1` | siliconflow | `THUDM/GLM-Z1-9B-0414` | 固定零价 |
+| `sf_deepseek_pro` | siliconflow | `deepseek-ai/DeepSeek-V4-Pro` | 按量付费 |
+| `sf_hy_flash` | siliconflow | `tencent/Hy4.1-flash` | 按量付费 |
+| `sf_longcat` | siliconflow | `meituan-longcat/LongCat-2.0` | 按量付费 |
+| `sf_deepseek` | siliconflow | `deepseek-ai/DeepSeek-V4.1-Flash` | 按量付费 |
+| `sf_glm` | siliconflow | `zai-org/GLM-5.3` | 按量付费 |
+| `sf_glm_flash` | siliconflow | `zai-org/GLM-5.3-Flash` | 按量付费 |
+| `sf_kimi_26` | siliconflow | `Pro/moonshotai/Kimi-K2.6` | 按量付费 |
+| `sf_kimi_code` | siliconflow | `moonshotai/Kimi-K2.7-Code` | 按量付费 |
+| `sf_qwen` | siliconflow | `Qwen/Qwen3.8-27B` | 按量付费 |
+| `sf_qwen3_8b` | siliconflow | `Qwen/Qwen3-8B` | 固定零价 |
+| `gemini` | aihubmix | `gemini-3.5-flash-lite` | 按量付费 |
+| `glm_47_flash` | aihubmix | `glm-4.7-flash-free` | 固定零价 |
+| `gpt_oss_120b` | aihubmix | `gpt-oss-120b` | 按量付费 |
+| `flint_11` | aihubmix | `flint-v1.1-free` | 固定零价 |
+| `nemotron_super_vl` | aihubmix | `nemotron-3.5-super-vl-free` | 固定零价 |
+| `orca_deepseek` | aihubmix | `deepseek-v4.1-flash-1214` | 按量付费 |
+| `doubao` | aihubmix | `coze-2-2-turbo` | 按量付费 |
+| `cf_llama4` | aihubmix | `llama-4-scout` | 按量付费 |
+| `gemini_helium` | aihubmix | `gemini-helium` | 按量付费 |
+| `gemini_hydrogen` | aihubmix | `gemini-4-hydrogen` | 按量付费 |
+| `nim_inkling_small` | aihubmix | `inkling-2-small` | 按量付费 |
+| `nim_minimax_m31` | aihubmix | `minimax-m3.1-flash` | 按量付费 |
+| `nim_nano_omni` | aihubmix | `nemotron-3-nano-omni-30b-a3b-reasoning-free` | 固定零价 |
+| `nim_step5` | aihubmix | `step-5-preview` | 按量付费 |
+| `cf_llama_33` | tacklekey | `meta-llama/llama-3.3-70b-instruct` | 按量付费 |
+| `gpt_oss_20b` | tacklekey | `openai/gpt-oss-20b` | 按量付费 |
+| `amd_mimo` | tacklekey | `xiaomi/mimo-v2.6-flash` | 按量付费 |
+| `amd_qwen4` | tacklekey | `qwen/qwen4-35b-a3b` | 按量付费 |
+| `gemma_4` | tacklekey | `google/gemma-4-31b-it` | 按量付费 |
+| `cf_mistral_small` | tacklekey | `mistralai/mistral-small-3.1-24b-instruct` | 按量付费 |
+| `cf_qwen_coder` | tacklekey | `qwen/qwen-2.5-coder-32b-instruct` | 按量付费 |
+| `gemma_26` | tacklekey | `google/gemma-4-26b-a4b-it` | 按量付费 |
+| `nim_lightning` | tacklekey | `nvidia/nemotron-3.5-lightning` | 按量付费 |
+| `intellect_4` | tacklekey | `prime-intellect/intellect-4` | 按量付费 |
+| `liquid_lfm3` | tacklekey | `liquid/lfm-3-1.7b` | 按量付费 |
+| `nemotron_ultra` | tacklekey | `nvidia/nemotron-3-ultra-550b-a55b` | 按量付费 |
+| `particle_1` | tacklekey | `particle-ai/particle-1` | 按量付费 |
+| `amd_muse` | amd | `Muse-Glimmer-1.5-30B` | 免费开发 / 账户限制 |
+| `amd_qwen_flash` | amd | `Qwen3.8-Flash-Next` | 免费开发 / 账户限制 |
+| `nim_bolt` | nvidia | `nvidia/nemotron-3.5-bolt-e4b` | 免费开发 / 账户限制 |
+| `nim_inkling_mini` | nvidia | `thinkingmachines/inkling-2-mini` | 免费开发 / 账户限制 |
+| `cf_granite` | cloudflare | `@cf/ibm-granite/granite-4.0-h-micro` | 免费开发 / 账户限制 |
+
+- 硅基流动 12、AIHubMix 14、TackleKey 13、AMD 2、NVIDIA 2、Cloudflare 1。32 个收费，7 个固定零价，另有 5 条免费直连。实际限额及价格以各平台官方为准。
+- [AIHubMix](AIHUBMIX.md) 与 [TackleKey](TACKLEKEY.md) 均是用户独立选择的预付平台。Worker 通过自己的 /setup 录入授权密钥并进行同型号验证；不自动充值、不替换其他模型。零价 AIHubMix 路线发送前检查官方目录。
+- [官方余额及额度快照](OFFICIAL-QUOTAS.md) 不等于本地用量。Worker 模板 `SOLAR_LOCAL_QUOTAS=off` 只计量，不执行本地上限；平台限额及冷却仍生效。
+
+## 基础注册表与原始备用线路（53 条）
 
 53 条固定 route_id（包含多个提供商的独立路线），不意味着全部已启用或永久免费。默认 MCP_ENABLED_TIERS=stable，MCP_LEGACY_PER_MODEL_TOOLS=false；分级不等于实时可用。
 
@@ -10,7 +65,7 @@
 
 在 Web 面板「模型」页逐个启停，确认非主力路线时只授权该路由，不批量启用其他同级模型。所有路线仍需经过 Key、费用授权和冷却检查。关闭模型不删除密钥、记录或冷却状态。也可通过 MCP_ENABLED_TIERS=stable,flaky 或 all 设置初始分级；无效值拒绝全部路线。旧客户端确有需要时，在管理中心启用兼容开关，或设置 MCP_LEGACY_PER_MODEL_TOOLS=true，仅已允许路线暴露对应 *_ask 别名。
 
-## API 配置
+## 原始供应商 API 配置（未迁移的独立部署）
 
 所有 API Key 自行申请；确认项默认 false。默认只使用核实后的免费账户与额度。硅基流动付费备用是独立可选项，须由所有者明确授权。
 | 服务商 / 申请 API key | 环境变量 | 免费启用条件 |
@@ -28,7 +83,7 @@
 
 直接 API 的免费确认依赖自己的账户真实免费保护，不是实时账单核验。上游价格和配额可能变化，不能确认则禁用。ChatGPT 客户端使用额度是独立问题。
 
-## 模型与路由 ID
+## 基础模型与路由 ID（代码注册表，非实际迁移后线路）
 
 | Route ID | Provider | Model API ID | Tier | 费用保护 |
 | --- | --- | --- | --- | --- |
@@ -107,6 +162,6 @@ SQLite/D1 保存各路由失败次数、状态和时间：429 冷却 10 分钟�
 
 ## 本地每日保护预算
 
-每条模型路由独立配置，**本地预算不是提供商免费余额**。默认 stable 20 次 / 50,000 Token、flaky 10 次 / 30,000 Token、experimental 5 次 / 20,000 Token；UTC 00:00 重置。登录监控 → 模型 → 点击模型详情 → 编辑每日保护预算。可调整调用数 1–1000、Token 1–2,000,000；仍须遵守上游实际免费条件与免费确认。每次发送前原子预留一次调用及保守估算 Token；并发不会绕过本地上限。未发起推理的预检查会退还预留，明确已经被上游拒绝、没有生成的请求保留尝试次数但释放预估 Token；已派发且用量未知保留预留，已报告实际用量按报告结算，包括服务商报告的思考 Token。未知真实计费或 Token 数不猜测；上游限制仍优先，禁止未经授权的付费回退。预算不足时拒绝新调用，模型详情和状态工具提供剩余预算及提醒。预算只存储路由 ID、UTC 日期和计数；历史保留约 7 天。
+每条模型路由独立配置，**本地预算不是提供商免费余额**。启用本地保护时默认 stable 20 次 / 50,000 Token、flaky 10 次 / 30,000 Token、experimental 5 次 / 20,000 Token；UTC 00:00 重置。登录监控 → 模型 → 点击模型详情 → 编辑每日保护预算。可调整调用数 1–1000、Token 1–2,000,000；仍须遵守上游实际免费条件与免费确认。每次发送前原子预留一次调用及保守估算 Token；并发不会绕过本地上限。未发起推理的预检查会退还预留，明确已经被上游拒绝、没有生成的请求保留尝试次数但释放预估 Token；已派发且用量未知保留预留，已报告实际用量按报告结算，包括服务商报告的思考 Token。未知真实计费或 Token 数不猜测；上游限制仍优先，禁止未经授权的付费回退。预算不足时拒绝新调用，模型详情和状态工具提供剩余预算及提醒。预算只存储路由 ID、UTC 日期和计数；历史保留约 7 天。
 
-NVIDIA 官方免费开发接口：MiniMax M3.1 Flash、Step 5、Inkling 2 Small、Bolt E4B、Super VL 采用官方 SSE 参数，最多等待 85 秒；只提取最终回答，不记录推理内容，不重新提交请求。Bolt 官方直连请求使用文档指定的 `stg/nvidia/nemotron-3.5-bolt-e4b`（同一固定模型）。若上游模型 ID 与已确认身份不匹配，必须明确报错而非把另一款模型算作本型号成功。
+原始未迁移的 NVIDIA 官方免费开发接口：MiniMax M3.1 Flash、Step 5、Inkling 2 Small、Bolt E4B、Super VL 采用官方 SSE 参数，最多等待 85 秒；只提取最终回答，不记录推理内容，不重新提交请求。Bolt 官方直连请求使用文档指定的 `stg/nvidia/nemotron-3.5-bolt-e4b`（同一固定模型）。若上游模型 ID 与已确认身份不匹配，必须明确报错而非把另一款模型算作本型号成功。
