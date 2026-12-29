@@ -52,7 +52,7 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
   const verify=tag=>{
    if(d().documentElement.scrollWidth>w+1)throw Error(tag+' page overflow '+w);
    for(const n of all('header,section,article,.model-row,.orbit-head,summary,.call,.task-row,.task-primary,.navigation,.metrics,.hero-head h1,.settings-card,.model-list,.tag,.quota-reset-row,.quota-reset-value,.paid-quota-row,.paid-quota-list')){
-    if(n.offsetWidth&&n.scrollWidth>n.clientWidth+2)throw Error(tag+' '+w+' overflow '+n.tagName+' '+n.className+' parent='+n.parentElement.className+' '+n.scrollWidth+'/'+n.clientWidth+' '+n.outerHTML.slice(0,180));
+    if(n.offsetWidth&&n.scrollWidth>n.clientWidth+2){const outer=n.getBoundingClientRect(),children=[...n.querySelectorAll('*')].map(c=>({el:c,rect:c.getBoundingClientRect()})).filter(c=>c.rect.right>outer.right+2||c.rect.left<outer.left-2).map(c=>c.el.tagName+'.'+c.el.className+' '+Math.round(c.rect.right-outer.right)+'px').slice(0,8);throw Error(tag+' '+w+' overflow '+n.tagName+' '+n.className+' parent='+n.parentElement.className+' '+n.scrollWidth+'/'+n.clientWidth+' descendants='+children.join('|')+' '+n.outerHTML.slice(0,180));}
    }
    for(const n of all('.controls button,nav button,.model-switch,.siri-summary-row,.task-row summary'))if(n.offsetWidth&&(n.offsetHeight<44||n.offsetWidth<44))throw Error(tag+' target below 44px '+n.className+' '+n.offsetWidth+'x'+n.offsetHeight);
   };

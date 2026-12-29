@@ -432,3 +432,20 @@ footer{margin-top:24px;font-size:12px}.footer-brand{font:650 11px/1.8 -apple-sys
  .hero-head .controls{margin-left:auto;gap:5px}
 }
 @media(max-width:350px){.hero-head h1{font-size:17px}.hero-head .logo{width:24px;flex-basis:24px}}
+
+/* Narrow task rows use a stacked title/value rather than clipped text. */
+.task-row,.task-row>summary,.task-primary,.task-detail,.task-detail-row,.task-detail-row>div,.task-detail-note{
+ min-inline-size:0;max-inline-size:100%;box-sizing:border-box
+}
+.task-row>summary{width:100%;padding-inline:0 8px;grid-template-columns:minmax(0,.78fr) minmax(0,1.7fr) 24px;gap:8px}
+.task-row>summary>.chevron{inline-size:24px;text-align:center}
+.task-row :where(b,small,.task-label){white-space:normal;overflow-wrap:anywhere;word-break:break-word;min-inline-size:0;max-inline-size:100%}
+.task-detail-row{display:grid;grid-template-columns:34px minmax(0,1fr);align-items:center;gap:8px}
+.task-detail-row>div{width:100%}
+.task-detail-note{width:100%;padding-inline:2px 8px}
+@media(max-width:350px){
+ .task-row>summary{grid-template-columns:minmax(0,1fr) 24px;grid-template-areas:"tasklabel taskarrow" "taskprimary taskarrow";gap:4px 8px}
+ .task-row>summary>.task-label{grid-area:tasklabel}
+ .task-row>summary>.task-primary{grid-area:taskprimary;text-align:left}
+ .task-row>summary>.chevron{grid-area:taskarrow}
+}
