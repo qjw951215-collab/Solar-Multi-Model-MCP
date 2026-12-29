@@ -4,9 +4,9 @@
 
 **正式版 · 自托管多模型 MCP · 自带 API Key（BYOK）**
 
-44 条去重模型路线 · 6 家供应商（完整迁移方案） · 实时监控 · Siri 智能调度 · 官方额度卡片
+43 条付费模型路线 · 3 家供应商（完整迁移方案） · 实时监控 · Siri 智能调度 · 官方额度卡片
 
-Self-hosted Model Context Protocol gateway · 53 model routes in the base registry · 44 consolidated routes · Cloudflare Workers / Node.js / Docker
+Self-hosted Model Context Protocol gateway · 57 model routes in the base registry · 43 paid routes · Cloudflare Workers / Node.js / Docker
 
 [AI 一键部署](docs/AI-PROMPTS.md) · [Cloudflare 部署](docs/CLOUDFLARE.md) · [模型目录](docs/MODELS.md) · [Siri 配置](docs/SIRI.md) · [额度说明](docs/OFFICIAL-QUOTAS.md) · [设计规范](docs/SOLAR-UI-V1.md) · [English](#english)
 
@@ -32,19 +32,7 @@ Self-hosted Model Context Protocol gateway · 53 model routes in the base regist
 
 ## 模型与供应商
 
-完整去重、同型号迁移方案如下。53 条基础注册路线保留兼容及独立部署选项；硅基流动优先模式合并 9 组后为 44 条，实际可用数取决于用户授权、密钥、迁移验证与健康状态。
-
-| 供应商 | 去重迁移后路线数 | 类型 |
-| --- | ---: | --- |
-| 硅基流动 SiliconFlow | 12 | 9 按量计费 + 3 固定零价 |
-| AIHubMix | 14 | 10 按量计费 + 4 固定零价 |
-| TackleKey | 13 | 人民币预付、按量计费 |
-| AMD Radeon Cloud | 2 | 个人开发测试共享每日点数 |
-| NVIDIA NIM | 2 | 个人免费开发评估，账户限流 |
-| Cloudflare Workers AI | 1 | Workers Free 每日共享 Neurons |
-| **合计** | **44** | **32 收费 / 7 零价 / 5 免费直连** |
-
-零价仍受供应商规则约束，不承诺永久可用。原始免费供应商可用于尚未完成迁移的独立部署；不会自动启用或替换已验证线路。
+基础注册表包含 57 条路线。付费部署使用硅基流动 9 款、TackleKey 21 款、AIHubMix 13 款。四款 Claude 使用 AIHubMix 同版本备份，合并显示为四条路线。实际可用性取决于账户权限和测试结果。
 
 [完整基础目录、当前迁移映射及设置](docs/MODELS.md) · [AIHubMix](docs/AIHUBMIX.md) · [TackleKey](docs/TACKLEKEY.md)
 
@@ -136,7 +124,7 @@ npm start
 
 ## English
 
-**SolarOS 1.0** is a private, self-hosted BYOK MCP gateway. The base registry has 53 model routes; a fully authorized consolidation profile has 44 routes across six providers (SiliconFlow, AIHubMix, TackleKey, AMD, NVIDIA and Cloudflare). Your deployment may differ. Choose your own accounts and credentials; no shared hosted endpoint is provided.
+**SolarOS 1.0** is a private, self-hosted BYOK MCP gateway. The base registry has 57 model routes; a fully authorized consolidation profile has 43 paid routes across SiliconFlow, AIHubMix and TackleKey. Your deployment may differ. Choose your own accounts and credentials; no shared hosted endpoint is provided.
 
 The responsive dashboard supports system light/dark mode, real call topology, model toggles, Siri routing, official balance snapshots with clear timestamps, and native iPhone password autofill. Paid inference requires owner authorization; the shipped Worker template uses usage-only local accounting, not a spending cap. No automatic top-ups. Unknown official limits remain unknown. The existing unsigned iOS Developer Preview is a separate historical release, not a new 1.0 app.
 

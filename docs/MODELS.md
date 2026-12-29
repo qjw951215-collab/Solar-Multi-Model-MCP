@@ -1,67 +1,62 @@
-# 模型目录与 API 配置 / Model catalog
+# 模型目录与 API 配置
 
-## SolarOS 1.0 完整迁移方案（44 条 / 6 家）
+## 三家付费线路（43 款）
 
-硅基流动优先模式合并 9 组同款，保留 44 个逻辑入口。以下表格由基础路由及公开的 `lib/aihubmix.mjs`、`lib/tacklekey.mjs` 同型号迁移映射整理，表示所有适用迁移均验证并获授权后的目标配置；**不是任何用户的实时状态**。未配置、未验证或未授权的部署保留原始路由；TackleKey 验证映射优先于 AIHubMix，媒体接口仍使用原授权传输。以 `models_status({include_disabled:true})` 为准。
+以 models_status 的当前配置和实测结果为准。Claude 默认使用 TackleKey。未指定供应商的单模型请求在主线明确返回 402、404、429 时仅切换一次到 AIHubMix 同版本。超时和 5xx 不重发。指定供应商、交叉验证和管理页测试保持独立。
 
-| Route ID | 迁移后供应商 | 精确 API ID | 费用形式 |
+| Route ID | 主供应商 | API ID | 同款备用 ID |
 | --- | --- | --- | --- |
-| `sf_hunyuan_mt` | siliconflow | `tencent/Hunyuan-MT-7B` | 固定零价 |
-| `sf_glm_z1` | siliconflow | `THUDM/GLM-Z1-9B-0414` | 固定零价 |
-| `sf_deepseek_pro` | siliconflow | `deepseek-ai/DeepSeek-V4-Pro` | 按量付费 |
-| `sf_hy_flash` | siliconflow | `tencent/Hy4.1-flash` | 按量付费 |
-| `sf_longcat` | siliconflow | `meituan-longcat/LongCat-2.0` | 按量付费 |
-| `sf_deepseek` | siliconflow | `deepseek-ai/DeepSeek-V4.1-Flash` | 按量付费 |
-| `sf_glm` | siliconflow | `zai-org/GLM-5.3` | 按量付费 |
-| `sf_glm_flash` | siliconflow | `zai-org/GLM-5.3-Flash` | 按量付费 |
-| `sf_kimi_26` | siliconflow | `Pro/moonshotai/Kimi-K2.6` | 按量付费 |
-| `sf_kimi_code` | siliconflow | `moonshotai/Kimi-K2.7-Code` | 按量付费 |
-| `sf_qwen` | siliconflow | `Qwen/Qwen3.8-27B` | 按量付费 |
-| `sf_qwen3_8b` | siliconflow | `Qwen/Qwen3-8B` | 固定零价 |
-| `gemini` | aihubmix | `gemini-3.5-flash-lite` | 按量付费 |
-| `glm_47_flash` | aihubmix | `glm-4.7-flash-free` | 固定零价 |
-| `gpt_oss_120b` | aihubmix | `gpt-oss-120b` | 按量付费 |
-| `flint_11` | aihubmix | `flint-v1.1-free` | 固定零价 |
-| `nemotron_super_vl` | aihubmix | `nemotron-3.5-super-vl-free` | 固定零价 |
-| `orca_deepseek` | aihubmix | `deepseek-v4.1-flash-1214` | 按量付费 |
-| `doubao` | aihubmix | `coze-2-2-turbo` | 按量付费 |
-| `cf_llama4` | aihubmix | `llama-4-scout` | 按量付费 |
-| `gemini_helium` | aihubmix | `gemini-helium` | 按量付费 |
-| `gemini_hydrogen` | aihubmix | `gemini-4-hydrogen` | 按量付费 |
-| `nim_inkling_small` | aihubmix | `inkling-2-small` | 按量付费 |
-| `nim_minimax_m31` | aihubmix | `minimax-m3.1-flash` | 按量付费 |
-| `nim_nano_omni` | aihubmix | `nemotron-3-nano-omni-30b-a3b-reasoning-free` | 固定零价 |
-| `nim_step5` | aihubmix | `step-5-preview` | 按量付费 |
-| `cf_llama_33` | tacklekey | `meta-llama/llama-3.3-70b-instruct` | 按量付费 |
-| `gpt_oss_20b` | tacklekey | `openai/gpt-oss-20b` | 按量付费 |
-| `amd_mimo` | tacklekey | `xiaomi/mimo-v2.6-flash` | 按量付费 |
-| `amd_qwen4` | tacklekey | `qwen/qwen4-35b-a3b` | 按量付费 |
-| `gemma_4` | tacklekey | `google/gemma-4-31b-it` | 按量付费 |
-| `cf_mistral_small` | tacklekey | `mistralai/mistral-small-3.1-24b-instruct` | 按量付费 |
-| `cf_qwen_coder` | tacklekey | `qwen/qwen-2.5-coder-32b-instruct` | 按量付费 |
-| `gemma_26` | tacklekey | `google/gemma-4-26b-a4b-it` | 按量付费 |
-| `nim_lightning` | tacklekey | `nvidia/nemotron-3.5-lightning` | 按量付费 |
-| `intellect_4` | tacklekey | `prime-intellect/intellect-4` | 按量付费 |
-| `liquid_lfm3` | tacklekey | `liquid/lfm-3-1.7b` | 按量付费 |
-| `nemotron_ultra` | tacklekey | `nvidia/nemotron-3-ultra-550b-a55b` | 按量付费 |
-| `particle_1` | tacklekey | `particle-ai/particle-1` | 按量付费 |
-| `amd_muse` | amd | `Muse-Glimmer-1.5-30B` | 免费开发 / 账户限制 |
-| `amd_qwen_flash` | amd | `Qwen3.8-Flash-Next` | 免费开发 / 账户限制 |
-| `nim_bolt` | nvidia | `nvidia/nemotron-3.5-bolt-e4b` | 免费开发 / 账户限制 |
-| `nim_inkling_mini` | nvidia | `thinkingmachines/inkling-2-mini` | 免费开发 / 账户限制 |
-| `cf_granite` | cloudflare | `@cf/ibm-granite/granite-4.0-h-micro` | 免费开发 / 账户限制 |
+| `gemini` | AIHubMix | `gemini-3.5-flash-lite` | — |
+| `doubao` | AIHubMix | `coze-2-2-turbo` | — |
+| `claude_opus_56` | TackleKey | `anthropic/claude-opus-5.6` | claude-opus-5-6 |
+| `claude_sonnet_56` | TackleKey | `anthropic/claude-sonnet-5.6` | claude-sonnet-5-6 |
+| `claude_fable_52` | TackleKey | `anthropic/claude-fable-5.2` | claude-fable-5-2 |
+| `claude_haiku_55` | TackleKey | `anthropic/claude-haiku-5.5` | claude-haiku-5-5 |
+| `gemini_helium` | AIHubMix | `gemini-helium` | — |
+| `gemini_hydrogen` | AIHubMix | `gemini-4-hydrogen` | — |
+| `amd_qwen4` | TackleKey | `qwen/qwen4-35b-a3b` | — |
+| `amd_mimo` | TackleKey | `xiaomi/mimo-v2.6-flash` | — |
+| `amd_muse` | TackleKey | `meta/muse-glimmer-1.5` | — |
+| `cf_llama4` | AIHubMix | `llama-4-scout` | — |
+| `cf_llama_33` | TackleKey | `meta-llama/llama-3.3-70b-instruct` | — |
+| `cf_mistral_small` | TackleKey | `mistralai/mistral-small-3.1-24b-instruct` | — |
+| `cf_qwen_coder` | TackleKey | `qwen/qwen-2.5-coder-32b-instruct` | — |
+| `nemotron_ultra` | TackleKey | `nvidia/nemotron-3-ultra-550b-a55b` | — |
+| `nemotron_super_vl` | TackleKey | `nvidia/nemotron-3.5-super-vl` | — |
+| `nim_minimax_m31` | AIHubMix | `minimax-m3.1-flash` | — |
+| `nim_step5` | AIHubMix | `step-5-preview` | — |
+| `nim_inkling_small` | AIHubMix | `inkling-2-small` | — |
+| `nim_inkling_mini` | TackleKey | `thinkingmachines/inkling-2-mini` | — |
+| `nim_lightning` | TackleKey | `nvidia/nemotron-3.5-lightning` | — |
+| `gemma_4` | TackleKey | `google/gemma-4-31b-it` | — |
+| `gemma_26` | TackleKey | `google/gemma-4-26b-a4b-it` | — |
+| `intellect_4` | TackleKey | `prime-intellect/intellect-4` | — |
+| `particle_1` | TackleKey | `particle-ai/particle-1` | — |
+| `liquid_lfm3` | TackleKey | `liquid/lfm-3-1.7b` | — |
+| `glm_47_flash` | TackleKey | `z-ai/glm-4.7-flash` | — |
+| `sf_kimi_code` | SiliconFlow | `moonshotai/Kimi-K2.7-Code` | — |
+| `sf_kimi_26` | SiliconFlow | `Pro/moonshotai/Kimi-K2.6` | — |
+| `sf_deepseek` | SiliconFlow | `deepseek-ai/DeepSeek-V4.1-Flash` | — |
+| `sf_glm_flash` | SiliconFlow | `zai-org/GLM-5.3-Flash` | — |
+| `sf_glm` | SiliconFlow | `zai-org/GLM-5.3` | — |
+| `sf_qwen` | SiliconFlow | `Qwen/Qwen3.8-27B` | — |
+| `sf_deepseek_pro` | SiliconFlow | `deepseek-ai/DeepSeek-V4-Pro` | — |
+| `sf_hy_flash` | SiliconFlow | `tencent/Hy4.1-flash` | — |
+| `sf_longcat` | SiliconFlow | `meituan-longcat/LongCat-2.0` | — |
+| `sf_hunyuan_mt` | AIHubMix | `tencent/Hunyuan-MT-7B` | — |
+| `sf_glm_z1` | AIHubMix | `THUDM/GLM-Z1-9B-0414` | — |
+| `sf_qwen3_8b` | AIHubMix | `Qwen/Qwen3-8B` | — |
+| `gpt_oss_120b` | AIHubMix | `gpt-oss-120b` | — |
+| `orca_deepseek` | AIHubMix | `deepseek-v4.1-flash-1214` | — |
+| `gpt_oss_20b` | TackleKey | `openai/gpt-oss-20b` | — |
 
-- 硅基流动 12、AIHubMix 14、TackleKey 13、AMD 2、NVIDIA 2、Cloudflare 1。32 个收费，7 个固定零价，另有 5 条免费直连。实际限额及价格以各平台官方为准。
-- [AIHubMix](AIHUBMIX.md) 与 [TackleKey](TACKLEKEY.md) 均是用户独立选择的预付平台。Worker 通过自己的 /setup 录入授权密钥并进行同型号验证；不自动充值、不替换其他模型。零价 AIHubMix 路线发送前检查官方目录。
-- [官方余额及额度快照](OFFICIAL-QUOTAS.md) 不等于本地用量。Worker 模板 `SOLAR_LOCAL_QUOTAS=off` 只计量，不执行本地上限；平台限额及冷却仍生效。
+## 基础注册表与原始备用线路（57 条）
 
-## 基础注册表与原始备用线路（53 条）
-
-53 条固定 route_id（包含多个提供商的独立路线），不意味着全部已启用或永久免费。默认 MCP_ENABLED_TIERS=stable，MCP_LEGACY_PER_MODEL_TOOLS=false；分级不等于实时可用。
+57 条固定 route_id（包含多个提供商的独立路线），不意味着全部已启用或永久免费。默认 MCP_ENABLED_TIERS=stable，MCP_LEGACY_PER_MODEL_TOOLS=false；分级不等于实时可用。
 
 - **stable（6）**：默认主力候选，仍需自有密钥和免费确认。
 - **flaky（21）**：共享额度或易限流，需要明确启用。
-- **experimental（26）**：实验性、一次性或易变动路线，需审慎启用。
+- **experimental（30）**：实验性、一次性或易变动路线，需审慎启用。
 
 在 Web 面板「模型」页逐个启停，确认非主力路线时只授权该路由，不批量启用其他同级模型。所有路线仍需经过 Key、费用授权和冷却检查。关闭模型不删除密钥、记录或冷却状态。也可通过 MCP_ENABLED_TIERS=stable,flaky 或 all 设置初始分级；无效值拒绝全部路线。旧客户端确有需要时，在管理中心启用兼容开关，或设置 MCP_LEGACY_PER_MODEL_TOOLS=true，仅已允许路线暴露对应 *_ask 别名。
 
@@ -88,6 +83,10 @@
 | Route ID | Provider | Model API ID | Tier | 费用保护 |
 | --- | --- | --- | --- | --- |
 | cf_llama_33 | cloudflare | @cf/meta/llama-3.3-70b-instruct-fp8-fast | stable | 须核实免费条件 |
+| claude_opus_56 | tacklekey | anthropic/claude-opus-5.6 | experimental | 仅付费 |
+| claude_sonnet_56 | tacklekey | anthropic/claude-sonnet-5.6 | experimental | 仅付费 |
+| claude_fable_52 | tacklekey | anthropic/claude-fable-5.2 | experimental | 仅付费 |
+| claude_haiku_55 | tacklekey | anthropic/claude-haiku-5.5 | experimental | 仅付费 |
 | gemini | gemini | gemini-3.5-flash-lite | stable | 须核实免费条件 |
 | gpt_oss_20b | groq | openai/gpt-oss-20b | stable | 须核实免费条件 |
 | qwen_38 | groq | qwen/qwen3.8-27b | stable | 须核实免费条件 |

@@ -1,5 +1,6 @@
+import {isClaude} from '../lib/claude.mjs';
 import {hubPaid,hubModels,hubConfigured,validHubKey,hubChat} from '../lib/aihubmix.mjs';
-import {tackleModels,tackleConfigured,validTackleKey,tackleChat} from '../lib/tacklekey.mjs';
+import {tackleActive,tackleModels,tackleConfigured,validTackleKey,tackleChat} from '../lib/tacklekey.mjs';
 import {migratedProvider,migratedActive,aggregatorId} from '../lib/verified-providers.mjs';
 const aggregation={aihubmix:{models:hubModels,configured:hubConfigured,validKey:validHubKey,chat:hubChat,key:'AIHUBMIX_API_KEY',verified:'AIHUBMIX_VERIFIED_IDS'},tacklekey:{models:tackleModels,configured:tackleConfigured,validKey:validTackleKey,chat:tackleChat,key:'TACKLEKEY_API_KEY',verified:'TACKLEKEY_VERIFIED_IDS'}};
 import {recordRouteOutcome} from '../lib/route-health.mjs';
@@ -194,7 +195,7 @@ async function testAggregatorModels(env,provider,ids,fetcher){
  const saved=await env.DB.prepare('UPDATE solar_provider_settings SET iv=?,ciphertext=?,updated_at=? WHERE provider=? AND updated_at=?').bind(sealed.iv,sealed.ciphertext,Date.now(),provider,current.updatedAt).run();
  if(Number(saved.meta?.changes??saved.changes??0)!==1)return {ok:false,reason:'settings_changed',results};
  // A new backend has different health; do not inherit the retired route cooldown.
- for(const id of verified)if(!previously.has(id)){
+ for(const id of verified)if(!previously.has(id)&&!(provider==='aihubmix'&&isClaude(id)&&tackleActive(state.env,id))){
   await env.DB.prepare('DELETE FROM route_health WHERE route_id=?').bind(id).run().catch(()=>{});
   await recordRouteOutcome(env.DB,id,200,true).catch(()=>{});
  }
