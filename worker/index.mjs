@@ -128,7 +128,7 @@ const defaultHandler={async fetch(req,env){
    const tackle=path==='/setup/tackle-test',label=tackle?'TackleKey':'AIHubMix';
    const result=await (tackle?testTackleModels:testHubModels)(env,ids);
    const rows=(result.results??[]).map(x=>'<li>'+escape(x.model)+'：'+(x.ok?'短答验证通过':escape(x.error))+'；输入 '+escape(x.usage?.inputTokens??'未知')+'、输出 '+escape(x.usage?.outputTokens??'未知')+'</li>').join('');
-   return html(label+' 测试','<h1>'+label+' 同型号验证</h1><p>'+escape(result.ok?'已记录测试通过的型号。Claude 优先使用 TackleKey，AIHubMix 为备用。':result.reason)+'</p><ul>'+rows+'</ul><a href="/setup">返回配置</a>',result.ok?200:400);
+   return html(label+' 测试','<h1>'+label+' 同型号验证</h1><p>'+escape(result.ok?'本次通过 '+(result.results??[]).filter(x=>x.ok).length+' / '+(result.results??[]).length+'。Claude 优先使用 TackleKey，AIHubMix 为备用。':result.reason)+'</p><ul>'+rows+'</ul><a href="/setup">返回配置</a>',result.ok?200:400);
   }catch{return respond('Invalid or unavailable test',400)}
  }
  if(path==='/setup/sf-test'&&m==='POST'){
