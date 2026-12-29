@@ -419,3 +419,7 @@ footer{margin-top:24px;font-size:12px}.footer-brand{font:650 11px/1.8 -apple-sys
 .task-row>summary{grid-template-columns:minmax(78px,.78fr) minmax(0,1.7fr) 20px}
 .task-row>summary>.chevron{width:20px;text-align:center;justify-self:center}
 @media(max-width:370px){.task-row>summary{grid-template-columns:minmax(68px,.8fr) minmax(0,1.8fr) 20px}}
+
+/* Match the approved compact task rows while retaining >=44px targets. */
+.task-row>summary,.siri-summary-row{min-height:56px;padding-block:8px}
+.task-primary small,.siri-summary-row small{margin-top:2px}
