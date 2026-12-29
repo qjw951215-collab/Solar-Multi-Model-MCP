@@ -423,3 +423,12 @@ footer{margin-top:24px;font-size:12px}.footer-brand{font:650 11px/1.8 -apple-sys
 /* Match the approved compact task rows while retaining >=44px targets. */
 .task-row>summary,.siri-summary-row{min-height:56px;padding-block:8px}
 .task-primary small,.siri-summary-row small{margin-top:2px}
+/* With actual Chinese system fonts the compact status pill can be wider.
+   Never shrink the brand into clipped text; keep 44px hit targets. */
+@media(max-width:400px){
+ .hero-head{flex-wrap:wrap;gap:8px}
+ .hero-head h1{font-size:20px;min-width:max-content;flex:none}
+ .hero-head .logo{width:26px;flex-basis:26px}
+ .hero-head .controls{margin-left:auto;gap:5px}
+}
+@media(max-width:350px){.hero-head h1{font-size:17px}.hero-head .logo{width:24px;flex-basis:24px}}
