@@ -76,7 +76,7 @@ export function makeServer(config=process.env,{fetcher=fetch,DB:providedDB}={}){
      if(method!=='POST')return respond(405,'POST required',{Allow:'POST'});
      if(!await siriAuthorized(toRequest(),env))return respond(401,JSON.stringify({ok:false,reply:'Jarvis 访问口令无效。'}),{'Content-Type':'application/json'});
      let bytes;try{bytes=await bodyOf(req,MAX_SIRI_BODY)}catch{return respond(413,JSON.stringify({ok:false,reply:'请求过长。'}),{'Content-Type':'application/json'})}
-     const result=await siriApi(toRequest(bytes),env,{fetcher,owner:'local-owner'});
+     const result=await siriApi(toRequest(bytes),env,{fetcher,owner:'local-owner',defer:p=>void p.catch(()=>{})});
      return respond(result.status,Buffer.from(await result.arrayBuffer()),{'Content-Type':'application/json'});
    }
    if(path==='/mcp'){
@@ -88,7 +88,7 @@ export function makeServer(config=process.env,{fetcher=fetch,DB:providedDB}={}){
      const mcpHeaders={'content-type':'application/json','x-solar-verified-owner':'local-owner'};
      for(const name of ['mcp-protocol-version','mcp-method','mcp-name'])if(typeof req.headers[name]==='string')mcpHeaders[name]=req.headers[name];
      const request=new Request('http://localhost/mcp',{method:'POST',headers:mcpHeaders,body:await bodyOf(req)});
-     const result=await monitoredMcp(request,env,fetcher,undefined,safeClientFamily(req.headers['x-solar-client-family'])!=='other'?safeClientFamily(req.headers['x-solar-client-family']):clientFamily(req.headers['user-agent']));
+     const result=await monitoredMcp(request,env,fetcher,undefined,safeClientFamily(req.headers['x-solar-client-family'])!=='other'?safeClientFamily(req.headers['x-solar-client-family']):clientFamily(req.headers['user-agent']),p=>void p.catch(()=>{}));
      return respond(result.status,Buffer.from(await result.arrayBuffer()),{'Content-Type':result.headers.get('content-type')||'application/json'});
    }
    if((path==='/api/routes'||path==='/api/settings'||path==='/api/budgets'||path==='/api/siri-settings'||path==='/api/sf-balance'||path==='/api/official-quotas'||path==='/api/failure-reset')&&method==='POST'){

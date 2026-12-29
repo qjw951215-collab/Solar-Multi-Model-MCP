@@ -377,3 +377,75 @@ footer{margin-top:24px;font-size:12px}.footer-brand{font:650 11px/1.8 -apple-sys
 .ds-failure-reset{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 14px 8px;flex-wrap:wrap}.ds-failure-reset button{min-height:44px}
 .ds-rolling-summary{border-top:1px solid var(--line)}.ds-rolling-summary>summary{justify-content:space-between;min-height:44px;padding:10px 15px;color:var(--blue)}
 @media(max-width:370px){.hero-head h1{font-size:17px;gap:6px}.hero-head .logo{width:24px;flex-basis:24px}.brand-text small{font-size:9px}.controls{gap:4px}}
+/* Task workspace: shared v1 tokens, no second editable management panel. */
+.task-list{padding-inline:14px}
+.task-row+.task-row{border-top:1px solid var(--line)}
+.task-row>summary{display:grid;grid-template-columns:minmax(78px,.78fr) minmax(0,1.7fr) 10px;gap:10px;min-height:var(--row-height);padding:12px 0;align-items:center}
+.task-label{font-size:var(--row-title);font-weight:600;color:var(--muted);overflow-wrap:anywhere}
+.task-primary{text-align:right;min-width:0}
+.task-primary b{font-size:var(--row-title);line-height:1.35;display:block}
+.task-primary small{font-size:var(--caption);margin-top:3px;overflow-wrap:anywhere}
+.task-primary .task-verified{color:var(--green)}
+.task-detail{padding:0 0 14px;display:grid;gap:10px}
+.task-detail-row{display:flex;align-items:center;gap:10px;padding:10px;background:var(--tint);border-radius:var(--control-radius)}
+.task-detail-row>div{flex:1;min-width:0}
+.task-detail-row b{display:block;line-height:1.4}
+.task-detail-row small{margin-top:3px;font-size:var(--caption)}
+.task-detail-row .brand-badge{flex:none;width:34px;height:34px}
+.history-stats .metrics{padding:8px 14px 10px;margin:0}
+.history-stats .summary-extra{padding:8px 14px 12px}
+.reset-confirm{margin:0 14px 12px;padding:12px;border:1px solid var(--line);background:var(--tint);border-radius:var(--control-radius)}
+.reset-confirm p{margin:5px 0;font-size:var(--caption);color:var(--muted)}
+.reset-confirm>div{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.reset-confirm>div button{min-width:80px;min-height:var(--tap)}
+.controls button{min-height:var(--tap);height:auto;min-width:var(--tap);width:var(--tap)}
+.controls .signal{width:auto;min-width:var(--tap);padding-inline:8px}
+.model-row .model{min-height:var(--tap)}
+.model-switch{min-height:var(--tap);min-width:var(--tap)}
+.navigation button{min-height:var(--tap)}
+@media(max-width:370px){
+ .hero-head{gap:6px;flex-wrap:wrap}.hero-head .controls{margin-left:auto}
+ .task-list{padding-inline:12px}.task-row>summary{gap:7px;grid-template-columns:minmax(68px,.8fr) minmax(0,1.8fr) 9px}
+}
+@media(min-width:760px){
+ .overview{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);grid-template-areas:"status status" "stream summary" "topology topology";grid-template-rows:auto auto auto;align-items:start}
+}
+.task-detail-note{padding:0 0 14px;font-size:var(--caption)}
+.task-subtitle{font-weight:650;color:var(--text);padding-bottom:5px}
+.siri-summary-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) 10px;align-items:center;gap:9px;width:100%;min-height:var(--row-height);text-align:left;border:0;background:transparent;border-radius:0;padding:12px 0}
+.siri-summary-row+.siri-summary-row{border-top:1px solid var(--line)}
+.siri-summary-row>div{text-align:right}.siri-summary-row b{font-size:var(--row-title);display:block}.siri-summary-row small{font-size:var(--caption);margin-top:4px}
+/* Reserve the complete rotated disclosure glyph in narrow open task rows. */
+.task-row>summary{grid-template-columns:minmax(78px,.78fr) minmax(0,1.7fr) 20px}
+.task-row>summary>.chevron{width:20px;text-align:center;justify-self:center}
+@media(max-width:370px){.task-row>summary{grid-template-columns:minmax(68px,.8fr) minmax(0,1.8fr) 20px}}
+
+/* Match the approved compact task rows while retaining >=44px targets. */
+.task-row>summary,.siri-summary-row{min-height:56px;padding-block:8px}
+.task-primary small,.siri-summary-row small{margin-top:2px}
+/* With actual Chinese system fonts the compact status pill can be wider.
+   Never shrink the brand into clipped text; keep 44px hit targets. */
+@media(max-width:400px){
+ .hero-head{flex-wrap:wrap;gap:8px}
+ .hero-head h1{font-size:20px;min-width:max-content;flex:none}
+ .hero-head .logo{width:26px;flex-basis:26px}
+ .hero-head .controls{margin-left:auto;gap:5px}
+}
+@media(max-width:350px){.hero-head h1{font-size:17px}.hero-head .logo{width:24px;flex-basis:24px}}
+
+/* Narrow task rows use a stacked title/value rather than clipped text. */
+.task-row,.task-row>summary,.task-primary,.task-detail,.task-detail-row,.task-detail-row>div,.task-detail-note{
+ min-inline-size:0;max-inline-size:100%;box-sizing:border-box
+}
+.task-row>summary{width:100%;padding-inline:0 8px;grid-template-columns:minmax(0,.78fr) minmax(0,1.7fr) 24px;gap:8px}
+.task-row>summary>.chevron{inline-size:24px;text-align:center}
+.task-row :where(b,small,.task-label){white-space:normal;overflow-wrap:anywhere;word-break:break-word;min-inline-size:0;max-inline-size:100%}
+.task-detail-row{display:grid;grid-template-columns:34px minmax(0,1fr);align-items:center;gap:8px}
+.task-detail-row>div{width:100%}
+.task-detail-note{width:100%;padding-inline:2px 8px}
+@media(max-width:350px){
+ .task-row>summary{grid-template-columns:minmax(0,1fr) 24px;grid-template-areas:"tasklabel taskarrow" "taskprimary taskarrow";gap:4px 8px}
+ .task-row>summary>.task-label{grid-area:tasklabel}
+ .task-row>summary>.task-primary{grid-area:taskprimary;text-align:left}
+ .task-row>summary>.chevron{grid-area:taskarrow}
+}

@@ -15,5 +15,17 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
+      - name: CJK fonts for synthetic UI previews
+        if: ${{ startsWith(github.head_ref, 'ui/') || startsWith(github.ref_name, 'ui/') }}
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends fonts-noto-cjk
       - run: npm test
+        env:
+          SOLAR_UI_PREVIEWS: ${{ startsWith(github.head_ref, 'ui/') || startsWith(github.ref_name, 'ui/') }}
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() && (startsWith(github.head_ref, 'ui/') || startsWith(github.ref_name, 'ui/')) }}
+        with:
+          name: SolarOS-synthetic-UI-previews
+          path: test-artifacts/solar-ui/
+          if-no-files-found: warn
+          retention-days: 7
       - run: npm run test:worker
