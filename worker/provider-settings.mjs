@@ -183,7 +183,8 @@ async function testAggregatorModels(env,provider,ids,fetcher){
  const results=[];
  // Bound parallelism; callers never issue tests in a normal monitoring request.
  for(const id of ids){
-  const result=await a.chat({id,key,prompt:'Reply exactly OK.',maxTokens:128,fetcher,timeoutMs:20000});
+  const maxTokens=provider==='tacklekey'&&id==='glm_47_flash'?1024:128;
+  const result=await a.chat({id,key,prompt:'Reply exactly OK.',maxTokens,fetcher,timeoutMs:20000});
   const ok=!result.error&&typeof result.answer==='string'&&(provider==='tacklekey'?/^OK[.]?$/i.test(result.answer.trim()):result.answer.trim().toUpperCase()==='OK');
   results.push({id,model:a.models[id],ok,usage:result.usage??null,httpStatus:result.httpStatus,error:ok?null:result.error??'未收到预期短答'});
   if(([401,402,429].includes(result.httpStatus)||!isClaude(id)&&result.httpStatus===403)&&provider==='tacklekey'||result.httpStatus===402)break;
@@ -199,6 +200,17 @@ async function testAggregatorModels(env,provider,ids,fetcher){
  for(const id of verified)if(!previously.has(id)&&!(provider==='aihubmix'&&isClaude(id)&&tackleActive(state.env,id))){
   await env.DB.prepare('DELETE FROM route_health WHERE route_id=?').bind(id).run().catch(()=>{});
   await recordRouteOutcome(env.DB,id,200,true).catch(()=>{});
+ }
+ // Record the active provider's verified health, never overwrite another provider
+ // (for example the Claude primary when its same-model backup fails).
+ for(const row of results){
+  if(migratedProvider(fresh.env,row.id)!==provider)continue;
+  if(row.ok){
+   if(previously.has(row.id))await recordRouteOutcome(env.DB,row.id,200,true).catch(()=>{});
+  }else{
+   const status=row.httpStatus??(row.error?.includes('SOLAR_DIAGNOSTIC=')&&!/SOLAR_DIAGNOSTIC=(NETWORK|TIMEOUT)$/.test(row.error)?200:null);
+   await recordRouteOutcome(env.DB,row.id,status,false).catch(()=>{});
+  }
  }
  return {ok:true,results,verified};
 }

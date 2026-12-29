@@ -18,7 +18,7 @@ Self-hosted Model Context Protocol gateway · 57 model routes in the base regist
 
 ## 正式版亮点
 
-- **真实模型路由**：硅基流动优先，同型号可在验证成功后迁移到 AIHubMix、TackleKey；保留必要的 AMD、NVIDIA、Cloudflare 免费线路。旧 route_id 兼容，不将不同模型替代为同一型号。
+- **真实模型路由**：独立部署可选原免费路线；三家付费模式按任务本地选模，已验证 Claude 同版本由 TackleKey 主供、AIHubMix 备用，中文及专业场景按任务优先使用硅基流动。旧 route_id 兼容，不将不同模型替代为同一型号。
 - **SolarOS 1.0 控制台**：概览、模型、Siri、额度、记录、设置六个模块；移动端与桌面端自适应，跟随系统深浅模式；模型 Logo、真实调用关系与客户端标识，空闲不显示调用连线。
 - **模型管理**：启用即显示在主力，关闭移回备选；配置权限、健康和冷却决定能否实际调用。分组不代表实时推理验证。
 - **额度管理**：付费平台使用统一的紧凑余额卡，展开查看官方快照、核对时间与本地使用量；免费额度独立显示，各自重置倒计时位于卡片详情。未公开的官方剩余额度保持未知；可由授权的每日同步更新快照，无需重新部署。
@@ -33,6 +33,8 @@ Self-hosted Model Context Protocol gateway · 57 model routes in the base regist
 ## 模型与供应商
 
 基础注册表包含 57 条路线。付费部署使用硅基流动 9 款、TackleKey 21 款、AIHubMix 13 款。四款 Claude 使用 AIHubMix 同版本备份，合并显示为四条路线。实际可用性取决于账户权限和测试结果。
+
+开启三家付费模式后，自动文字选模以 Sonnet 5.6 为通用主力；普通编程优先 Kimi K2.7 Code、复杂编程及专业分析优先 Opus 5.6、智能体及复杂推理优先 Fable 5.2；数学、商业、长文分别优先 DeepSeek V4 Pro、GLM 5.3、Qwen3.8 27B。翻译先考虑 Qwen3.8，Hy4.1 Flash 恢复健康后优先；Siri 简单语音优先 Haiku 5.5。本文分类只使用本地轻量规则，不额外调用模型。自动选择跳过未验证目录、冷却及有失败记录的路线，保留明确点名、Siri 自定义和媒体授权设置。不同任务的选择不是能力或延迟保证。
 
 [完整基础目录、当前迁移映射及设置](docs/MODELS.md) · [AIHubMix](docs/AIHUBMIX.md) · [TackleKey](docs/TACKLEKEY.md)
 
