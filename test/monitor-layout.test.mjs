@@ -3,12 +3,16 @@ import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {mkdtemp,readFile,rm,mkdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {monitorModels} from '../lib/mcp-monitor.mjs';
 import {providerQuotas} from '../lib/quotas.mjs';
 import {dashboardBootstrap} from '../lib/web-assets.mjs';
+import {routeStatuses} from '../lib/config-schema.mjs';
+import {effectiveTaskRoutes} from '../lib/selection.mjs';
+import {tackleModels} from '../lib/tacklekey.mjs';
+import {hubModels} from '../lib/aihubmix.mjs';
 const run=promisify(execFile);
 // Synthetic metadata only. All browser requests stay on the loopback fixture.
 test('responsive Solar pages, keyboard dialog, provider filters and history paging',async t=>{
@@ -28,8 +32,16 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
  const groqQuota=quotas.providers.find(q=>q.id==="groq");groqQuota.officialSnapshot={source:"official_console",checkedAt:quotas.serverTime,stale:true,rows:[{label:"日上限",value:"100 次"}]};
  quotas.providers.push({id:"test_future_provider",provider:"Future API",billingMode:"paid",url:"https://example.invalid/console",note:"Synthetic provider",state:"console",officialSnapshotWritable:true,officialSnapshot:{source:"official_console",checkedAt:quotas.serverTime,stale:false,rows:[{label:"账户可用余额",value:"¥27.65（显示精度）"},{label:"总消耗",value:"¥0.0042"}]}});
  quotas.providers.push({id:"test_future_free",provider:"Future Free API",billingMode:"free",url:"https://example.invalid/free",note:"Synthetic free provider",state:"limit_only",limit:500,unit:"requests",officialSnapshotWritable:false});
+ // Screenshot-only synthetic paid fixture; no account data, secrets or real inference.
+ const demoKey='sk-synthetic-ui-preview-not-a-secret',demoEnv={SOLAR_PAID_ONLY:'true',SOLAR_SF_PRIORITY:'paid',MCP_ENABLED_TIERS:'all',SILICONFLOW_API_KEY:demoKey,SILICONFLOW_FREE_CONFIRMED:'true',SILICONFLOW_PAID_CONFIRMED:'true',TACKLEKEY_API_KEY:demoKey,TACKLEKEY_CONFIRMED:'true',TACKLEKEY_VERIFIED_IDS:Object.keys(tackleModels),AIHUBMIX_API_KEY:demoKey,AIHUBMIX_CONFIRMED:'true',AIHUBMIX_VERIFIED_IDS:Object.keys(hubModels),DB:{}};
+ const demoBudget={available:true,unlimited:true},demoHealth=Object.fromEntries(Object.keys(routeStatuses(demoEnv)).map(id=>[id,{last_status:'ok',updated_at:now,consecutive_failures:0}]));
+ demoHealth.sf_hy_flash={last_status:'error',updated_at:now,cooldown_until:now+300000,consecutive_failures:1};
+ const demoModels=monitorModels(demoEnv,demoHealth,{},demoBudget),demoTasks=effectiveTaskRoutes(routeStatuses(demoEnv,demoHealth,now,{},demoBudget),now,demoEnv);
+ const demoEvents=['claude_sonnet_56','sf_deepseek','sf_qwen'].map((id,i)=>{const m=demoModels.find(m=>m.tool===id);return {id:'synthetic'+i,tool:id+'_ask',model:m.model,provider:m.provider,state:'success',started_at:now-i*8000-1500,updated_at:now-i*8000,dispatched:1,duration_ms:1500,input_tokens:125,output_tokens:50,client_family:'chatgpt'}});
+ const previewSnapshot={...snapshot,models:demoModels,tasks:demoTasks,events:demoEvents,latest:demoEvents,activeEvents:[],settings:{...snapshot.settings,siriQuick:'claude_haiku_55'}};
+ const previewQuota={...quotas,providers:[{...quotas.providers.find(q=>q.id==='siliconflow'),billingMode:'paid'},...['AIHubMix','TackleKey'].map((provider,i)=>({id:provider.toLowerCase(),provider,billingMode:'paid',url:'https://example.invalid/console',note:'合成预览数据',state:'console',officialSnapshotWritable:true,officialSnapshot:{source:'official_api',checkedAt:now,stale:false,rows:[{label:'账户可用余额',value:i?'¥10.4321':'$1.2345'}]}}))]};
  const [js,css]=await Promise.all(['js','css'].map(ext=>readFile(new URL('../dist/app.'+ext,import.meta.url))));
- const frame='<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/app.css"><div id="root"></div><script>window.onerror=m=>window.failure=m;const transport=window.fetch.bind(window);window.fetch=(url,opts)=>{if(window.holdQuota&&String(url)==="/api/quotas"){window.quotaStarted=true;return new Promise((resolve,reject)=>{window.releaseQuota=()=>transport(url,opts).then(resolve,reject);opts.signal?.addEventListener("abort",()=>reject(new DOMException("Aborted","AbortError")),{once:true})})}if(window.holdLive&&String(url).includes("view=live")){window.liveStarted=true;return new Promise((resolve,reject)=>{const signal=opts?.signal;if(!signal){window.liveMissingSignal=true;return}const stop=()=>{window.liveAborted=true;reject(new DOMException("Aborted","AbortError"))};if(signal.aborted)stop();else signal.addEventListener("abort",stop,{once:true})})}return transport(url,opts)}</script><script>'+dashboardBootstrap+'</script><script type="module" src="/app.js"></script>';
+ const frame='<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/app.css"><div id="root"></div><script>window.onerror=m=>window.failure=m;const transport=window.fetch.bind(window);window.fetch=(url,opts)=>{if(location.search.includes("preview=1")&&String(url).startsWith("/api/"))url=String(url)+(String(url).includes("?")?"&":"?")+"preview=1";if(window.holdQuota&&String(url)==="/api/quotas"){window.quotaStarted=true;return new Promise((resolve,reject)=>{window.releaseQuota=()=>transport(url,opts).then(resolve,reject);opts.signal?.addEventListener("abort",()=>reject(new DOMException("Aborted","AbortError")),{once:true})})}if(window.holdLive&&String(url).includes("view=live")){window.liveStarted=true;return new Promise((resolve,reject)=>{const signal=opts?.signal;if(!signal){window.liveMissingSignal=true;return}const stop=()=>{window.liveAborted=true;reject(new DOMException("Aborted","AbortError"))};if(signal.aborted)stop();else signal.addEventListener("abort",stop,{once:true})})}return transport(url,opts)}</script><script>'+dashboardBootstrap+'</script><script type="module" src="/app.js"></script>';
  const harness=`<!doctype html><meta charset="utf-8"><body><pre id="result">loading</pre><script>
  localStorage.setItem('solar-theme','dark');
  const wait=()=>new Promise(r=>setTimeout(r,80));
@@ -144,6 +156,7 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
   if(/^\/brand\.[a-z0-9-]+\.[a-f0-9]{16}\.(svg|png)$/.test(path)){
    res.writeHead(200,{'Content-Type':path.endsWith('.svg')?'image/svg+xml':'image/png'});res.end(await readFile(new URL('../dist'+path,import.meta.url)));return;
   }
+  if(req.url.includes('preview=1')&&(path==='/api/monitor'||path==='/api/quotas')){res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(path==='/api/monitor'?previewSnapshot:previewQuota));return;}
   if(path==='/api/quotas'&&req.url.includes('view=quick')){res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({...quotas,view:'quick',providers:quotas.providers.map(q=>q.id==='amd'?{...q,state:'pending_live'}:q)}));return;}
   const [type,body]=path==='/'?['text/html',harness]:path==='/monitor'?['text/html',frame]:path==='/app.js'?['text/javascript',js]:path==='/app.css'?['text/css',css]:['application/json',JSON.stringify(path==='/api/quotas'?quotas:snapshot)];
   res.writeHead(200,{'Content-Type':type+'; charset=utf-8'});res.end(body);
@@ -154,4 +167,13 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
   const {stdout}=await run(chrome,['--headless','--disable-gpu','--no-first-run','--disable-background-networking','--user-data-dir='+join(dir,dark?'dark':'light'),...(dark?['--force-dark-mode']:[]),'--virtual-time-budget=12000','--dump-dom','http://127.0.0.1:'+server.address().port+'/?dark='+(dark?'1':'0')],{timeout:35000,maxBuffer:2e6});
   assert.equal(stdout.match(/<pre id="result">([^<]+)/)?.[1],'PASS 320,375,390,768,1024,1440');
  }
+ if(process.env.SOLAR_UI_PREVIEWS==='true'){
+  await mkdir('test-artifacts/solar-ui',{recursive:true});
+  for(const dark of [false,true])for(const tab of ['overview','models','siri','quota','history','settings']){
+   const name=tab+'-'+(dark?'dark':'light'),target='test-artifacts/solar-ui/'+name+'.png';
+   await run(chrome,['--headless','--disable-gpu','--no-first-run','--disable-background-networking','--hide-scrollbars','--user-data-dir='+join(dir,'preview-'+name),...(dark?['--force-dark-mode']:[]),'--window-size=390,844','--virtual-time-budget=2200','--screenshot='+target,'http://127.0.0.1:'+server.address().port+'/monitor?tab='+tab+'&preview=1'],{timeout:25000,maxBuffer:2e6});
+   assert.ok((await readFile(target)).length>10000,'rendered '+name);
+  }
+ }
+
 });

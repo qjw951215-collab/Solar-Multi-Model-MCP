@@ -415,3 +415,7 @@ footer{margin-top:24px;font-size:12px}.footer-brand{font:650 11px/1.8 -apple-sys
 .siri-summary-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) 10px;align-items:center;gap:9px;width:100%;min-height:var(--row-height);text-align:left;border:0;background:transparent;border-radius:0;padding:12px 0}
 .siri-summary-row+.siri-summary-row{border-top:1px solid var(--line)}
 .siri-summary-row>div{text-align:right}.siri-summary-row b{font-size:var(--row-title);display:block}.siri-summary-row small{font-size:var(--caption);margin-top:4px}
+/* Reserve the complete rotated disclosure glyph in narrow open task rows. */
+.task-row>summary{grid-template-columns:minmax(78px,.78fr) minmax(0,1.7fr) 20px}
+.task-row>summary>.chevron{width:20px;text-align:center;justify-self:center}
+@media(max-width:370px){.task-row>summary{grid-template-columns:minmax(68px,.8fr) minmax(0,1.8fr) 20px}}
