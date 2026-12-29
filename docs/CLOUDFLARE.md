@@ -2,32 +2,30 @@
 
 推荐方案：自己的 GitHub + Cloudflare Workers Free，独立 HTTPS、OAuth MCP、太阳系监控与加密 API 管理。本项目不使用作者的私人 Sites、账号、密钥、数据库。可以只启用需要的模型；不能保证第三方永久免费或始终在线。
 
-## 1. 创建自己的 Worker
+## 1. 新手：官方按钮部署
 
-1. 在 GitHub fork [仓库](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP)，或从当前 [主分支](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/tree/main) 获取源码并上传到自己的仓库。
-2. 在 [Cloudflare 控制台](https://dash.cloudflare.com/) 核实计划为 Workers Free，进入 Workers & Pages → Create application → Git repository，选择自己的部署仓库并仅授权该仓库。
-3. 在构建配置中填入：
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/qjw951215-collab/Solar-Multi-Model-MCP)
 
-| 配置项 | 值 |
-|---|---|
-| Worker name | `solar-multi-model-mcp`（须等于 `wrangler.jsonc` 的 name） |
-| Production branch | `main`（或你的实际分支） |
-| Root directory | 仓库根目录 |
-| Build command | 留空（部署脚本负责构建） |
-| Deploy command | `npm run deploy:worker` |
+1. 登录自己的 Cloudflare（Workers Free）与 GitHub，只授权新建的部署仓库。保留 Free，不绑定银行卡、不升级。
+2. 在向导填写自己喜欢的 Worker 名称（默认 solar-multi-model-mcp），新建自己的 D1 与 KV；保持 Build command 为 `npm run build`、Deploy command 为 `npm run deploy`。两个必需 Secret 按下一节填写；其余供应商相关选项留空或保持关闭。公开部署命令会生成独立的安全配置，不沿用维护者的付费优先配置。
+3. 点击 Deploy，等待成功。打开页面显示的自己的 workers.dev 地址，按第三节登录并添加自有 API Key。
 
-4. 部署脚本执行前端构建、D1 迁移和 Worker 发布。Wrangler 支持自动配置 D1/KV；核对绑定 `DB`（D1）、`OAUTH_KV`（KV）、`ASSETS`（静态资源），且资源全部属于自己。如果自动创建失败，在自己的 Cloudflare 账户创建 D1 `solar-mcp-monitor`、KV，并填入自己的资源 ID。绝不复制作者资源 ID。
+如果没有提示填写密钥，可在 Worker 的 Settings → Variables and Secrets 补充；不需要先接入任何收费模型。没有本机电脑与 ChatGPT Plus 也可完成 Cloudflare 部署。账号登录和授权仍由本人完成。
 
-如用终端部署，需要 Node.js 24、自己的 Cloudflare CLI 授权；不要暴露 API token：
+### 备用：手动部署（高级）
+
+先把源码复制到自己的仓库，使用已登录的 Cloudflare CLI 或 Git 集成；在 Cloudflare 创建新的 D1 和 KV，并将各自 ID 填入你自己仓库 `wrangler.jsonc` 对应的 DB 和 OAUTH_KV 绑定。不能使用别人的资源 ID。
+
 ```bash
 npm ci
-npm run build
 npm test
 npm run test:worker
-npm run deploy:worker
+npm run deploy
 ```
 
-参考 [Workers Git 集成](https://developers.cloudflare.com/workers/ci-cd/builds/git-integration/) 和 [Wrangler 自动资源配置](https://developers.cloudflare.com/changelog/post/2025-10-24-automatic-resource-provisioning/)。
+公开脚本读取用户仓库的资源 ID，以 DB 绑定名先执行迁移，再发布 Worker；缺失 ID 时停止并提示，不会尝试发布。如果是现有自定义实例，保留原有部署命令和配置，不切换公开部署脚本。维护者原有 `npm run deploy:worker` 不是新用户默认命令。
+
+参考 [Cloudflare 官方部署按钮](https://developers.cloudflare.com/workers/platform/deploy-buttons/) 与 [Workers Git 集成](https://developers.cloudflare.com/workers/ci-cd/builds/git-integration/)。
 
 ## 2. 数据库和两个独立密钥
 
@@ -41,7 +39,7 @@ npm run deploy:worker
 - `drizzle/0006_monitor_indexes.sql`：活跃/最近调用及保留期限索引，不删除历史数据。
 - 其余版本中新增的索引或迁移由部署脚本按顺序应用。
 
-若自动迁移未执行，用自己的授权终端运行 `npx wrangler d1 migrations apply solar-mcp-monitor --remote`，或在自己的 D1 控制台执行尚未应用的 SQL。迁移不可指向另一实例；不要重建现有数据库。
+若自动迁移未执行，用自己的授权终端运行 `npm run deploy`（迁移先于发布；已执行迁移不会重复应用），或在自己的 D1 控制台执行尚未应用的 SQL。迁移不可指向另一实例；不要重建现有数据库。
 
 在 Worker Settings → Variables and Secrets 设置下列值（类型为 Secret 的值只在 Worker 端使用，不放 GitHub 或聊天）。
 
@@ -49,7 +47,7 @@ npm run deploy:worker
 |---|---|---|
 | `MCP_ACCESS_TOKEN` | Secret | 自己生成随机 64 位十六进制访问口令（至少 32 字符） |
 | `MCP_SETTINGS_ENCRYPTION_KEY` | Secret | 独立生成的随机 64 位十六进制字符串，用于加密 API 管理 |
-| `PUBLIC_ORIGIN` | Text | 自己 Worker 的实际 HTTPS origin，不含路径和尾部斜杠 |
+| `PUBLIC_ORIGIN` | Text | 推荐：自己的 Worker 实际 HTTPS origin，不含路径和尾部斜杠，部署成功后设置 |
 
 两组随机值必须不同；可分别执行两次 `openssl rand -hex 32`，直接安全保存到对应 Secret 与自己的密码保险库，不要打印给 AI。
 **不要删除或随意更换加密主密钥。** 遗失无法解密已经保存的提供商密钥。访问口令更改将使旧会话和 OAuth 授权失效。
@@ -88,4 +86,4 @@ English: Fork the project, deploy your own Workers Free instance with the Git in
 
 登录 /monitor 后进入「余额」查看付费余额及独立的免费用量。可选 AIHubMix 与 TackleKey 实时账户余额适配器默认关闭，须由所有者按照 [官方额度说明](OFFICIAL-QUOTAS.md#optional-account-balance-synchronization) 授权、配置和核验，硅基流动仍保留每日快照。AMD 与 OpenRouter 通过只读官方额度接口定时更新；OrcaRouter 只读取公开零充值日上限，不声称知道账号剩余；点击刷新不产生模型调用。豆包展示已确认累计硬上限（真实余量需打开官方控制台），Cloudflare 是共享每日 Neurons 上限而非剩余 Token，Google、Groq 等用官方额度入口核对。硅基流动的共享人民币仅显示本地保护预算（非官网余额）；付费备用由用户另行授权，默认关闭。/api/quotas 必须具备网站所有者登录会话，OAuth MCP 令牌不授权浏览额度面板；不返回 API 密钥或供应商原始响应。
 
-默认仅启用 `MCP_ENABLED_TIERS=stable`、`MCP_LEGACY_PER_MODEL_TOOLS=false`；`models_status({include_disabled:true})` 查看完整 48 条路由。选择 `ask_model` 的 route_id 或使用 `cross_check`（2–3 家 stable 提供商）。兼容旧客户端才开启旧工具；不得将分级启用误认为已确认免费。升级 Worker 前应用所有缺失 D1 迁移；不运行真实冒烟，除非用户明确授权。
+默认仅启用 `MCP_ENABLED_TIERS=stable`、`MCP_LEGACY_PER_MODEL_TOOLS=false`；`models_status({include_disabled:true})` 查看完整 57 条基础路由。选择 `ask_model` 的 route_id 或使用 `cross_check`（2–3 家 stable 提供商）。兼容旧客户端才开启旧工具；不得将分级启用误认为已确认免费。升级 Worker 前应用所有缺失 D1 迁移；不运行真实冒烟，除非用户明确授权。

@@ -13,3 +13,4 @@ data/
 .wrangler/
 .dev.vars
 .dev.vars.*
+wrangler.public.generated.jsonc

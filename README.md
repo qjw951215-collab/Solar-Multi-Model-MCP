@@ -16,6 +16,18 @@ Self-hosted Model Context Protocol gateway · 57 model routes in the base regist
 
 > **本项目仅提供源码和部署指南，不提供共享服务器、账户或 API Key。** 每位使用者独立部署，使用自己的密钥和额度。新部署的付费授权默认关闭；已授权付费线路可能产生真实费用，不自动充值。
 
+## 新手快速开始（无需编程）
+
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/qjw951215-collab/Solar-Multi-Model-MCP)
+
+1. 点击按钮，登录自己的 Cloudflare Free 与 GitHub 账户，创建自己的 Worker、D1 和 KV。
+2. 按向导填写两个独立随机密钥，保留默认部署命令，点击部署。
+3. 打开属于自己的 `https://你的域名/monitor`，登录后在 `/setup` 添加自己的模型 API Key。
+
+[三步图文式操作说明](docs/CLOUDFLARE.md) · [接入 ChatGPT](docs/CHATGPT.md) · [本地 Node/Docker](docs/LOCAL.md)
+
+免费服务器不等于免费模型；没有第三方模型账户或授权时，仅可查看控制台，不保证所有模型可以调用。无需付费 AI 会员部署，具体 MCP 客户端功能以该客户端支持范围为准。
+
 ## 正式版亮点
 
 - **真实模型路由**：独立部署可选原免费路线；三家付费模式按任务本地选模：硅基流动与 TackleKey 是主力，明确失败（401/402/404/429）时按顺序切换另一主力，最后才用 AIHubMix。每个供应商最多一次；超时、5xx 或无法确认扣费的异常不自动重复发送。点名模型只使用已验证的同版本备用，AIHubMix 独有型号仍可直接点名。旧 route_id 兼容，不将不同模型替代为同一型号。
@@ -40,7 +52,7 @@ Self-hosted Model Context Protocol gateway · 57 model routes in the base regist
 
 ## 快速部署
 
-### 方式一：AI 帮你搭建（推荐）
+### 可选：让 AI 协助搭建
 
 有实际网页/终端权限的 AI 才能代为执行；普通聊天可逐步指导。只用自己的 GitHub 和 Cloudflare 账号。
 
@@ -52,7 +64,7 @@ Self-hosted Model Context Protocol gateway · 57 model routes in the base regist
 
 [三平台部署总入口](docs/AI-PROMPTS.md) · [通用中英文提示词](docs/AI-DEPLOY.md)
 
-### 方式二：自己部署
+### 可选：手动或本地部署
 
 - **远程免费服务器**：[Cloudflare Workers 完整指南](docs/CLOUDFLARE.md)（需要自有 Free 账户，不绑卡、不升级）。
 - **本地开发**：Node.js 24+，在自己电脑运行：
@@ -100,7 +112,7 @@ npm start
 1. 使用自己的 Cloudflare / 本地环境，生成独立的 MCP 访问口令、加密密钥，以及可选 Siri 口令。
 2. Worker 在 `/setup` 管理 API 密钥；本地通过 `.env`。先核实官方条款、余额、免费条件和费用授权，再启用模型。
 3. 如需完整优化方案，启用 `SOLAR_SF_PRIORITY=paid` 并明确确认硅基流动付费；AIHubMix、TackleKey 必须逐组验证准确同型号后迁移，不能默认信任目录。
-4. Worker 当前模板 `SOLAR_LOCAL_QUOTAS=off` 仅计量，没有本地限额；移除该变量恢复本地保护。任何付费授权都必须理解上游实际收费。免费托管不等同免费推理。
+4. 公开部署脚本默认保留本地保护，不开启仅付费路线。已有维护者自定义部署配置不变；其 `SOLAR_LOCAL_QUOTAS=off` 仅计量。任何付费授权都必须理解上游实际收费。免费托管不等同免费推理。
 5. 余额卡使用官方 API 或本人授权的控制台快照；本地用量估算不等于官方余额。跨日旧快照标记待更新，无自动充值。
    - 可选账户余额同步（默认关闭）：实际模型请求结束后在后台读取该供应商官方余额，额度页完整读取时也可更新。每个供应商至少间隔 10 秒，突发调用合并为一次后续读取，失败保留旧快照，不调用额外模型、不自动充值。硅基流动现无确认的替代官方余额 API，继续保留原快照方案。
    - AIHubMix：仅在所有者明确授权并用官方控制台核对现有管理 Key 后，服务器配置 Secret `AIHUBMIX_MANAGEMENT_KEY` 和 `SOLAR_AIHUBMIX_BALANCE_SYNC=true`。管理 Key 权限超出余额查询；仅访问官方 [只读账户接口](https://docs.aihubmix.com/cn/api/Cli)，不用于创建、修改或删除密钥。不要用普通推理 Key 替代。
@@ -119,6 +131,6 @@ npm start
 
 **SolarOS 1.5** is a private, self-hosted BYOK MCP gateway. The base registry has 57 model routes; a fully authorized consolidation profile has 43 paid routes across SiliconFlow, AIHubMix and TackleKey. Your deployment may differ. Choose your own accounts and credentials; no shared hosted endpoint is provided.
 
-The responsive dashboard supports system light/dark mode, real call topology, model toggles, Siri routing, official balance snapshots with clear timestamps, and iPhone Safari password autofill. Paid inference requires owner authorization; the shipped Worker template uses usage-only local accounting, not a spending cap. No automatic top-ups. Unknown official limits remain unknown.
+The responsive dashboard supports system light/dark mode, real call topology, model toggles, Siri routing, official balance snapshots with clear timestamps, and iPhone Safari password autofill. Paid inference requires owner authorization; the public deployment script enables local safeguards; existing custom installations may use usage-only accounting. No automatic top-ups. Unknown official limits remain unknown.
 
 [Deployment](docs/AI-DEPLOY.md) · [Model catalog](docs/MODELS.md) · [Siri](docs/SIRI.md) · [Official quotas](docs/OFFICIAL-QUOTAS.md) · [MIT](LICENSE)
