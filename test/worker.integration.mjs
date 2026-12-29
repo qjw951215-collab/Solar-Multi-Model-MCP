@@ -29,6 +29,7 @@ try{
  for(const stmt of (await readFile('drizzle/0010_miniapp_read_sessions.sql','utf8')).split(';'))if(stmt.trim())await db.prepare(stmt).run();
  await db.prepare("INSERT INTO miniapp_read_sessions VALUES ('retired-pair','pair',1,9999999999999),('retired-session','session',1,9999999999999)").run();
  await db.prepare(await readFile('drizzle/0011_remove_miniapp_read_sessions.sql','utf8')).run();
+ await db.prepare((await readFile('drizzle/0012_official_balance_sync.sql','utf8')).replace(/^--[^\n]*\n/, '')).run();
  assert.equal(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='miniapp_read_sessions'").first(),null);
  assert.equal((await r('/health')).status,200);
  assert.equal(await(await r('/ready',{headers:readyHeaders})).text(),'READY');assert.equal(mockCalls,0);
