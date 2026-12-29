@@ -1,4 +1,4 @@
-import {hubModels,hubConfigured,validHubKey,hubChat} from '../lib/aihubmix.mjs';
+import {hubPaid,hubModels,hubConfigured,validHubKey,hubChat} from '../lib/aihubmix.mjs';
 import {tackleModels,tackleConfigured,validTackleKey,tackleChat} from '../lib/tacklekey.mjs';
 import {migratedProvider,migratedActive,aggregatorId} from '../lib/verified-providers.mjs';
 const aggregation={aihubmix:{models:hubModels,configured:hubConfigured,validKey:validHubKey,chat:hubChat,key:'AIHUBMIX_API_KEY',verified:'AIHUBMIX_VERIFIED_IDS'},tacklekey:{models:tackleModels,configured:tackleConfigured,validKey:validTackleKey,chat:tackleChat,key:'TACKLEKEY_API_KEY',verified:'TACKLEKEY_VERIFIED_IDS'}};
@@ -13,7 +13,7 @@ import {freeSF,paidSF,schema} from '../lib/siliconflow.mjs';
 import { validSiliconFlowKey, modelsStatus, extraFreeModels, validAMDKey, validNVIDIAKey } from '../lib/config-schema.mjs';
 const enc=new TextEncoder(), dec=new TextDecoder();
 const defs={
- tacklekey:{label:'TackleKey',key:'TACKLEKEY_API_KEY',flags:['TACKLEKEY_CONFIRMED'],models:Object.keys(tackleModels),rule:'确认使用已预付人民币额度、default 分组与仅限13款准确型号的专用密钥，不开通自动充值；仅在外部 API 同型号测试成功后迁移原线路。',url:'https://tacklekey.com/keys'},
+ tacklekey:{label:'TackleKey',key:'TACKLEKEY_API_KEY',flags:['TACKLEKEY_CONFIRMED'],models:Object.keys(tackleModels),rule:'确认使用已预付人民币额度、default 分组与仅限指定付费型号的专用密钥，不开通自动充值；仅在外部 API 同型号测试成功后迁移原线路。',url:'https://tacklekey.com/keys'},
  aihubmix:{label:'AIHubMix 推理时代',key:'AIHUBMIX_API_KEY',flags:['AIHUBMIX_CONFIRMED'],models:Object.keys(hubModels),rule:'确认已手动充值、关闭自动充值、专用密钥仅允许这些同型号。可使用已充值余额按量付费；仅在真实同型号测试成功后替换原接口。',url:'https://console.aihubmix.com/token?lang=zh-CN'},
  gemini:{label:'Google AI Studio',key:'GEMINI_API_KEY',flags:['GEMINI_FREE_TIER_CONFIRMED'],models:['gemini','gemma_26','gemini_helium','gemini_hydrogen'],rule:'确认密钥来自 Google AI Studio 免费项目，未启用计费。',url:'https://aistudio.google.com/api-keys'},
  nim:{label:'NVIDIA NIM 官方直连',key:'NVIDIA_API_KEY',flags:['NVIDIA_DIRECT_FREE_CONFIRMED'],models:['nim_bolt','nim_ultra','nim_lightning','nim_super_vl','nim_minimax_m31','nim_step5','nim_inkling_small','nim_inkling_mini','nim_nano_omni'],rule:'确认已加入免费的 NVIDIA Developer Program，使用官方 API Catalog 免费原型端点。仅本人非生产开发、学习和评估，不共享，不提交个人或机密信息；服务可能限流或下架，不启用付费。',url:'https://build.nvidia.com/nvidia/nemotron-3.5-bolt-e4b'},
@@ -119,14 +119,15 @@ export async function loadProviderSettings(env){
 }
 export function publicProviderStatus(state){
  const statuses=modelsStatus(state.env);
- return Object.entries(defs).map(([id,d])=>{
-  const models=d.models.filter(key=>!isDuplicate(key,state.env)&&(aggregatorId(id)?migratedProvider(state.env,key)===id:!migratedActive(state.env,key)));
+ const paidOnly=state.env.SOLAR_PAID_ONLY==='true';
+ return Object.entries(defs).filter(([id])=>!paidOnly||aggregatorId(id)||id==='siliconflow').map(([id,d])=>{
+  const models=d.models.filter(key=>(!paidOnly||statuses[key]?.paid)&&!isDuplicate(key,state.env)&&(aggregatorId(id)?migratedProvider(state.env,key)===id:!migratedActive(state.env,key)));
   const setting=state.settings[id];const configured=typeof state.env[d.key]==='string'&&state.env[d.key].length>10&&(!d.account||validAccount(state.env[d.account]));
-  return {id,label:d.label,rule:d.rule,url:d.url,configured,source:setting?.corrupt?'加密配置损坏（已隔离）':setting?.value?.key?'网页加密配置':configured?'原部署密钥':'无密钥',
+  return {id,paidOnly,label:d.label,rule:paidOnly?'仅使用该平台按量付费型号，调用会消耗余额。新增目录型号首次调用时验证权限，不自动充值。':d.rule,url:d.url,configured,source:setting?.corrupt?'加密配置损坏（已隔离）':setting?.value?.key?'网页加密配置':configured?'原部署密钥':'无密钥',
    enabled:aggregatorId(id)?aggregation[id].configured(state.env):models.some(k=>statuses[k].ready===true),managed:!!setting,corrupt:setting?.corrupt===true,updatedAt:setting?.updatedAt??null,
    paid:id==='siliconflow'&&state.env.SILICONFLOW_PAID_CONFIRMED==='true',
    nvidia:id==='openrouter'&&state.env.NVIDIA_TRIAL_TERMS_CONFIRMED==='true',
-   verified:aggregatorId(id)?(state.env[aggregation[id].verified]??[]):undefined,models:models.map(k=>({name:extraFreeModels[k]?.label??({gemini:'Gemini 3.5 Flash-Lite',doubao:'豆包 Coze-2.2-Turbo',deepseek:'DeepSeek V4.1 Flash'})[k],configured:statuses[k].configured,ready:statuses[k].ready}))};
+   verified:aggregatorId(id)?(state.env[aggregation[id].verified]??[]).filter(k=>!paidOnly||id!=="aihubmix"||hubPaid(k)):undefined,models:models.map(k=>({name:extraFreeModels[k]?.label??({gemini:'Gemini 3.5 Flash-Lite',doubao:'豆包 Coze-2.2-Turbo',deepseek:'DeepSeek V4.1 Flash'})[k],configured:statuses[k].configured,ready:statuses[k].ready}))};
  });
 }
 export async function applyProviderChange(env,form){
@@ -176,7 +177,7 @@ export async function testHubModels(env,ids,fetcher=fetch){return testAggregator
 export async function testTackleModels(env,ids,fetcher=fetch){return testAggregatorModels(env,'tacklekey',ids,fetcher)}
 async function testAggregatorModels(env,provider,ids,fetcher){
  const a=aggregation[provider],state=await loadProviderSettings(env),record=state.settings[provider];
- if(!state.editable||!a.configured(state.env)||!record?.value?.key||!Array.isArray(ids)||ids.length<1||ids.length>4||new Set(ids).size!==ids.length||ids.some(id=>!Object.hasOwn(a.models,id)))return {ok:false,reason:'invalid_test'};
+ if(!state.editable||!a.configured(state.env)||!record?.value?.key||!Array.isArray(ids)||ids.length<1||ids.length>4||new Set(ids).size!==ids.length||ids.some(id=>!Object.hasOwn(a.models,id)||env.SOLAR_PAID_ONLY==="true"&&provider==="aihubmix"&&!hubPaid(id)))return {ok:false,reason:'invalid_test'};
  const key=state.env[a.key];
  const results=[];
  // Bound parallelism; callers never issue tests in a normal monitoring request.

@@ -1,4 +1,4 @@
-// Manual opt-in only: this script uses real free-tier inference allowance.
+// Manual opt-in only: this script uses paid API credits.
 import {existsSync} from "node:fs";
 import {createDB} from "../lib/sqlite.mjs";
 import {routeStatuses,validAccessToken} from "../lib/config-schema.mjs";
@@ -6,19 +6,20 @@ import {loadRoutePreferences} from "../lib/route-preferences.mjs";
 import {readRouteHealth} from "../lib/route-health.mjs";
 import {monitoredMcp} from "../lib/mcp-monitor.mjs";
 if(existsSync(".env"))process.loadEnvFile(".env");
-if(!process.argv.includes("--confirm-live")){
- console.log("Manual only: npm run smoke:live -- --confirm-live (uses your verified free inference allowance; no retries or paid fallback).");
+if(!process.argv.includes("--confirm-live")||!process.argv.includes("--paid")){
+ console.log("Manual only: npm run smoke:live -- --confirm-live --paid (uses paid API credits).");
  process.exit(0);
 }
 if(!validAccessToken(process.env)){
- console.error("Configure your own MCP_ACCESS_TOKEN and verified provider free-tier credentials first.");
+ console.error("Configure your own MCP_ACCESS_TOKEN and verified paid provider credentials first.");
  process.exit(1);
 }
 const {DB,close}=createDB(process.env.DB_PATH);
-const env={...process.env,DB,INTERNAL_SMOKE_MAX_TOKENS:8};
+const env={...process.env,SOLAR_PAID_ONLY:"true",SOLAR_SF_PRIORITY:"paid",DB,INTERNAL_SMOKE_MAX_TOKENS:8};
+for(const key of ['AIHUBMIX_VERIFIED_IDS','TACKLEKEY_VERIFIED_IDS'])env[key]=(env[key]??'').split(',').map(id=>id.trim());
 try{
  const status=routeStatuses(await loadRoutePreferences(env),await readRouteHealth(DB));
- const stable=Object.values(status).filter(r=>r.tier==="stable"&&r.ready);
+ const stable=Object.values(status).filter(r=>r.tier==="stable"&&r.paid&&r.ready);
  console.log("Eligible stable routes:",stable.length,"(one request per route, max output 8 tokens)");
  if(!stable.length)console.log("No configured enabled stable routes outside cooldown.");
  let failed=0;

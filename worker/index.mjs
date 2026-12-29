@@ -136,7 +136,7 @@ const defaultHandler={async fetch(req,env){
   const testForm=await form(req),model=testForm.get('model'),mode=testForm.get('test_mode')??'short';
   if(!['short','normal'].includes(mode))return respond('Invalid test mode',400);
   const cap=mode==='normal'?128:8,prompt=mode==='normal'?'Explain in two short sentences why the sky looks blue.':'Reply only OK';
-  if(!Object.hasOwn(freeSF,model)&&!Object.hasOwn(paidSF,model))return respond('Invalid model',400);
+  if((env.SOLAR_PAID_ONLY==="true"||!Object.hasOwn(freeSF,model))&&!Object.hasOwn(paidSF,model))return respond('Invalid model',400);
   const state=await loadProviderSettings(env);
   const internal=withOwner(new Request(new URL('/mcp',req.url),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'ask_model',arguments:{model,prompt}}})}));
   const result=await (await monitoredMcp(internal,{...state.env,INTERNAL_SMOKE_MAX_TOKENS:cap,[INTERNAL_PAID_DISPATCH]:Object.hasOwn(paidSF,model)},fetch,undefined,'solar')).json();
