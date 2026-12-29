@@ -1,6 +1,6 @@
 {
   "name": "solar-multi-model-mcp",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "private": true,
   "type": "module",
   "description": "Bring-your-own-key free-tier multi-model MCP server and real-time solar dashboard",
@@ -15,7 +15,8 @@
     "build:worker": "npm run build && wrangler deploy --dry-run --outdir .worker-build",
     "deploy:worker": "npm run build && wrangler d1 migrations apply solar-mcp-monitor --remote && wrangler deploy",
     "smoke:live": "node test/smoke-live.mjs",
-    "test:worker": "npm run build:worker && node test/worker.integration.mjs"
+    "test:worker": "npm run build:worker && node test/worker.integration.mjs",
+    "deploy": "node scripts/prepare-public-deploy.mjs && npm run build && wrangler d1 migrations apply DB --remote --config wrangler.public.generated.jsonc && wrangler deploy --config wrangler.public.generated.jsonc"
   },
   "dependencies": {
     "@cloudflare/workers-oauth-provider": "1.5.0",
@@ -26,5 +27,30 @@
     "esbuild": "0.28.2",
     "miniflare": "5.20261217.1",
     "wrangler": "4.177.0"
+  },
+  "cloudflare": {
+    "bindings": {
+      "MCP_ACCESS_TOKEN": {
+        "description": "必填：自己的随机访问口令（至少 32 字符，推荐 64 位十六进制）。"
+      },
+      "MCP_SETTINGS_ENCRYPTION_KEY": {
+        "description": "必填：独立生成的 64 位十六进制密钥，勿与访问口令相同。"
+      },
+      "SOLAR_PAID_ONLY": {
+        "description": "公开部署固定安全默认值 false；不要开启付费授权。"
+      },
+      "SOLAR_LOCAL_QUOTAS": {
+        "description": "公开部署固定安全默认值 on；保留本地保护。"
+      },
+      "SOLAR_SF_PRIORITY": {
+        "description": "公开部署固定安全默认值 free。"
+      },
+      "DB": {
+        "description": "新建自己的 D1 数据库；不要使用其他实例。"
+      },
+      "OAUTH_KV": {
+        "description": "新建自己的 KV 命名空间。"
+      }
+    }
   }
 }

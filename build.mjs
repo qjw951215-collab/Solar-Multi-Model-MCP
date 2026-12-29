@@ -3,7 +3,12 @@ import {mkdir,copyFile,readFile,writeFile,readdir,rm} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {brandAssets} from './web/brand-assets.mjs';
 import {dashboardBootstrap,dashboardBootstrapHash} from './lib/web-assets.mjs';
+import {tideRibbonPath,tideBrandHead} from './lib/web-brand.mjs';
 await mkdir('dist',{recursive:true});
+const tideRibbon=await readFile('web/tide-ribbon.webp');
+if(!tideRibbonPath.includes(createHash('sha256').update(tideRibbon).digest('hex').slice(0,16)))throw Error('Tide artwork fingerprint mismatch');
+for(const file of await readdir('dist'))if(/^brand\.tide-ribbon\.[a-f0-9]{16}\.webp$/.test(file))await rm('dist/'+file);
+await writeFile('dist'+tideRibbonPath,tideRibbon);
 // Extract the existing exact logo bytes into immutable same-origin assets.
 // Large unused data URIs no longer need to be parsed in the first app bundle.
 const brands={};
@@ -29,6 +34,7 @@ await build({entryPoints:['web/main.tsx'],bundle:true,minify:true,format:'esm',o
 for(const file of await readdir('dist'))if(/^app\.[a-f0-9]{16}\.(js|css)$/.test(file))await rm('dist/'+file);
 let html=await readFile('web/index.html','utf8');
 if('sha256-'+createHash('sha256').update(dashboardBootstrap).digest('base64')!==dashboardBootstrapHash)throw Error('Dashboard bootstrap CSP hash mismatch');
+html=html.replace('<!-- SOLAR_BRAND_HEAD -->',tideBrandHead);
 html=html.replace('<!-- SOLAR_BOOTSTRAP -->','<script>'+dashboardBootstrap+'</script>');
 for(const ext of ['js','css']){
  const data=await readFile('dist/app.'+ext),hash=createHash('sha256').update(data).digest('hex').slice(0,16);

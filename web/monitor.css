@@ -472,3 +472,60 @@ footer{margin-top:24px;font-size:12px}.footer-brand{font:650 11px/1.8 -apple-sys
 .state-page-note{font-size:11px;color:var(--muted);margin:0;padding:0 2px;overflow-wrap:anywhere}
 .focus-metrics button small{display:flex;align-items:center;gap:3px}
 @media(max-width:370px){.state-model-list{padding-inline:10px}.state-model-row{gap:8px}.state-page-count{font-size:21px}}
+
+/* SolarOS 1.6: Claude 潮光剧场. One hero ribbon, numbers on canvas, grouped glass.
+   No backdrop-filter, animated wash, or additional inference/refresh activity. */
+html{background:var(--bg)}
+body{background-color:var(--bg);background-image:var(--canvas);background-attachment:fixed}
+.surface,.detail-sheet,.model-group .model-list,.siri-settings .siri-auto-info,.siri-settings fieldset,.siri-settings .segmented{box-shadow:var(--shadow)}
+.detail-sheet{background:var(--panel-solid);border-radius:var(--radius)}
+.hero-head{border-bottom:1px solid var(--line);padding-bottom:12px;margin-bottom:16px}
+.hero-head h1{font-weight:730;font-size:22px;letter-spacing:-.025em}.brand-text{display:flex;align-items:baseline;gap:9px}.brand-text small{font-size:10px;letter-spacing:0;margin:0}
+.controls button{background:var(--tint);border-radius:var(--control-radius);box-shadow:none}
+.controls .signal{color:var(--blue)}
+.focus-status{gap:12px;position:relative}
+/* Preserve the semantic home heading for AT without duplicating the service title. */
+.focus-status>.ds-page-heading{display:none}
+.focus-status .service-state{padding:0;min-height:58px;background:none;border:none;box-shadow:none;align-items:center}
+.service-state b{font-size:clamp(23px,6vw,28px);line-height:1.3;font-weight:700}.service-state small{margin-top:5px;color:var(--muted)}
+.service-state>i{align-self:flex-start;margin-top:12px}.service-state .text-button{min-width:44px;text-align:center}
+.tide-ribbon{display:block;width:min(100%,520px);height:128px;object-fit:contain;margin:0 auto;pointer-events:none;user-select:none;filter:drop-shadow(0 5px 9px #5b426f35)}
+.focus-status>.ds-section-group{gap:4px}.focus-status>.ds-section-group>.ds-section-heading{margin:0;min-height:24px;padding:0}.focus-status>.ds-section-group>.ds-section-heading h3{font-size:12px;color:var(--muted);font-weight:600}.focus-status>.ds-section-group>.ds-section-heading button{min-height:44px}
+.focus-metrics{background:transparent;border:0;box-shadow:none;padding:0;gap:0}
+.focus-metrics button{min-height:88px;padding:10px 3px;gap:4px;min-width:0;justify-content:center}
+.focus-metrics button+button{border-left:1px solid var(--line);margin-block:8px}.focus-metrics strong{font-size:clamp(34px,9vw,44px);font-weight:350;font-variant-numeric:tabular-nums;line-height:1.05;letter-spacing:-.04em}
+.focus-metrics small{font-size:11px;color:var(--text);font-weight:650;justify-content:center;flex-wrap:wrap;white-space:normal}.focus-metrics button:nth-child(2) strong,.focus-metrics button:nth-child(2) small{color:var(--blue)}.focus-metrics button:nth-child(3) small{color:var(--amber)}
+.focus-stream .call-main{min-width:0}.focus-stream .call-main small{overflow-wrap:anywhere;white-space:normal;font-size:11px;line-height:1.45}.focus-stream .call-main b{white-space:normal;font-size:14px;line-height:1.35}.focus-stream .call{min-height:60px}.focus-stream .call-main .client-meta{gap:4px;font-size:10px}.focus-stream .call-main .client-meta img{width:12px;height:12px;object-fit:contain;flex:none}
+.focus-summary .metrics{gap:0;grid-template-columns:repeat(2,minmax(0,1fr));padding:10px 16px;margin:0}.focus-summary .metrics article{border-radius:0;min-height:64px;padding:10px 12px}.focus-summary .metrics article:nth-child(2n){border-left:1px solid var(--line)}.focus-summary .metrics article:nth-child(n+3){border-top:1px solid var(--line)}.focus-summary .metrics strong{font-size:25px;font-weight:650}
+.topology>summary{min-height:64px}.navigation{background:var(--panel-hi);box-shadow:var(--shadow)}.navigation .nav-active{background:var(--selected);border:1px solid var(--line-hi);color:var(--blue);box-shadow:inset 0 1px 0 #fff4}
+.ds-search,.model-segments button,.ds-filter-row select,.primary-button{border-radius:var(--control-radius)}
+.primary-button{background:var(--blue);color:var(--button-ink)}
+.state-model-row .brand-badge{background:#f4f8fb} /* model marks retain their verified contrast */
+@media(max-width:759px){
+ .solar{padding-inline:clamp(12px,4.65vw,20px);padding-bottom:calc(104px + env(safe-area-inset-bottom))}
+ .hero-head{margin-bottom:14px}.hero-head h1{font-size:20px}
+ .navigation{position:fixed;inset:auto 12px calc(12px + env(safe-area-inset-bottom));width:auto;transform:none;border:1px solid var(--line-hi);border-radius:25px;padding:5px;gap:3px}
+ .navigation button{min-height:52px;border-radius:18px;min-width:0;padding:5px 1px}
+ .navigation .nav-active{border:1px solid var(--line-hi)}
+ .overview{gap:14px}.focus-status{gap:7px}.focus-stream .recent-list{padding-inline:12px}
+}
+@media(max-width:370px){.hero-head h1{font-size:17px}.brand-text{gap:4px}.controls{gap:4px}.tide-ribbon{height:104px}.service-state b{font-size:22px}.focus-metrics small{font-size:10px}.focus-metrics strong{font-size:35px}}
+@media(min-width:760px){.tide-ribbon{height:155px}.focus-status .service-state{justify-content:center}.focus-status .service-state>div{flex:1}.focus-status .ds-section-group{width:100%}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}.tide-ribbon{filter:none}}
+@media(prefers-reduced-transparency:reduce){.tide-ribbon{filter:none}.navigation{background:var(--panel-solid)}}
+
+/* Keep floating glass visually quiet when content scrolls underneath. */
+.navigation{background:var(--panel-solid)}
+@media(max-width:759px){
+ .focus-status>.ds-section-group>.ds-section-heading{display:none} /* the service-details link already opens model management */
+ .focus-status .service-state{min-height:52px}
+ .focus-metrics button{min-height:76px;padding-block:6px}
+ .focus-metrics button+button{margin-block:0}
+ .focus-status{gap:6px}.overview{gap:12px}
+ .focus-stream .call{min-height:60px;padding-block:5px}
+ .focus-stream .call-main small{line-height:1.3;margin-top:2px}
+ .focus-stream .call-main b{line-height:1.25}
+ .focus-stream .ds-section-heading,.focus-summary .ds-section-heading{padding-bottom:0}
+ .focus-summary .metrics article{min-height:63px}
+}
+@media(max-width:405px){.tide-ribbon{height:110px}}

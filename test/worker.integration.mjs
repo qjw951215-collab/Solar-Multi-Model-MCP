@@ -75,7 +75,7 @@ try{
  const reg=await json('/oauth/register',{client_name:'Gemini CLI',redirect_uris:['https://client.example/callback'],token_endpoint_auth_method:'none',grant_types:['authorization_code','refresh_token'],response_types:['code']});assert.ok([200,201].includes(reg.status),await reg.clone().text());const client=await reg.json();
  const verifier=randomBytes(32).toString('base64url'),challenge=createHash('sha256').update(verifier).digest('base64url');
  const q=new URLSearchParams({response_type:'code',client_id:client.client_id,redirect_uri:'https://client.example/callback',code_challenge:challenge,code_challenge_method:'S256',scope:'mcp:invoke offline_access',state:'test-state',resource:origin+'/mcp'});
- const page=await r('/authorize?'+q);assert.equal(page.status,200,await page.clone().text());
+ const page=await r('/authorize?'+q);assert.equal(page.status,200,await page.clone().text());assert.match(await page.clone().text(),/免费额度与预付费余额可能被消耗/);
  const body=await page.text(),handle=body.match(/name="handle" value="([^"]+)"/)?.[1];assert.ok(handle);
  const cookie=page.headers.get('set-cookie').split(';')[0];assert.ok(cookie);
  const forgery=await post('/authorize',{handle,token:owner,decision:'approve'});assert.notEqual(forgery.status,302);
