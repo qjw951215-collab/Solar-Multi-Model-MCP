@@ -21,6 +21,7 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
  events[1].state='error';events[1].error_code='HTTP_429';
  const active={...events[0],id:'active',state:'running',client_family:'chatgpt',started_at:now-300,updated_at:now,duration_ms:null};
  const snapshot={events,latest:events,activeEvents:[active],serverTime:now,models,stats:{calls:207,success:192,errors:15,inputTokens:80310,outputTokens:11528,inputReported:1,outputReported:1},historyIncluded:true,settings:{legacyTools:false,siri:{mode:'auto',primary:null,reviewers:[]}},sfBalance:{balance:'12.3456…',checkedAt:now,stale:false,source:'official_console_snapshot'},siliconflow:{dailyCost:.002,monthlyCost:.027,unlimited:true,pending:0,models:[{name:'Example',cost:.027,calls:2}]}};
+ snapshot.tasks=[{id:"general",label:"日常问答",primary:{route_id:"sf_deepseek",model:"DeepSeek-V4.1-Flash",provider:"SiliconFlow",provider_id:"siliconflow",verified:true},backup:{route_id:"sf_glm",model:"GLM-5.3",provider:"SiliconFlow",provider_id:"siliconflow",verified:false}},{id:"agent",label:"复杂任务 / 推理",primary:null,backup:null}];
  snapshot.todayStats={...snapshot.stats};snapshot.failureStats={count:2,since:now-3600000,dayStart:now-3600000,nextReset:now+82800000};
  const quotas={providers:(await providerQuotas({})).map(q=>["amd","cloudflare","openrouter","orcarouter","google","groq","siliconflow","nim"].includes(q.id)?{...q,state:"console"}:q),serverTime:Date.parse("2026-12-28T13:10:00Z")};
  quotas.providers.find(q=>q.id==="siliconflow").billingMode="paid";
@@ -38,22 +39,22 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
   for(let i=0;i<35&&!one('.call');i++)await wait();
   const verify=tag=>{
    if(d().documentElement.scrollWidth>w+1)throw Error(tag+' page overflow '+w);
-   for(const n of all('header,section,article,.model-row,.orbit-head,summary,.call,.navigation,.metrics,.hero-head h1,.settings-card,.model-list,.tag,.quota-reset-row,.quota-reset-value,.paid-quota-row,.paid-quota-list')){
+   for(const n of all('header,section,article,.model-row,.orbit-head,summary,.call,.task-row,.task-primary,.navigation,.metrics,.hero-head h1,.settings-card,.model-list,.tag,.quota-reset-row,.quota-reset-value,.paid-quota-row,.paid-quota-list')){
     if(n.offsetWidth&&n.scrollWidth>n.clientWidth+2)throw Error(tag+' '+w+' overflow '+n.tagName+' '+n.className+' parent='+n.parentElement.className+' '+n.scrollWidth+'/'+n.clientWidth+' '+n.outerHTML.slice(0,180));
    }
+   for(const n of all('.controls button,nav button,.model-switch,.siri-summary-row,.task-row summary'))if(n.offsetWidth&&(n.offsetHeight<44||n.offsetWidth<44))throw Error(tag+' target below 44px '+n.className+' '+n.offsetWidth+'x'+n.offsetHeight);
   };
-  if(one('.quota-reset-card')||one('.planet')||one('.topology').open||one('.spend')||!one('.sf-balance')||!one('.sf-balance').innerText.includes('12.3456')||!one('.focus-stream .call').innerText.includes('调用中')||!one('.focus-stream .call').innerText.includes('GPT'))throw Error('overview '+w+' '+d().body.innerText.slice(0,160)+' '+(el.contentWindow.failure||''));
+  if(one('.quota-reset-card')||one('.planet')||one('.topology').open||one('.spend')||one('.sf-balance')||one('.siri-settings')||!one('.focus-stream .call').innerText.includes('调用中')||!one('.focus-stream .call').innerText.includes('GPT'))throw Error('overview '+w+' '+d().body.innerText.slice(0,160)+' '+(el.contentWindow.failure||''));
   if(!one('.brand-badge img'))throw Error('brand marks not rendered');
   if(w===390){
-   const badge=one('.brand-badge');const picture=badge.querySelector('img');picture.dispatchEvent(new Event('error'));
+   const badge=all('.brand-badge').find(n=>n.querySelector('img'));const picture=badge.querySelector('img');picture.dispatchEvent(new Event('error'));
    for(let j=0;j<35&&!badge.querySelector('img[src^="data:image/"]');j++)await wait();
    if(!badge.querySelector('img[src^="data:image/"]'))throw Error('weak-network logo fallback did not recover');
   }
   if(el.contentWindow.performance.getEntriesByType("resource").filter(r=>r.name.includes("/api/monitor?view=summary")).length!==1)throw Error("bootstrap request not reused");
   if(d().documentElement.dataset.theme!=='auto'||el.contentWindow.localStorage.getItem('solar-theme'))throw Error('theme override');
   const bg=el.contentWindow.getComputedStyle(d().body).backgroundColor;const prefersDark=el.contentWindow.matchMedia('(prefers-color-scheme: dark)').matches;if(location.search.includes('dark=1')&&!prefersDark)throw Error('dark system emulation unavailable');if(bg!==(prefersDark?'rgb(13, 16, 22)':'rgb(244, 246, 249)'))throw Error('theme '+bg);
-  if(!one('.ds-page-heading')||!one('.focus-metrics')||!one('.ds-failure-reset')||!one('.ds-overview-balance'))throw Error('SolarOS shared overview');
-  if(w===390){el.contentWindow.confirm=()=>true;one('.ds-failure-reset button').click();for(let j=0;j<35&&!d().body.innerText.includes('统计已清零');j++)await wait();if(!d().body.innerText.includes('统计已清零'))throw Error('failure reset UI');}
+  if(!one('.ds-page-heading')||!one('.focus-metrics')||one('.ds-failure-reset')||one('.ds-overview-balance')||all('nav button').length!==5)throw Error('SolarOS shared overview');
   if(w===390){
     const win=el.contentWindow;win.holdLive=true;
     all('nav button')[1].click();await wait();all('nav button')[0].click();
@@ -65,24 +66,24 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
     win.holdLive=false;await wait();
     if(one('.alert[role="alert"]'))throw Error('intentional request abort presented as failure');
   }
-  verify('home');one('.topology').open=true;for(let j=0;j<35&&!one('.planet');j++)await wait();if(!one('.vector-brand image'))throw Error('lazy topology brand');one('.planet').dispatchEvent(new MouseEvent('click',{bubbles:true}));await wait();
-  if(!one('dialog[open]'))throw Error('dialog');one('.selected-head button').click();await wait();
+  verify('home');one('.topology').open=true;for(let j=0;j<35&&!one('.planet');j++)await wait();if(!one('.vector-brand image'))throw Error('lazy topology brand');one('.planet').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));await wait();
+  if(!one('dialog[open]'))throw Error('keyboard dialogue');el.contentWindow.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}));await wait();if(one('dialog[open]'))throw Error('keyboard escape');
   for(const i of [1,2,3,4,5]){
    if(w===390&&i===3)el.contentWindow.holdQuota=true;
    (i===5?one('.settings-link'):all('nav button')[i]).click();await wait();
    if(i===1){
-    if(!one('[aria-label="主力模型"]')||!one('[aria-label="备选模型"]'))throw Error('groups');
+    if(!one('[aria-label="已启用"]')||!one('[aria-label="已关闭"]'))throw Error('groups');
     if(w===390){
      const model=all('.model-row').find(n=>n.innerText.includes('OSS 20B'));if(!model)throw Error('switch target');
-     model.querySelector('[role="switch"]').click();for(let i=0;i<35&&!one('[aria-label="备选模型"]').innerText.includes('OSS 20B');i++)await wait();
-     if(!one('[aria-label="备选模型"]').innerText.includes('OSS 20B'))throw Error('disabled group move');
-     one('[aria-label="备选模型"]').querySelector('[role="switch"]').click();for(let i=0;i<35&&!one('[aria-label="主力模型"]').innerText.includes('OSS 20B');i++)await wait();
-     if(!one('[aria-label="主力模型"]').innerText.includes('OSS 20B'))throw Error('enabled group move');
+     model.querySelector('[role="switch"]').click();for(let i=0;i<35&&!one('[aria-label="已关闭"]').innerText.includes('OSS 20B');i++)await wait();
+     if(!one('[aria-label="已关闭"]').innerText.includes('OSS 20B'))throw Error('disabled group move');
+     one('[aria-label="已关闭"]').querySelector('[role="switch"]').click();for(let i=0;i<35&&!one('[aria-label="已启用"]').innerText.includes('OSS 20B');i++)await wait();
+     if(!one('[aria-label="已启用"]').innerText.includes('OSS 20B'))throw Error('enabled group move');
     }
     const p=one('[aria-label="供应商"]');p.value='SiliconFlow';p.dispatchEvent(new Event('change',{bubbles:true}));await wait();
-    if(all('.model-row').length!==12||all('.model-row').some(n=>!n.innerText.includes('SiliconFlow')||!n.querySelector('[data-provider-brand=\"siliconflow\"] img')))throw Error('filter or provider mark');
+    if(all('.model-row').length!==12||all('.model-row').some(n=>!n.innerText.includes('硅基流动')||!n.querySelector('[data-provider-brand=\"siliconflow\"] img')))throw Error('filter or provider mark');
    }
-   if(i===2){if(!one('.siri-settings'))throw Error('Siri settings absent');one('[aria-label="Siri 模式"] button:nth-child(2)').click();await wait();if(!one('[aria-label="Siri 主模型"]')||!one('[aria-label="搜索协同模型"]'))throw Error('Siri selection absent');}
+   if(i===2){if(!one('.siri-summary')||one('.siri-settings')||!one('.task-list')||!one('.task-list').innerText.includes('深度求索')||!one('.task-list').innerText.includes('硅基流动')||!one('.task-list').innerText.includes('暂无可用主力'))throw Error('task and Siri settings absent');one('.task-row summary').click();await wait();if(!one('.task-row').open||!one('.task-row').innerText.includes('下一可选模型')||!one('.task-row').innerText.includes('本次未实测'))throw Error('task details');one('.siri-summary-row').click();await wait();if(all('.siri-settings').length!==1)throw Error('Siri settings duplicate');one('[aria-label="Siri 模式"] button:nth-child(2)').click();await wait();if(!one('[aria-label="Siri 主模型"]')||!one('[aria-label="搜索协同模型"]'))throw Error('Siri selection absent');}
    if(i===3){for(let j=0;j<35&&!one('[data-quota-id="amd"]');j++)await wait();
     if(w===390){
      const win=el.contentWindow;if(!win.quotaStarted||!one('[data-quota-id="amd"]').innerText.includes('待读取'))throw Error('quick quota not visible before slow live read');
@@ -118,13 +119,15 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
     if(w===390){groq.querySelector('.official-quota button').click();await wait();if(!groq.querySelector('textarea'))throw Error('official edit form missing');groq.querySelector('button[type=submit]').click();for(let j=0;j<35&&groq.querySelector('textarea');j++)await wait();if(groq.querySelector('textarea')||!groq.innerText.includes('今日核对'))throw Error('official save failed')}
     if(all('[role="timer"]').length)throw Error('unexpected timers for providers without fixed schedules');
    }
-   if(i===4){if(one('[role="timer"]'))throw Error('countdown outside quota');const range=one('[aria-label="时间范围"]');range.value='all';range.dispatchEvent(new Event('change',{bubbles:true}));await wait();one('.more').click();await wait();if(all('.history-item').length<=25)throw Error('history')}
+   if(i===4){if(one('[role="timer"]'))throw Error('countdown outside quota');if(!one('.history-stats')||!one('.ds-failure-reset button'))throw Error('history stats');if(w===390){one('.ds-failure-reset button').click();await wait();if(!one('.reset-confirm'))throw Error('confirm first step absent');one('.reset-confirm button').click();await wait();if(one('.reset-confirm'))throw Error('cancel failed');one('.ds-failure-reset button').click();await wait();one('.reset-confirm button:last-child').click();for(let j=0;j<35&&!d().body.innerText.includes('统计已清零');j++)await wait();if(!d().body.innerText.includes('统计已清零'))throw Error('failure reset UI')}const range=one('[aria-label="时间范围"]');range.value='all';range.dispatchEvent(new Event('change',{bubbles:true}));await wait();one('.more').click();await wait();if(all('.history-item').length<=25)throw Error('history')}
    if(i===5){if(one('.siri-settings')||!one('.settings-card')||!d().body.innerText.includes('跟随系统')||!one('.provider-list'))throw Error('settings not separated');if(w===390){const before=el.contentWindow.performance.getEntriesByType('resource').filter(e=>e.name.includes('/api/quotas')).length;all('nav button')[3].click();await wait();if(!one('.paid-quota-list')||!one('[data-quota-id="amd"]')||one('[role="timer"]'))throw Error('cached quota view missing');const after=el.contentWindow.performance.getEntriesByType('resource').filter(e=>e.name.includes('/api/quotas')).length;if(after!==before)throw Error('duplicate quota request')}}
    verify('tab'+i);
+   if(i===2&&w===768){const text=all('.task-label,.task-primary b,.task-primary small,.task-detail-row b,.task-detail-row small,.siri-summary-row b,.siri-summary-row small');for(const n of text)n.style.fontSize=(2*parseFloat(el.contentWindow.getComputedStyle(n).fontSize))+'px';await wait();verify('tasks 200% text');for(const n of text)n.style.fontSize='';await wait();}
+   if(i===2&&w===390&&!el.contentWindow.location.search.includes('tab=siri'))throw Error('legacy Siri deep-link id not preserved');
   }
   el.remove();return w;
  }
- Promise.all([320,390,768,1024,1440].map(check)).then(v=>document.getElementById('result').textContent='PASS '+v).catch(e=>document.getElementById('result').textContent=String(e));
+ Promise.all([320,375,390,768,1024,1440].map(check)).then(v=>document.getElementById('result').textContent='PASS '+v).catch(e=>document.getElementById('result').textContent=String(e));
  </script>`;
  const server=createServer(async(req,res)=>{
   const path=req.url.split('?')[0];
@@ -149,6 +152,6 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
  t.after(async()=>{server.close();await rm(dir,{recursive:true,force:true,maxRetries:3})});
  for(const dark of [false,true]){
   const {stdout}=await run(chrome,['--headless','--disable-gpu','--no-first-run','--disable-background-networking','--user-data-dir='+join(dir,dark?'dark':'light'),...(dark?['--force-dark-mode']:[]),'--virtual-time-budget=12000','--dump-dom','http://127.0.0.1:'+server.address().port+'/?dark='+(dark?'1':'0')],{timeout:35000,maxBuffer:2e6});
-  assert.equal(stdout.match(/<pre id="result">([^<]+)/)?.[1],'PASS 320,390,768,1024,1440');
+  assert.equal(stdout.match(/<pre id="result">([^<]+)/)?.[1],'PASS 320,375,390,768,1024,1440');
  }
 });

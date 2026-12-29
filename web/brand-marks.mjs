@@ -12,12 +12,13 @@ const providers={
  tacklekey:"tacklekey",aihubmix:"aihubmix",orcarouter:"orcarouter"
 };
 const routeFamilies={
+ nim_inkling_small:"thinkingmachines",nim_inkling_mini:"thinkingmachines",intellect_4:"prime-intellect",particle_1:"particle",flint_11:"recursive",
  claude_opus_56:"claude",claude_sonnet_56:"claude",claude_fable_52:"claude",claude_haiku_55:"claude",
  gemini:"gemini",gemini_helium:"gemini",gemini_hydrogen:"gemini",doubao:"coze",
  deepseek:"deepseek",orca_deepseek:"deepseek",sf_deepseek:"deepseek",sf_deepseek_pro:"deepseek",
  amd_qwen4:"qwen",amd_qwen_flash:"qwen",cf_qwen_coder:"qwen",qwen_38:"qwen",sf_qwen:"qwen",sf_qwen3_8b:"qwen",
  amd_mimo:"mimo",amd_hy:"hunyuan",sf_hy_flash:"hunyuan",sf_hunyuan_mt:"hunyuan",
- amd_muse:"muse",cf_llama4:"meta",cf_llama_33:"meta",cf_granite:"ibm",cf_mistral_small:"mistral",
+ amd_muse:"meta",cf_llama4:"meta",cf_llama_33:"meta",cf_granite:"ibm",cf_mistral_small:"mistral",
  nemotron_ultra:"nvidia",nemotron_lightning:"nvidia",nemotron_super_vl:"nvidia",nemotron_nano_omni:"nvidia",
  nim_bolt:"nvidia",nim_ultra:"nvidia",nim_lightning:"nvidia",nim_super_vl:"nvidia",nim_nano_omni:"nvidia",
  nim_minimax_m31:"minimax",nim_step5:"stepfun",glm_53:"zai",amd_glm_53_flash:"zai",glm_47_flash:"zai",
@@ -37,7 +38,7 @@ export function brandInitials(key,label=""){
  return (str.match(/[A-Za-z0-9]/g)??[]).slice(0,2).join("").toUpperCase()||"AI";
 }
 export function modelMarks(route,provider){
- const main=modelMark(route,provider),via=providerMark(provider);
+ const main=known(routeFamilies,String(route??"").replace(/_ask$/,"")),via=providerMark(provider);
  return {main,via:via&&via!==main?via:null};
 }
 
