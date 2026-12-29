@@ -5,7 +5,7 @@ import {clientLabels,displayClient} from "../lib/client-display.mjs";
 import {brandUri,brandFallbackUri,brandInitials,modelMarks,providerMark,clientMark} from "./brand-marks.mjs";
 import {routes} from "../lib/config-schema.mjs";
 import {modelGroups,orbitPrimary,orbitFleet} from "../lib/orbit-primary.mjs";
-import {mergeMonitorSnapshot,observedActive,modelDisplayState,summaryInterval,liveInterval,pollMode,QUOTA_INTERVAL,quotaCacheFresh,quotaClock,dashboardChanged,createMonitorClock} from "./monitor-state.mjs";
+import {mergeMonitorSnapshot,observedActive,modelDisplayState,summaryInterval,liveInterval,pollMode,QUOTA_INTERVAL,QUOTA_SNAPSHOT_INTERVAL,mergeQuotaOfficialSnapshots,quotaCacheFresh,quotaClock,dashboardChanged,createMonitorClock} from "./monitor-state.mjs";
 import {fixedQuotaRows} from "./quota-reset.mjs";
 import {quotaPresentation,quotaOrder} from "./quota-display.mjs";
 import {modelMaker} from "../lib/model-makers.mjs";
@@ -170,12 +170,39 @@ function QuotaPanel({paused,sfSnapshot,sfUsage,sfBudgetAvailable,onSFSave,cache}
   try{
    const r=await fetch("/api/quotas",{credentials:"same-origin",cache:"no-store",signal:req.signal});if(!r.ok)throw Error(r.status===401?"请先登录":"额度读取失败 "+r.status);
    const v={...await r.json(),receivedAt:Date.now()};fullFinished=true;
-   if(!req.signal.aborted){cache.current=v;setData(v);setErr("")}
+   if(!req.signal.aborted){const merged=mergeQuotaOfficialSnapshots(v,cache.current,{newerOnly:true});cache.current=merged;setData(merged);setErr("")}
   }catch(e){if(controller.current===req)setErr(req.signal.aborted?"额度读取超时":e instanceof Error?e.message:"额度读取失败")}
   finally{clearTimeout(timeout);fullFinished=true;req.abort();if(controller.current===req){busy.current=false;controller.current=null;setLoading(false)}}
  },[cache]);
  useEffect(()=>()=>{controller.current?.abort();controller.current=null;busy.current=false},[]);
  useEffect(()=>{if(paused)return;let stop=false,t:ReturnType<typeof setTimeout>,generation=0;async function tick(){const g=++generation;if(stop||document.visibilityState!=="visible")return;if(!quotaCacheFresh(cache.current,Date.now()))await refresh();if(!stop&&g===generation&&document.visibilityState==="visible"){const remaining=QUOTA_INTERVAL-(Date.now()-(cache.current?.receivedAt??0));t=setTimeout(tick,remaining>0?Math.max(1000,remaining):QUOTA_INTERVAL)}}void tick();const visible=()=>{clearTimeout(t);generation++;if(document.visibilityState==="visible")void tick()};document.addEventListener("visibilitychange",visible);return()=>{stop=true;generation++;clearTimeout(t);document.removeEventListener("visibilitychange",visible)}},[paused,refresh,cache]);
+ // Only an open, visible, unpaused balance tab observes fresh D1 snapshots.
+ // The quick endpoint never queries providers; avoid duplicate full refreshes
+ // and do not reset row disclosure/editor state or the full cache age.
+ useEffect(()=>{
+  if(paused)return;
+  let stopped=false,t:ReturnType<typeof setTimeout>,request:AbortController|null=null;
+  const schedule=()=>{clearTimeout(t);if(!stopped&&document.visibilityState==="visible")t=setTimeout(tick,QUOTA_SNAPSHOT_INTERVAL)};
+  async function tick(){
+   if(stopped||document.visibilityState!=="visible"||request)return;
+   if(!cache.current||busy.current){schedule();return}
+   const req=new AbortController();request=req;
+   const timeout=setTimeout(()=>req.abort(),5000);
+   try{
+    const r=await fetch("/api/quotas?view=quick",{credentials:"same-origin",cache:"no-store",signal:req.signal});
+    if(!r.ok)return;
+    const v=await r.json();
+    if(!stopped&&!req.signal.aborted&&document.visibilityState==="visible"&&cache.current){
+     const d=cache.current,next=mergeQuotaOfficialSnapshots(d,v);
+     if(next!==d){cache.current=next;setData(next)}
+    }
+   }catch{/* A quick read does not change the last verified display. */}
+   finally{clearTimeout(timeout);if(request===req){request=null;schedule()}}
+  }
+  const visible=()=>{clearTimeout(t);if(document.visibilityState==="visible"){if(!request)void tick()}else{request?.abort();request=null}};
+  schedule();document.addEventListener("visibilitychange",visible);
+  return()=>{stopped=true;clearTimeout(t);request?.abort();request=null;document.removeEventListener("visibilitychange",visible)};
+ },[paused,cache]);
  const onSaved=(provider:string,snapshot:OfficialQuotaSnapshot)=>{const d=cache.current;if(d){const next={...d,providers:d.providers.map(p=>p.id===provider?{...p,officialSnapshot:snapshot}:p)};cache.current=next;setData(next)}};
  const ordered=data?quotaOrder(data.providers,data.serverTime):[];
  const sf=ordered.find(q=>q.id==="siliconflow");

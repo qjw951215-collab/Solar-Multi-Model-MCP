@@ -53,13 +53,13 @@ const apiHandler={async fetch(req,env,ctx){
  let family="other";
  try{const registered=await env.OAUTH_PROVIDER.lookupClient(ctx.auth.clientId);family=clientFamily(registered?.clientName)}catch{}
  if(family==="other")family=clientFamily(req.headers.get("User-Agent"));
- return monitoredMcp(withOwner(new Request(req.url,{method:'POST',body:bytes,headers:req.headers})),state.env,fetch,undefined,family);
+ return monitoredMcp(withOwner(new Request(req.url,{method:'POST',body:bytes,headers:req.headers})),state.env,fetch,undefined,family,p=>ctx.waitUntil(p));
 }};
-async function siri(req,env){
- const result=await siriApi(req,env,{load:async e=>(await loadProviderSettings(e)).env});
+async function siri(req,env,ctx){
+ const result=await siriApi(req,env,{load:async e=>(await loadProviderSettings(e)).env,defer:p=>ctx.waitUntil(p)});
  return new Response(result.body,{status:result.status,headers:secure(result.headers)});
 }
-const defaultHandler={async fetch(req,env){
+const defaultHandler={async fetch(req,env,ctx){
  const url=new URL(req.url),path=url.pathname,m=req.method;
  if(path==='/health')return respond('OK',200,{'Content-Type':'text/plain'});
  if(path==='/ready'){
@@ -79,7 +79,7 @@ const defaultHandler={async fetch(req,env){
    return state.error==='storage_unavailable'?unavailable():respond('READY',200,{'Content-Type':'text/plain'});
   }catch{return unavailable()}
  }
- if(path==='/api/siri')return siri(req,env);
+ if(path==='/api/siri')return siri(req,env,ctx);
  // Never honor a supplied identity header; the public route is independently authorized.
  if(!validToken(env))return html('尚未配置','<h1>Solar MCP 已部署</h1><p>管理员需要在 Worker Secrets 中设置访问口令后才能登录。</p>',503);
  if(path==='/authorize'){
@@ -139,7 +139,7 @@ const defaultHandler={async fetch(req,env){
   if((env.SOLAR_PAID_ONLY==="true"||!Object.hasOwn(freeSF,model))&&!Object.hasOwn(paidSF,model))return respond('Invalid model',400);
   const state=await loadProviderSettings(env);
   const internal=withOwner(new Request(new URL('/mcp',req.url),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'ask_model',arguments:{model,prompt}}})}));
-  const result=await (await monitoredMcp(internal,{...state.env,INTERNAL_SMOKE_MAX_TOKENS:cap,[INTERNAL_PAID_DISPATCH]:Object.hasOwn(paidSF,model)},fetch,undefined,'solar')).json();
+  const result=await (await monitoredMcp(internal,{...state.env,INTERNAL_SMOKE_MAX_TOKENS:cap,[INTERNAL_PAID_DISPATCH]:Object.hasOwn(paidSF,model)},fetch,undefined,'solar',p=>ctx.waitUntil(p))).json();
   const ok=!result.error&&result.result&&!result.result.isError;
   return html('硅基流动测试','<h1>'+model+'</h1><p>'+(ok?'已收到有效模型响应':sfTestMessage(result))+'</p><a href="/setup">返回配置</a>');
  }

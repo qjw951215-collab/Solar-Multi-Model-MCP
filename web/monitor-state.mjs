@@ -66,6 +66,22 @@ export function pollMode(snapshot,view,age,liveTab){
  return liveTab?"live":"idle";
 }
 export const QUOTA_INTERVAL=120000;
+export const QUOTA_SNAPSHOT_INTERVAL=10000;
+// Fast reads carry only official snapshots into the current full view. Keep
+// verified free live quota and the full-read cache age; reject older observations.
+export function mergeQuotaOfficialSnapshots(current,incoming,{newerOnly=false}={}){
+ if(!current||!Array.isArray(current.providers)||!Array.isArray(incoming?.providers))return current;
+ const rows=new Map(incoming.providers.map(q=>[q.id,q.officialSnapshot]));
+ let changed=false;
+ const providers=current.providers.map(q=>{
+  const next=rows.get(q.id),prev=q.officialSnapshot;
+  if(!next||!Number.isFinite(next.checkedAt)||prev&&next.checkedAt<prev.checkedAt)return q;
+  if(prev&&next.checkedAt===prev.checkedAt&&(newerOnly||next.stale===prev.stale))return q;
+  changed=true;return {...q,officialSnapshot:next};
+ });
+ return changed?{...current,providers}:current;
+}
+
 export const quotaCacheFresh=(value,now)=>{
  if(!value||!Number.isFinite(value.receivedAt)||now-value.receivedAt<0||now-value.receivedAt>=QUOTA_INTERVAL)return false;
  const serverNow=quotaClock(value.serverTime,value.receivedAt,now);
