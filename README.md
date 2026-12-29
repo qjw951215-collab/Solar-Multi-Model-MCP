@@ -119,6 +119,23 @@ SolarOS 是标准 MCP 服务，不是新的聊天模型。**下面是连接 MCP 
 
 开发者验证：`npm ci`、`npm run build`、`npm test`、`npm run test:worker`。CI 使用模拟请求，不消耗真实模型余额；模拟通过不是线上推理可用性的保证。
 
+## 支持项目
+
+SolarOS 的源码与核心功能始终开放。如果它为你节省了时间、让多模型调用更简单，欢迎随心支持开发者。你的支持有助于持续维护项目、完善客户端兼容性测试与使用体验。
+
+<table align="center">
+  <tr>
+    <th align="center">支付宝</th>
+    <th align="center">微信支付</th>
+  </tr>
+  <tr>
+    <td align="center"><a href="docs/assets/support/alipay.jpg"><img src="docs/assets/support/alipay.jpg" alt="支付宝自愿支持收款码" width="210"></a></td>
+    <td align="center"><a href="docs/assets/support/wechat.jpg"><img src="docs/assets/support/wechat.jpg" alt="微信支付自愿支持收款码" width="210"></a></td>
+  </tr>
+</table>
+
+<p align="center"><sub>点击二维码可查看原图。支持完全自愿，不是下载、部署或使用的条件，也不构成付费售后承诺。</sub></p>
+
 ## English
 
 **SolarOS 1.6** is a self-hosted BYOK MCP gateway, with 57 model routes in its base registry and an optional 43-route paid consolidation profile. Deploy your own Cloudflare Worker or local Node/Docker instance; use your own API accounts and credentials. The dashboard supports real call telemetry, model routing, balances and optional Siri shortcuts. No shared endpoint, automatic top-ups or paid inference by default.
