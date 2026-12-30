@@ -301,6 +301,8 @@ test('verified APP release metadata only, owner session writes and private App s
 test('MCP Claude TackleKey text uses one stream; Siri keeps short transport and timeout never replays to backup',async t=>{
  const siri='f'.repeat(64),model='anthropic/claude-sonnet-5.6',id='claude_sonnet_56',posts=[];
  let mode='ok';
+ const deadlines=[];const timeout=AbortSignal.timeout;
+ t.mock.method(AbortSignal,'timeout',ms=>{deadlines.push(ms);return timeout(ms)});
  const base=await fixture(t,{SIRI_ACCESS_TOKEN:siri,SOLAR_PAID_ONLY:'true',SOLAR_LOCAL_QUOTAS:'off',MCP_ENABLED_TIERS:'all',TACKLEKEY_API_KEY:'sk-synthetic-tackle-key',TACKLEKEY_CONFIRMED:'true',TACKLEKEY_VERIFIED_IDS:[id],AIHUBMIX_API_KEY:'sk-synthetic-hub-key',AIHUBMIX_CONFIRMED:'true',AIHUBMIX_VERIFIED_IDS:[id]},async (url,init)=>{
   if((init?.method??'GET')==='GET')return Response.json({});
   posts.push({url,body:JSON.parse(init.body)});assert.equal(url,'https://api.tacklekey.com/v1/chat/completions');
@@ -317,6 +319,7 @@ test('MCP Claude TackleKey text uses one stream; Siri keeps short transport and 
  mode='timeout';
  const failed=await(await ask()).json();assert.equal(failed.result.isError,true);assert.match(failed.result.content[0].text,/SOLAR_DIAGNOSTIC=TIMEOUT$/);assert.equal(posts.length,3);
  assert.ok(posts.every(p=>p.url==='https://api.tacklekey.com/v1/chat/completions'));
+ assert.ok(deadlines.every(ms=>ms<=10000),JSON.stringify(deadlines));
  const logs=await(await fetch(base+'/api/monitor',{headers:auth})).json();assert.ok(logs.events.some(e=>e.error_code==='CHAT_TIMEOUT'));assert.ok(!JSON.stringify(logs).includes('private hidden stream'));assert.ok(!JSON.stringify(logs).includes('synthetic completed answer'));
 });
 test('TackleKey operator can disable streaming without touching other settings',async t=>{

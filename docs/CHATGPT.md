@@ -45,8 +45,10 @@ English: Deploy your own Cloudflare Worker and configure your own keys at /setup
 
 [Cloudflare 教程](CLOUDFLARE.md) · [AI 一键部署](AI-DEPLOY.md) · [返回首页](../README.md)
 
-### TackleKey 长文本与超时
+### 全供应商模型推理等待与 TackleKey 长文本
 
-普通已授权的 Claude 文本请求默认使用同一个 OpenAI 兼容流式请求，总等待上限 300 秒（含连接、上游推理与流接收；不额外用短空闲时限误断正常长推理）；默认输出 Token 上限保持不变；达到输出上限且无正文时明确失败。有正文但结束原因为 length 时返回部分正文、truncated=true 和警告，不计为完整成功；对于上游明确返回且型号正确的已完成响应，失败记录也保留实际上报的 Token，用量未知或货币计价未报告时保留未知值。服务不输出推理原文，不重发超时、不完整流或未知计费结果。上游返回非流式 JSON 时解析该同一个响应；若特定渠道不兼容，可由部署者在自己的私有配置中设置 `TACKLEKEY_CLAUDE_STREAM=false`，后续文本调用恢复非流式（仍有 300 秒上限）。Siri、cross_check、媒体和后台短测试保留原有较短截止与非流式策略。ChatGPT/MCP 客户端或上游可能自行截断长请求；延长服务器等待时间不保证对方通道成功。参考 [TackleKey API](https://tacklekey.com/examples/curl)、[流式 Chat Completions 协议](https://developers.openai.com/api/reference/resources/chat/subresources/completions/streaming-events)。
+SolarOS 2.0 全供应商、全部模型文本与媒体推理不再设置 Solar 本地固定总等待时限，真实客户端取消会传递到支持的外部请求。硅基流动所有文本模型统一使用 SSE，兼容上游同一请求返回的 JSON；只读取最终正文、用量及明确结束状态。长任务持续刷新监控，网络断开、未完成流或未知计费结果不会自动重试。
+
+普通已授权的 Claude 文本请求默认使用同一个 OpenAI 兼容流式请求，不施加本地固定总等待时限（也不额外用短空闲时限误断正常长推理）；默认输出 Token 上限保持不变；达到输出上限且无正文时明确失败。有正文但结束原因为 length 时返回部分正文、truncated=true 和警告，不计为完整成功；对于上游明确返回且型号正确的已完成响应，失败记录也保留实际上报的 Token，用量未知或货币计价未报告时保留未知值。服务不输出推理原文，不重发超时、不完整流或未知计费结果。上游返回非流式 JSON 时解析该同一个响应；若特定渠道不兼容，可由部署者在自己的私有配置中设置 `TACKLEKEY_CLAUDE_STREAM=false`，后续文本调用恢复非流式（同样无本地固定推理时限）。Siri、cross_check、媒体和管理端短测试同样不施加本地固定推理截止，保留原有非流式策略与输出预算。目录、额度、计费与媒体 Token 检查仍保留有限预检时间。上游供应商、ChatGPT/MCP 客户端、iOS/Siri 或 Cloudflare 平台自身的超时、连接关闭及其他限额仍然有效；服务不保证无限等待或上游成功。参考 [TackleKey API](https://tacklekey.com/examples/curl)、[流式 Chat Completions 协议](https://developers.openai.com/api/reference/resources/chat/subresources/completions/streaming-events)。
 
 部署者如已独立确认对应 TackleKey 渠道允许更大的输出窗口，可仅在自己的 Worker 变量或本地环境中按型号设置 `TACKLEKEY_CLAUDE_SONNET_56_MAX_TOKENS`、`TACKLEKEY_CLAUDE_OPUS_56_MAX_TOKENS`、`TACKLEKEY_CLAUDE_FABLE_52_MAX_TOKENS` 或 `TACKLEKEY_CLAUDE_HAIKU_55_MAX_TOKENS`。默认 Sonnet 8192、Opus/Fable 12288、Haiku 4096；仅普通 TackleKey Claude 文本可扩展至本地软件接受的 32768，Siri、媒体、交叉验证、测试及其他供应商不会受影响。软件接受范围**不是上游承诺**；上下文容量不等于最大输出。未配置、非法数字或超出范围会保留原值。调整可能增大实际消费，不建议未经确认直接设为最大值；保持一次请求，无正文不再补发。无新增 MCP 参数。
