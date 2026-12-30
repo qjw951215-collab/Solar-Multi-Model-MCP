@@ -29,7 +29,7 @@ type SiriSettings={mode:"auto"|"custom";primary:string|null;reviewers:string[]};
 type StateTab="state-enabled"|"state-verified"|"state-pending";
 type Tab="overview"|"models"|"siri"|"quota"|"history"|"settings"|StateTab;
 const tabs:{id:Tab;label:string}[]=[{id:"overview",label:"首页"},{id:"models",label:"模型"},{id:"siri",label:"任务"},{id:"quota",label:"余额"},{id:"history",label:"历史"}];
-const labels:Record<string,string>={checking:"检查额度",running:"调用中",success:"成功",error:"失败",blocked:"已拦截",interrupted:"中断"};
+const labels:Record<string,string>={checking:"检查额度",running:"调用中",success:"成功",error:"失败",blocked:"已拦截",interrupted:"结果未知",unknown:"结果未知"};
 const colors:Record<string,string>={"SiliconFlow":"#b4a0ff","Google AI Studio":"#82aeff","火山方舟":"#ffc17f","Z.ai":"#cc9aff","Groq":"#6bead9","Cloudflare Workers AI":"#ff9c54","OpenRouter":"#94bed1","OrcaRouter":"#76d6fb","AMD Radeon Cloud":"#ff8297","NVIDIA NIM":"#a2e87a"};
 const groups=[{id:"primary",label:"已启用",desc:"可参与调度 · 实际可用性与实测状态如下"},{id:"backup",label:"已关闭",desc:"开启后可参与调度 · 不改变任务的优先顺序"}] as const;
 const fmt=(n?:number|null)=>n==null?"—":n.toLocaleString("zh-CN");
