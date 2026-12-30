@@ -1,7 +1,7 @@
 import AppIntents
 
 struct AskXTIntent: AppIntent {
-    static var title: LocalizedStringResource = "问问 XT"
+    static var title: LocalizedStringResource = "启用 XT"
     static var description = IntentDescription("把这个问题发给已连接的 SolarOS 服务，由 Siri 读出回答。")
     static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
     static var openAppWhenRun: Bool { false }
@@ -38,12 +38,8 @@ struct XTShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
             intent: AskXTIntent(),
-            phrases: [
-                "问问\(.applicationName)",
-                "问一下\(.applicationName)",
-                "用\(.applicationName)提问"
-            ],
-            shortTitle: "问问 XT",
+            phrases: ["启用\(.applicationName)"],
+            shortTitle: "启用 XT",
             systemImageName: "bubble.left.and.bubble.right"
         )
     }
