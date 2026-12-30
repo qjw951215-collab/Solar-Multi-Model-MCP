@@ -326,3 +326,28 @@ test('TackleKey operator can disable streaming without touching other settings',
  });
  const r=await(await rpc(base,'tools/call',{name:'ask_model',arguments:{model:id,prompt:'Synthetic text'}})).json();assert.equal(JSON.parse(r.result.content[0].text).answer,'synthetic compatible');assert.equal(calls,1);
 });
+
+test('configured normal Claude cap, completed length usage and partial marker in real Node HTTP entry',async t=>{
+ const siri='f'.repeat(64),model='anthropic/claude-sonnet-5.6',id='claude_sonnet_56',posts=[];
+ let mode='empty';
+ const base=await fixture(t,{SIRI_ACCESS_TOKEN:siri,SOLAR_PAID_ONLY:'true',SOLAR_LOCAL_QUOTAS:'off',MCP_ENABLED_TIERS:'all',TACKLEKEY_API_KEY:'sk-synthetic-tackle-key',TACKLEKEY_CONFIRMED:'true',TACKLEKEY_VERIFIED_IDS:[id],TACKLEKEY_CLAUDE_SONNET_56_MAX_TOKENS:'16384',AIHUBMIX_API_KEY:'sk-synthetic-hub-key',AIHUBMIX_CONFIRMED:'true',AIHUBMIX_VERIFIED_IDS:[id]},async (url,init)=>{
+  if((init?.method??'GET')==='GET')return Response.json({});
+  posts.push({url,body:JSON.parse(init.body)});
+  if(mode==='siri')return Response.json({model,choices:[{message:{content:'synthetic Siri answer'}}]});
+  if(url.includes('aihubmix'))return Response.json({model:'claude-sonnet-5-6',choices:[{message:{content:'synthetic Hub answer'}}]});
+  const chunks=[{model,choices:[{index:0,delta:{reasoning_content:'private hidden stream'}}]},{model,choices:[{index:0,delta:mode==='partial'?{content:'synthetic partial answer'}:{},finish_reason:'length'}]},{model,choices:[],usage:{prompt_tokens:423,completion_tokens:16384,total_tokens:16807}}];
+  return new Response(chunks.map(c=>'data: '+JSON.stringify(c)+'\n\n').join('')+'data: [DONE]\n\n',{headers:{'Content-Type':'text/event-stream'}});
+ });
+ const ask=provider=>rpc(base,'tools/call',{name:'ask_model',arguments:{model:id,...(provider?{provider}:{}),prompt:'Synthetic longer code request'}});
+ const error=await(await ask()).json();assert.equal(error.result.isError,true);assert.match(error.result.content[0].text,/SOLAR_DIAGNOSTIC=OUTPUT_LIMIT$/);
+ assert.equal(posts.length,1);assert.equal(posts[0].body.max_tokens,16384);
+ mode='partial';
+ const partial=await(await ask('tacklekey')).json(),val=JSON.parse(partial.result.content[0].text);assert.equal(val.truncated,true);assert.match(val.warning,/不完整/);assert.equal(val.answer,'synthetic partial answer');
+ assert.equal(posts.length,2);
+ const history=await(await fetch(base+'/api/monitor',{headers:auth})).json();
+ for(const code of ['CHAT_OUTPUT_LIMIT','CHAT_OUTPUT_TRUNCATED']){const event=history.events.find(e=>e.error_code===code);assert.equal(event.state,'error');assert.equal(event.input_tokens,423);assert.equal(event.output_tokens,16384);assert.equal(event.cost_usd,null)}
+ assert.ok(!JSON.stringify(history).includes('private hidden stream'));assert.ok(!JSON.stringify(history).includes('synthetic partial answer'));
+ mode='siri';
+ const answer=await fetch(base+'/api/siri',{method:'POST',headers:{authorization:'Bearer '+siri,'content-type':'application/json'},body:JSON.stringify({mode:'ask',model:id,prompt:'short synthetic Siri question'})});
+ assert.equal((await answer.json()).ok,true);assert.equal(posts.length,3);assert.equal(posts[2].body.max_tokens,8192);assert.equal(posts[2].body.stream,false);
+});
