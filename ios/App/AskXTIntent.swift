@@ -13,7 +13,12 @@ struct AskXTIntent: AppIntent {
     var question: String
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let outcome = await VoiceQuestion.run(question)
+        let outcome = await VoiceQuestion.run(question, followUp: { answer in
+            // Deliver the answer once, as the prompt for the next turn. Asking for
+            // a new value suspends this invocation instead of restarting perform().
+            let prompt: IntentDialog = answer.isEmpty ? "你想问什么？" : "\(answer)"
+            return try await self.$question.requestValue(prompt)
+        })
         try Task.checkCancellation()
         let dialog: IntentDialog
         switch outcome {

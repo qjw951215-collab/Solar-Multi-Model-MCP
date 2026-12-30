@@ -273,6 +273,30 @@ enum SpeechPlanner {
             return $0.identifier<$1.identifier
         }.first?.identifier
     }
+    /// Strip whole emoji clusters, including joined families, skin tones, flags and
+    /// keycaps. Bare digits, # and * have the Emoji property too; keep them as text.
+    private static func withoutEmoji(_ text: String) -> String {
+        var output = ""
+        output.reserveCapacity(text.utf8.count)
+        var gap = false
+        for character in text {
+            if Task.isCancelled { return "" }
+            let scalars = character.unicodeScalars
+            guard let first = scalars.first else { continue }
+            let emoji = first.properties.isEmojiPresentation ||
+                (first.properties.isEmoji && (first.value > 0xFF ||
+                    scalars.contains { $0.value == 0xFE0F || $0.value == 0x20E3 }))
+            if emoji {
+                if !gap, let previous = output.last { gap = previous.isLetter || previous.isNumber }
+                continue
+            }
+            if gap && (character.isLetter || character.isNumber) { output.append(" ") }
+            gap = false
+            output.append(character)
+        }
+        return output
+    }
+
     static func cleaned(_ original:String,language:String)->String{
         let chinese=baseLanguage(language)=="zh"
         let code=chinese ? "（代码略）":" (code omitted) "
@@ -294,6 +318,7 @@ enum SpeechPlanner {
         replace(#"\x60+|\*\*|__|~~"#,"")
         replace(#"(?<![\w])\*([^*\n]+)\*(?![\w])"#,"$1")
         replace(#"(?<![\w])_([^_\n]+)_(?![\w])"#,"$1")
+        text = withoutEmoji(text)
         replace(#"(?m)^[\t ]+|[\t ]+$"#,"")
         replace(#"[\t ]{2,}"#," ")
         replace(#"\n{3,}"#,"\n\n")

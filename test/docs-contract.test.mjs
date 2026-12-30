@@ -51,9 +51,9 @@ test("SolarOS 2.3 public docs retain the verified native app and no retired nati
  assert.doesNotMatch(guide,/1–2000 字|单文件 512 KiB|图片最长边 2048 像素/);
  const project=read("ios/SolarDialogue.xcodeproj/project.pbxproj"),speech=read("ios/App/Speech.swift"),client=read("ios/Core/SiriClient.swift");
  // Public downloads still point to the verified release. This source tree is the XT candidate.
- assert.match(project,/MARKETING_VERSION = 1\.6\.0; CURRENT_PROJECT_VERSION = 8;/);
+ assert.match(project,/MARKETING_VERSION = 1\.6\.1; CURRENT_PROJECT_VERSION = 9;/);
  assert.match(project,/PRODUCT_BUNDLE_IDENTIFIER = org\.solar\.dialogue;/);
- assert.match(native,/XT .*1\.6\.0/);
+ assert.match(native,/XT .*1\.6\.1/);
  assert.match(read("ios/App/Info.plist"),/<key>CFBundleDisplayName<\/key><string>XT<\/string>/);
  assert.match(read("ios/App/AskXTIntent.swift"),/AppShortcutsProvider/);
  assert.doesNotMatch(project,/onnxruntime|sherpa-onnx|BreezeVoiceBridge|VoiceSamples|VoiceLicenses|CoreML/);
