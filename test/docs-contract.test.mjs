@@ -27,16 +27,39 @@ test("package and lockfile version agree",()=>{
  assert.equal(lock.version,p.version);assert.equal(lock.packages[""].version,p.version);
 });
 
-test("SolarOS 2.3 public docs and web entry points have no retired native-client references",()=>{
- const paths=["README.md","SECURITY.md",...readdirSync(new URL("../docs/",import.meta.url),{recursive:true}).filter(x=>x.endsWith(".md")).map(x=>"docs/"+x)];
- for(const path of paths){const text=read(path);assert.doesNotMatch(text,/IOS-USER-GUIDE|ios-appearance-preview|ios-auto-deploy|ios-v2\.2-development|\.ipa(?:\b|\.)|Solar iOS App|Solar iPhone App|iOS Developer Preview/i,path);}
- for(const path of ["ios","docs/IOS-USER-GUIDE.md","docs/ios-appearance-preview.jpg",".github/workflows/ios.yml"]){assert.equal(existsSync(new URL("../"+path,import.meta.url)),false,path);}
+test("SolarOS 2.3 public docs retain the verified native app and no retired native-client references",()=>{
+ const paths=["README.md","SECURITY.md","ios/README.md",...readdirSync(new URL("../docs/",import.meta.url),{recursive:true}).filter(x=>x.endsWith(".md")).map(x=>"docs/"+x)];
+ for(const path of paths){const text=read(path);assert.doesNotMatch(text,/IOS-USER-GUIDE|ios-appearance-preview|ios-auto-deploy|ios-v2\.2-development|Solar iPhone App|iOS Developer Preview/i,path);}
+ for(const path of ["docs/IOS-USER-GUIDE.md","docs/ios-appearance-preview.jpg","ios/Native","ios/App/VoiceSamples","ios/App/OfflineVoiceStore.swift","ios/App/OfflineSynthesis.swift","ios/App/KokoroVoiceEngine.swift"]){assert.equal(existsSync(new URL("../"+path,import.meta.url)),false,path);}
+ for(const path of ["ios/Package.swift","ios/README.md","ios/App/Speech.swift","ios/SolarDialogue.xcodeproj/project.pbxproj",".github/workflows/ios.yml","docs/DIALOGUE.md"]){assert.ok(existsSync(new URL("../"+path,import.meta.url)),path);}
  const version=JSON.parse(read("package.json")).version;
  assert.equal(version,"2.3.0");assert.match(read("lib/gemini-mcp.mjs"),/name:"SolarOS",version:"2\.3\.0"/);
  for(const path of ["README.md","web/index.html","lib/web-login.mjs"])assert.match(read(path),/SolarOS 2\.3/,path);
  assert.match(read("web/solar.tsx"),/import \{version as releaseVersion\} from "\.\.\/package\.json"/);
  assert.match(read("web/solar.tsx"),/<small>\{displayVersion\}<\/small>/);
- assert.match(read("README.md"),/iPhone Safari/);assert.match(read("README.md"),/Face ID/);assert.match(read("README.md"),/docs\/SIRI\.md/);
+ const home=read("README.md"),guide=read("docs/DIALOGUE.md"),native=read("ios/README.md");
+ assert.match(home,/iPhone Safari/);assert.match(home,/Face ID/);assert.match(home,/docs\/SIRI\.md/);
+ for(const doc of [home,guide,native]){
+  assert.match(doc,/solar-ios-v1\.5\.1/);
+  assert.match(doc,/未签名 IPA/);
+  assert.match(doc,/自己.*(部署|签名|服务)/);
+  assert.doesNotMatch(doc,/https:\/\/[^\s/`]+\.qjw951215\.workers\.dev/i);
+ }
+ assert.match(guide,/X-Solar-Dialogue-Protocol: 2/);assert.match(guide,/capabilities/);
+ assert.match(guide,/SOLAR_DIALOGUE_TOKEN/);assert.match(guide,/api\/dialogue/);
+ assert.match(guide,/2,000,000/);assert.match(guide,/8 MiB/);assert.match(guide,/transport_truncated/);
+ assert.doesNotMatch(guide,/1–2000 字|单文件 512 KiB|图片最长边 2048 像素/);
+ const project=read("ios/SolarDialogue.xcodeproj/project.pbxproj"),speech=read("ios/App/Speech.swift"),client=read("ios/Core/SiriClient.swift");
+ assert.match(project,/MARKETING_VERSION = 1\.5\.1; CURRENT_PROJECT_VERSION = 7;/);
+ assert.doesNotMatch(project,/onnxruntime|sherpa-onnx|BreezeVoiceBridge|VoiceSamples|VoiceLicenses|CoreML/);
+ assert.match(speech,/AVSpeechSynthesizer/);assert.doesNotMatch(speech,/URLSession|huggingface\.co/);
+ assert.match(client,/X-Solar-Dialogue-Protocol/);
+ for(const dir of ["ios/App","ios/Core"]){
+  for(const name of readdirSync(new URL("../"+dir+"/",import.meta.url)).filter(x=>x.endsWith(".swift"))){
+   const source=read(dir+"/"+name);
+   assert.doesNotMatch(source,/Bearer [a-fA-F0-9]{64}|https:\/\/[^\s/"']+\.workers\.dev\b|sk-[a-zA-Z0-9_-]{24,}/,dir+"/"+name);
+  }
+ }
 });
 
 test("new user homepage and client compatibility guide link to real local docs",()=>{
