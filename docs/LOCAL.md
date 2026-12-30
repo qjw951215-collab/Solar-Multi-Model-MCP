@@ -47,7 +47,7 @@ docker compose ps
 }
 ```
 
-保持 HTTP 服务运行，stdio 桥接同一实例，使网页同步记录。ChatGPT 无法直接访问本机端口；按 [ChatGPT 指南](CHATGPT.md) 使用受保护的远程 HTTPS OAuth 服务。
+保持 HTTP 服务运行，stdio 桥接同一实例，使网页同步记录。独立请求可并行处理；每个桥接进程最多同时转发 8 条请求，另外暂存 16 条（并受传输字节容量约束），资源满时明确拒绝，绝不重试。客户端发送标准 `notifications/cancelled` 可取消排队或在途请求；在途取消会断开 HTTP 请求，传递到 Node 服务及支持取消的上游调用。已产生的上游用量不能撤回。桥接不设固定推理时限、不追随 HTTP 重定向，也不会重复转发在途或最近 4096 个已完成的请求 ID。客户端应始终使用唯一请求 ID。ChatGPT 无法直接访问本机端口；按 [ChatGPT 指南](CHATGPT.md) 使用受保护的远程 HTTPS OAuth 服务。
 
 ## 3. 测试和维护
 

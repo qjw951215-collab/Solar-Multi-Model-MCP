@@ -53,7 +53,7 @@ dbx upload
 | --- | --- |
 | /health | OK |
 | OAuth | 自己部署的域名，无需在聊天发送密钥 |
-| tools/list | 3 个核心工具（ask_model、cross_check、models_status） |
+| tools/list | 4 个核心工具（ask_model、cross_check、models_status、model_workflow） |
 | models_status | 配置/启用状态；非真实推理可用性 |
 | models_status(include_disabled:true) | 全部 57 条路由，含分级、冷却和配置状态 |
 | 真实调用（明确授权后） | 指定模型返回；/monitor 记录真实提供商、耗时和已报告 Token |

@@ -561,3 +561,18 @@ body{background-color:var(--bg);background-image:var(--canvas);background-attach
 .app-release-fields .release-confirm{display:flex;align-items:center;gap:10px;min-height:44px}
 .app-release-fields .release-confirm input{width:22px;height:22px;flex-shrink:0;accent-color:var(--blue)}
 .app-release-panel .release-notice{margin:0;overflow-wrap:anywhere}
+
+
+/* Shared Tide Theatre header: existing ribbon and centered wordmark. */
+.hero-head.centered-tide-header{position:relative;display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;align-items:center;gap:9px;padding:4px 0 10px;margin:0 0 14px}
+.centered-tide-brand{grid-column:1;display:flex;align-items:center;flex-direction:column;min-width:0;max-width:calc(100% - 116px);gap:3px}
+.centered-tide-brand .tide-ribbon{width:clamp(180px,51vw,240px);max-width:100%;height:auto;aspect-ratio:520/128;object-fit:contain}
+.hero-head.centered-tide-header h1{position:static;z-index:auto;margin:0;min-width:0;width:auto;justify-content:center;text-align:center;font-size:clamp(18px,4.8vw,23px)}
+.centered-tide-brand .brand-text{justify-content:center}
+.hero-head.centered-tide-header .controls{grid-column:1;justify-self:center;margin:0;gap:7px}
+.hero-head.centered-tide-header .controls button{min-width:44px;min-height:44px}
+.hub-switch{position:absolute;top:6px;right:0;display:flex;align-items:center;justify-content:center;gap:4px;min-width:44px;min-height:44px;padding:0 8px;color:var(--blue);background:var(--tint);border:1px solid var(--line);border-radius:var(--control-radius);text-decoration:none;font-size:11px;font-weight:650}
+.hub-switch:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.hub-switch .nav-icon{width:16px;height:16px}
+@media(min-width:760px){.hero-head.centered-tide-header .controls{justify-self:center}.centered-tide-brand .tide-ribbon{width:240px}}
+@media(max-width:350px){.hub-switch{width:44px;padding:0}.hub-switch span{display:none}.centered-tide-brand{max-width:calc(100% - 96px)}}

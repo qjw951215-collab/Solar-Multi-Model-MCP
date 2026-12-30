@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {mergeMonitorSnapshot,observedActive,modelDisplayState,liveInterval,summaryInterval,pollMode,monitorNeedsSummary,quotaCacheFresh,mergeQuotaOfficialSnapshots,quotaClock,dashboardChanged,createMonitorClock} from "../web/monitor-state.mjs";
+import {mergeMonitorSnapshot,actualActiveAttempts,observedActive,modelDisplayState,liveInterval,summaryInterval,pollMode,monitorNeedsSummary,quotaCacheFresh,mergeQuotaOfficialSnapshots,quotaClock,dashboardChanged,createMonitorClock} from "../web/monitor-state.mjs";
 const model={tool:"gemini",model:"gemini-3.5-flash-lite",provider:"Google AI Studio",state:"ready",configured:true,health:{last_status:null,consecutive_failures:0}};
 const event=(id,state,started,updated,client_family="chatgpt",dispatched=1)=>({id,tool:"gemini_ask",model:model.model,provider:model.provider,state,started_at:started,updated_at:updated,client_family,dispatched});
 const initial=(p={})=>({view:"summary",historyIncluded:false,models:[model],latest:[],events:[],activeEvents:[],recentCompleted:null,lastClient:null,stats:{calls:0},serverTime:1000,...p});
@@ -115,4 +115,12 @@ test("route health revision immediately invalidates stale pending models without
  assert.equal(monitorNeedsSummary(stale),false);
  assert.equal(stale.models[0],recovered);
  assert.equal(monitorNeedsSummary(mergeMonitorSnapshot(base,{...metadata,healthRevision:undefined})),false);
+});
+
+test("actual backup and admin verification stay visible without pretending they match the current provider orbit",()=>{
+ const primary=event("p","running",1100,1101),backup={...event("b","running",1100,1101),provider:"AIHubMix",model:"gemini-3.5-flash-lite"},probe={...event("v","running",1100,1101,"admin_probe"),tool:"gemini_probe"};
+ const snapshot=initial({activeEvents:[primary,backup,probe]});
+ assert.deepEqual(actualActiveAttempts(snapshot).map(x=>x.id),["p","b","v"]);
+ assert.deepEqual(observedActive(snapshot).map(x=>x.id),["p"]);
+ assert.equal(modelDisplayState(model,undefined),"已就绪 · 未实测");
 });
