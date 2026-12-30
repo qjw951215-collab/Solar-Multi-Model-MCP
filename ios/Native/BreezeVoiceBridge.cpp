@@ -328,6 +328,13 @@ std::vector<std::vector<float>> synthMany(const std::string&dir,const std::vecto
             run(row);
         }
         if(!ended||speech.empty())fail(kRuntime);
+#if defined(SOLAR_VOICE_PROFILE)
+        {
+            static os_log_t log=os_log_create("org.solar.dialogue.performance","tts");
+            os_log_with_type(log,OS_LOG_TYPE_DEFAULT,"stage=llm_counts target_count=%{public}zu speech_count=%{public}zu threads=%{public}d",
+                target.size(),speech.size(),threads);
+        }
+#endif
             textEmb.clear();textEmb.shrink_to_fit();
         }
     }
@@ -363,6 +370,13 @@ std::vector<std::vector<float>> synthMany(const std::string&dir,const std::vecto
             x.resize(MEL*T);std::vector<float> xx(2*MEL*T);
             for(auto&v:x)v=gaussian(gen);
         const int steps=flowSteps == 5 ? 5 : 10;constexpr float pi=3.1415926535897932f;
+#if defined(SOLAR_VOICE_PROFILE)
+        {
+            static os_log_t log=os_log_create("org.solar.dialogue.performance","tts");
+            os_log_with_type(log,OS_LOG_TYPE_DEFAULT,"stage=flow_counts frames=%{public}lld steps=%{public}d threads=%{public}d",
+                static_cast<long long>(T),steps,threads);
+        }
+#endif
         // The pinned flow graph's six input shapes and dphi output
         // [2,80,T] are identical for every integration step. Keep buffer
         // addresses stable, update only x/t, and preallocate the output.

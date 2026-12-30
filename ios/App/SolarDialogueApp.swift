@@ -396,6 +396,7 @@ struct ChatView:View{
             }
             if let response=turn.reply{
                 if turn.transportTruncated == true { Label("不完整的旧协议回答",systemImage:"exclamationmark.triangle").font(.caption).foregroundStyle(.orange) }
+                if turn.truncated == true { Label("上游模型未完整生成回答",systemImage:"exclamationmark.triangle").font(.caption).foregroundStyle(.orange) }
                 if let name=turn.model,!name.isEmpty {
                     VStack(alignment:.leading,spacing:3){
                         Label(name,systemImage:"sparkle").font(.subheadline.weight(.semibold)).lineLimit(2)

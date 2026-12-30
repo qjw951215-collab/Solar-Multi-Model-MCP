@@ -142,6 +142,35 @@ final class CoreTests:XCTestCase{
         let legacyCaps=try await legacyClient.fetchCapabilities()
         XCTAssertEqual(legacyCaps,.legacy)
     }
+    func testExactEncodedTextAdmissionAndPartialReplyHistory()async throws {
+        let client=DialogueClient(credential:try config())
+        let caps=DialogueCapabilities(protocolVersion:2,activeProtocol:2,maxTextChars:500,maxTextBytes:200,maxRequestBytes:1024,
+            maxMediaBytes:512,maxImageDimension:2048,maxImagePixels:2048*2048,mediaMimeTypes:DialogueCapabilities.supportedMedia,
+            maxResponseBytes:nil,maxRequestSeconds:nil,legacyReplyMaxChars:nil)
+        let escaped=String(repeating:"\\",count:100)
+        XCTAssertTrue(caps.permitsText(escaped))
+        XCTAssertThrowsError(try client.request(prompt:escaped,capabilities:caps)){
+            XCTAssertEqual($0 as? DialogueError,.invalidPrompt)
+        }
+        XCTAssertNoThrow(try client.request(prompt:"普通文本",capabilities:caps))
+        let wire=#"{"ok":true,"reply":"部分回答","model":"fixture","truncated":true,"transport_truncated":false}"#
+        let partial=try JSONDecoder().decode(DialogueReply.self,from:Data(wire.utf8))
+        XCTAssertEqual(partial.truncated,true)
+        XCTAssertEqual(partial.transportTruncated,false)
+        let dir=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer{try? FileManager.default.removeItem(at:dir)}
+        let store=HistoryStore(directory:dir),sid=UUID(),tid=UUID()
+        _=try await store.begin(sessionID:sid,turnID:tid,prompt:"合成问题",attachmentKind:nil)
+        _=try await store.complete(sessionID:sid,turnID:tid,reply:partial)
+        let loaded=try await HistoryStore(directory:dir).list()
+        let recovered=try XCTUnwrap(loaded.first)
+        XCTAssertEqual(recovered.turns.first?.truncated,true)
+        XCTAssertEqual(recovered.turns.first?.isIncomplete,true)
+        XCTAssertTrue(recovered.summary.hasPrefix("［不完整回答］"))
+        let context=try PromptContext.make("继续",previous:recovered.turns)
+        XCTAssertTrue(context.contains("此前回答不完整，仅供参考"))
+        XCTAssertTrue(context.contains("部分回答"))
+    }
     func testMediaConsentAndExactRouting()async throws{
         let server=MockServer(),client=DialogueClient(credential:try config(),transport:{request in await server.receive(request)})
         let pdf=try Attachment(mimeType:"application/pdf",data:Data("%PDF-1.7\nsynthetic".utf8),name:"fixture.pdf")

@@ -74,7 +74,7 @@ actor HistoryStore {
         try transaction(true){state in
             guard !state.deletedSessions.contains(sessionID),let i=state.sessions.firstIndex(where:{$0.id==sessionID}),let j=state.sessions[i].turns.firstIndex(where:{$0.id==turnID}) else{throw DialogueError.deleted}
             guard state.sessions[i].turns[j].state == .pending else{throw DialogueError.duplicateConflict}
-            state.sessions[i].turns[j].reply=reply.reply;state.sessions[i].turns[j].model=reply.model;state.sessions[i].turns[j].provider=reply.provider;state.sessions[i].turns[j].transportTruncated=reply.transportTruncated;state.sessions[i].turns[j].state = .completed
+            state.sessions[i].turns[j].reply=reply.reply;state.sessions[i].turns[j].model=reply.model;state.sessions[i].turns[j].provider=reply.provider;state.sessions[i].turns[j].transportTruncated=reply.transportTruncated;state.sessions[i].turns[j].truncated=reply.truncated;state.sessions[i].turns[j].state = .completed
             state.sessions[i].updatedAt=now
             return ordered(state)
         }

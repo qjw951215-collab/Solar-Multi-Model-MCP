@@ -10,13 +10,14 @@ struct DialogueReply: Codable, Equatable, Sendable {
     let provider: String?
     let capabilities: DialogueCapabilities?
     let transportTruncated: Bool?
+    let truncated: Bool?
     enum CodingKeys: String, CodingKey {
-        case ok, reply, model, provider, capabilities
+        case ok, reply, model, provider, capabilities, truncated
         case transportTruncated = "transport_truncated"
     }
-    init(ok: Bool, reply: String, model: String?, provider: String?, capabilities: DialogueCapabilities? = nil, transportTruncated: Bool? = nil) {
+    init(ok: Bool, reply: String, model: String?, provider: String?, capabilities: DialogueCapabilities? = nil, transportTruncated: Bool? = nil, truncated: Bool? = nil) {
         self.ok = ok; self.reply = reply; self.model = model; self.provider = provider
-        self.capabilities = capabilities; self.transportTruncated = transportTruncated
+        self.capabilities = capabilities; self.transportTruncated = transportTruncated; self.truncated = truncated
     }
 }
 /// URLSession's data(for:) buffers entire responses before the caller can
@@ -230,7 +231,7 @@ struct DialogueClient: Sendable {
         request.setValue("Bearer "+credential.token,forHTTPHeaderField:"Authorization")
         request.setValue("2",forHTTPHeaderField:Self.protocolHeader)
         let bytes=try JSONSerialization.data(withJSONObject:body,options:[.withoutEscapingSlashes])
-        if bytes.count > capabilities.maxRequestBytes || (capabilities.activeProtocol == 1 && attachment == nil && bytes.count > 12000) { throw DialogueError.invalidPrompt }
+        if bytes.count > capabilities.maxRequestBytes || (attachment == nil && bytes.count > capabilities.maxTextBytes) { throw DialogueError.invalidPrompt }
         request.httpBody=bytes
         return request
     }

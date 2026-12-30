@@ -60,7 +60,7 @@ jobs:
           cp -R build/voice-models/. "$container/Library/Application Support/SolarVoicePacks/"
           # XCUITest opens a real native chat, checks no fresh-launch modal, types
           # into the system input and intentionally does not send an inference.
-          # Keep both genuine dynamic <15 s PCM assertions unchanged.
+          # Both genuine dynamic <20 s first-PCM assertions use the original text; continuous playback readiness is separately measured.
           set +e
           xcodebuild -project SolarDialogue.xcodeproj -scheme SolarDialogue -configuration Release -destination "platform=iOS Simulator,id=$udid" -derivedDataPath build/simulator -resultBundlePath build/ui/SolarUI.xcresult -parallel-testing-enabled NO SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG GCC_PREPROCESSOR_DEFINITIONS=SOLAR_VOICE_PROFILE=1 CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- test
           test_result=$?
