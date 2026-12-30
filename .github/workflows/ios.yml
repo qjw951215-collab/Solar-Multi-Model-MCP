@@ -52,6 +52,31 @@ jobs:
           grep -Eq 'SWIFT_OPTIMIZATION_LEVEL = -O$' /tmp/solar-simulator-settings.txt
           xcodebuild -project SolarDialogue.xcodeproj -scheme SolarDialogue -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build/simulator SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build
           xcodebuild -project SolarDialogue.xcodeproj -scheme SolarDialogue -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/device CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Package and verify unsigned IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/ipa/Payload
+          cp -R build/device/Build/Products/Release-iphoneos/SolarDialogue.app build/ipa/Payload/
+          test -s build/ipa/Payload/SolarDialogue.app/SolarDialogue
+          test -s build/ipa/Payload/SolarDialogue.app/Info.plist
+          test ! -e build/ipa/Payload/SolarDialogue.app/embedded.mobileprovision
+          # Fail closed if any retired speech assets or native runtime return.
+          test -z "$(find build/ipa/Payload/SolarDialogue.app -iname '*onnx*' -o -iname '*sherpa*' -o -iname '*breeze*' -o -iname '*kokoro*' -o -name VoiceSamples -o -name VoiceLicenses)"
+          ! otool -L build/ipa/Payload/SolarDialogue.app/SolarDialogue | grep -Ei 'onnx|sherpa|CoreML|Breeze|Kokoro'
+          plutil -p build/ipa/Payload/SolarDialogue.app/Info.plist
+          cd build/ipa
+          zip -qry SolarDialogue-unsigned.ipa Payload
+          unzip -tq SolarDialogue-unsigned.ipa
+          shasum -a 256 SolarDialogue-unsigned.ipa > SolarDialogue-unsigned.ipa.sha256
+          shasum -a 256 -c SolarDialogue-unsigned.ipa.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SolarDialogue-unsigned
+          path: |
+            ios/build/ipa/SolarDialogue-unsigned.ipa
+            ios/build/ipa/SolarDialogue-unsigned.ipa.sha256
+          retention-days: 7
       - name: Native simulator UI launch, input and system appearance
         timeout-minutes: 20
         shell: bash
@@ -85,30 +110,10 @@ jobs:
           test "$(shasum -a 256 build/preview/light.png | cut -d' ' -f1)" != "$(shasum -a 256 build/preview/dark.png | cut -d' ' -f1)"
           xcrun simctl terminate "$udid" org.solar.dialogue
           xcrun simctl shutdown "$udid" || true
-      - name: Package and verify unsigned IPA
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p build/ipa/Payload
-          cp -R build/device/Build/Products/Release-iphoneos/SolarDialogue.app build/ipa/Payload/
-          test -s build/ipa/Payload/SolarDialogue.app/SolarDialogue
-          test -s build/ipa/Payload/SolarDialogue.app/Info.plist
-          test ! -e build/ipa/Payload/SolarDialogue.app/embedded.mobileprovision
-          # Fail closed if any retired speech assets or native runtime return.
-          test -z "$(find build/ipa/Payload/SolarDialogue.app -iname '*onnx*' -o -iname '*sherpa*' -o -iname '*breeze*' -o -iname '*kokoro*' -o -name VoiceSamples -o -name VoiceLicenses)"
-          ! otool -L build/ipa/Payload/SolarDialogue.app/SolarDialogue | grep -Ei 'onnx|sherpa|CoreML|Breeze|Kokoro'
-          plutil -p build/ipa/Payload/SolarDialogue.app/Info.plist
-          cd build/ipa
-          zip -qry SolarDialogue-unsigned.ipa Payload
-          unzip -tq SolarDialogue-unsigned.ipa
-          shasum -a 256 SolarDialogue-unsigned.ipa > SolarDialogue-unsigned.ipa.sha256
-          shasum -a 256 -c SolarDialogue-unsigned.ipa.sha256
       - uses: actions/upload-artifact@v4
         with:
-          name: SolarDialogue-unsigned
+          name: Simulator-preview
           path: |
-            ios/build/ipa/SolarDialogue-unsigned.ipa
-            ios/build/ipa/SolarDialogue-unsigned.ipa.sha256
             ios/build/preview/light.png
             ios/build/preview/dark.png
             ios/build/preview/interaction/
