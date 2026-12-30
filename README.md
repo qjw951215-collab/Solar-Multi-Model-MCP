@@ -54,6 +54,19 @@ SolarOS 是标准 MCP 服务，不是新的聊天模型。**下面是连接 MCP 
 
 [完整兼容性与各客户端官方操作指南](docs/CLIENTS.md) · [ChatGPT 接入教程](docs/CHATGPT.md) · [豆包工作教程](docs/DOUBAO-DESKTOP.md)
 
+## Solar 原生 iOS 客户端
+
+**Solar 1.5.1** 是配套的原生 SwiftUI iPhone App（iOS 17+），支持独立多模型对话、本机历史、图片及 PDF/音视频附件分析（以实际模型能力为准）、本机 iPhone 系统连续朗读，不依赖 Siri 快捷指令。1.5.1 已通过模拟器验收及维护者实体 iPhone 验收，采用 iPhone 已安装的系统音色，连续朗读无需额外模型、运行库或固定试听录音；真机速度和音色因设备而异。
+
+[下载 Solar 1.5.1 安装包（未签名 IPA）](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/tag/solar-ios-v1.5.1) · [连接教程](docs/DIALOGUE.md) · [完整 iOS 源码与构建说明](ios/README.md)
+
+1. 先按上方教程部署自己的 SolarOS 服务并配置自己的模型 API。
+2. 用合法的自有签名方式安装 IPA，或在 Mac 上使用 Xcode 从源码构建。升级时使用原团队/证书及 Bundle ID，覆盖安装，避免卸载导致数据丢失。
+3. 在 App 内输入自己部署服务的完整 HTTPS `/api/dialogue` 地址（例 `https://YOUR-WORKER.workers.dev/api/dialogue`）与独立 APP 口令 `SOLAR_DIALOGUE_TOKEN`。不使用维护者的服务器、API 密钥或额度。
+4. 先执行只读连接验证，再发起非敏感问题；网页「任务 → APP 对话 → 管理」可独立选择 APP 模型，不干扰 Siri 与 MCP。
+
+系统朗读不消耗 TTS API 额度，不再由 APP 下载额外语音模型；AI 文本与媒体问答仍由自有服务器按实际供应商计费。下载后请核对发行版提供的 SHA-256；iOS 安装需使用自己的合法签名，IPA 不包含作者私有服务地址或密钥。
+
 ## 为什么使用 SolarOS？
 
 | 一处管理 | 灵活调度 |
@@ -78,6 +91,7 @@ SolarOS 是标准 MCP 服务，不是新的聊天模型。**下面是连接 MCP 
 | API 密钥设置 | `https://YOUR-WORKER/setup` |
 | AI 客户端 MCP | `https://YOUR-WORKER/mcp` |
 | 可选 Siri 快捷指令 | `https://YOUR-WORKER/api/siri` |
+| Solar iOS App 专用接口 | `https://YOUR-WORKER/api/dialogue` |
 
 本地部署默认仅监听 `127.0.0.1:8787`，供兼容客户端使用 HTTP Bearer 或 stdio。详见 [本地部署](docs/LOCAL.md)。
 
@@ -150,6 +164,8 @@ SolarOS 的源码与核心功能始终开放。如果它为你节省了时间、
 Deploy with Cloudflare without an AI subscription. Connecting an AI client may require separate plan permissions; protocol compatibility is not an end-to-end test result.
 
 [Deployment](docs/CLOUDFLARE.md) · [Compatible AI clients](docs/CLIENTS.md) · [Models](docs/MODELS.md) · [Security](SECURITY.md) · [MIT](LICENSE)
+
+**Solar iOS 1.5.1** is a native SwiftUI companion (iOS 17+) independent of Siri Shortcuts. [Unsigned IPA](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/tag/solar-ios-v1.5.1) · [Source and build guide](ios/README.md) · [Self-hosted connection](docs/DIALOGUE.md). Self-sign with your own legitimate credentials and configure your own server/API accounts and separate app credential. Speech uses installed iPhone system voices and no TTS API; AI inference may incur provider charges.
 
 ### 可选后台长任务（开发者预览）
 
