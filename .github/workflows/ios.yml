@@ -29,8 +29,6 @@ jobs:
           python3 tools/check-source.py
       - name: Core tests, mock transport only
         run: swift test
-      - name: Fetch pinned shared static voice runtime and notices
-        run: bash tools/fetch-voice-runtime.sh
       - name: Compile release-optimized simulator and unsigned device app
         shell: bash
         run: |
@@ -41,7 +39,7 @@ jobs:
           xcodebuild -project SolarDialogue.xcodeproj -scheme SolarDialogue -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -showBuildSettings SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG > /tmp/solar-simulator-settings.txt
           grep -E '^[[:space:]]+(SWIFT_OPTIMIZATION_LEVEL|GCC_OPTIMIZATION_LEVEL|SWIFT_ACTIVE_COMPILATION_CONDITIONS) =' /tmp/solar-simulator-settings.txt
           grep -Eq 'SWIFT_OPTIMIZATION_LEVEL = -O$' /tmp/solar-simulator-settings.txt
-          xcodebuild -project SolarDialogue.xcodeproj -scheme SolarDialogue -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build/simulator SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG GCC_PREPROCESSOR_DEFINITIONS=SOLAR_VOICE_PROFILE=1 CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build
+          xcodebuild -project SolarDialogue.xcodeproj -scheme SolarDialogue -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build/simulator SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build
           xcodebuild -project SolarDialogue.xcodeproj -scheme SolarDialogue -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/device CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
       - name: Native simulator UI launch, input and system appearance
         timeout-minutes: 20
@@ -53,20 +51,14 @@ jobs:
           udid=$(python3 -c 'import json;d=json.load(open("build/preview/devices.json"))["devices"];print(next(v["udid"] for k,vs in sorted(d.items(),reverse=True) for v in vs if v["isAvailable"] and "iPhone" in v["name"]))')
           xcrun simctl boot "$udid" || true
           xcrun simctl bootstatus "$udid" -b
-          python3 tools/download-voice-fixtures.py build/voice-models
           xcrun simctl install "$udid" build/simulator/Build/Products/Release-iphonesimulator/SolarDialogue.app
-          container=$(xcrun simctl get_app_container "$udid" org.solar.dialogue data)
-          mkdir -p "$container/Library/Application Support/SolarVoicePacks"
-          cp -R build/voice-models/. "$container/Library/Application Support/SolarVoicePacks/"
           # XCUITest opens a real native chat, checks no fresh-launch modal, types
           # into the system input and intentionally does not send an inference.
-          # Both genuine dynamic <20 s first-PCM assertions use the original text; continuous playback readiness is separately measured.
+          # Both original texts must start actual system utterance callbacks in <20s and finish all queued clauses; callbacks are not PCM/acoustic measurements.
           set +e
-          xcodebuild -project SolarDialogue.xcodeproj -scheme SolarDialogue -configuration Release -destination "platform=iOS Simulator,id=$udid" -derivedDataPath build/simulator -resultBundlePath build/ui/SolarUI.xcresult -parallel-testing-enabled NO SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG GCC_PREPROCESSOR_DEFINITIONS=SOLAR_VOICE_PROFILE=1 CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- test
+          xcodebuild -project SolarDialogue.xcodeproj -scheme SolarDialogue -configuration Release -destination "platform=iOS Simulator,id=$udid" -derivedDataPath build/simulator -resultBundlePath build/ui/SolarUI.xcresult -parallel-testing-enabled NO SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- test
           test_result=$?
           set -e
-          # Developer-only phase timings (no text, tokens, or PCM content).
-          xcrun simctl spawn "$udid" log show --last 25m --style compact --predicate 'subsystem == "org.solar.dialogue.performance"' || true
           test "$test_result" -eq 0
           mkdir -p build/preview/interaction
           xcrun xcresulttool export attachments --path build/ui/SolarUI.xcresult --output-path build/preview/interaction
@@ -91,6 +83,9 @@ jobs:
           test -s build/ipa/Payload/SolarDialogue.app/SolarDialogue
           test -s build/ipa/Payload/SolarDialogue.app/Info.plist
           test ! -e build/ipa/Payload/SolarDialogue.app/embedded.mobileprovision
+          # Fail closed if any retired speech assets or native runtime return.
+          test -z "$(find build/ipa/Payload/SolarDialogue.app -iname '*onnx*' -o -iname '*sherpa*' -o -iname '*breeze*' -o -iname '*kokoro*' -o -name VoiceSamples -o -name VoiceLicenses)"
+          ! otool -L build/ipa/Payload/SolarDialogue.app/SolarDialogue | grep -Ei 'onnx|sherpa|CoreML|Breeze|Kokoro'
           plutil -p build/ipa/Payload/SolarDialogue.app/Info.plist
           cd build/ipa
           zip -qry SolarDialogue-unsigned.ipa Payload

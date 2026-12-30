@@ -142,6 +142,34 @@ final class CoreTests:XCTestCase{
         let legacyCaps=try await legacyClient.fetchCapabilities()
         XCTAssertEqual(legacyCaps,.legacy)
     }
+    func testLargeFullReplyRoundTripAndBoundedHistoryPreview()async throws{
+        let body=String(repeating:"完整长回答。",count:60_000)
+        let response=DialogueReply(ok:true,reply:body,model:"fixture",provider:"synthetic")
+        let data=try JSONEncoder().encode(response)
+        XCTAssertGreaterThan(data.count,128*1024)
+        let server=MockServer(json:String(decoding:data,as:UTF8.self))
+        let client=DialogueClient(credential:try config(),transport:{request in await server.receive(request)})
+        let started=ProcessInfo.processInfo.systemUptime
+        let received=try await client.ask(prompt:"合成大回答")
+        XCTAssertEqual(received.reply,body)
+        let requests=await server.all()
+        XCTAssertEqual(requests.count,1)
+        let dir=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer{try? FileManager.default.removeItem(at:dir)}
+        let store=HistoryStore(directory:dir),sid=UUID(),tid=UUID()
+        _=try await store.begin(sessionID:sid,turnID:tid,prompt:"合成大回答",attachmentKind:nil)
+        let incomplete=DialogueReply(ok:true,reply:received.reply,model:received.model,provider:received.provider,truncated:true)
+        _=try await store.complete(sessionID:sid,turnID:tid,reply:incomplete)
+        let recoveredRows=try await HistoryStore(directory:dir).list()
+        let recovered=try XCTUnwrap(recoveredRows.first)
+        XCTAssertEqual(recovered.turns.first?.reply,body)
+        XCTAssertTrue(recovered.summaryPrefix(180).hasPrefix("［不完整回答］"))
+        XCTAssertEqual(recovered.summaryPrefix(180).count,180)
+        XCTAssertEqual(recovered.summaryPrefix(4),"［不完整")
+        let groups=HistoryProjection.groups([recovered],search:"",newestFirst:true)
+        XCTAssertEqual(groups.first?.items.first?.summary.count,180)
+        print("SYSTEM_LONG_REPLY_ROUNDTRIP",data.count,ProcessInfo.processInfo.systemUptime-started)
+    }
     func testExactEncodedTextAdmissionAndPartialReplyHistory()async throws {
         let client=DialogueClient(credential:try config())
         let caps=DialogueCapabilities(protocolVersion:2,activeProtocol:2,maxTextChars:500,maxTextBytes:200,maxRequestBytes:1024,

@@ -2,15 +2,11 @@ import SwiftUI
 import PhotosUI
 import UniformTypeIdentifiers
 import UIKit
-import Darwin
 import AVFoundation
 
 @main @MainActor struct SolarDialogueApp:App{
     @StateObject private var model:DialogueModel
     init(){
-        // Static runtime is built with no telemetry. Also opt out before any
-        // ORT environment can initialize, including the Sherpa entry point.
-        setenv("ORT_DISABLE_TELEMETRY","1",1)
         _model=StateObject(wrappedValue:DialogueModel())
     }
     var body:some Scene{WindowGroup{RootView(model:model)}}
@@ -84,7 +80,6 @@ struct RootView:View{
             if state == .active{Task{await model.refresh()}}
             else if state == .background{model.dictation.stop()}
         }
-        .onReceive(NotificationCenter.default.publisher(for:UIApplication.didReceiveMemoryWarningNotification)){_ in model.reader.reduceMemoryPressure()}
         .onReceive(NotificationCenter.default.publisher(for:AVAudioSession.interruptionNotification)){notification in
             guard let raw=notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,AVAudioSession.InterruptionType(rawValue:raw) == .began else{return}
             model.dictation.stop();model.reader.stop()
@@ -411,17 +406,11 @@ struct ChatView:View{
                     Button{
                         dictation.stop();reader.read(turn)
                     }label:{Image(systemName:reader.activeID==turn.id ? (reader.paused ? "play.fill":"pause.fill"):"speaker.wave.2").frame(width:44,height:44)}
-                    .accessibilityLabel(reader.activeID==turn.id ? (reader.paused ? "继续朗读":"暂停朗读"):"朗读回答").accessibilityIdentifier("solar.reply.read."+turn.id.uuidString).accessibilityValue(reader.testPCMValue)
+                    .accessibilityLabel(reader.activeID==turn.id ? (reader.paused ? "继续朗读":"暂停朗读"):"朗读回答").accessibilityIdentifier("solar.reply.read."+turn.id.uuidString).accessibilityValue(reader.testSpeechValue)
                     if reader.activeID==turn.id{Button{reader.stop()}label:{Image(systemName:"stop.fill").frame(width:44,height:44)}.accessibilityLabel("停止朗读")}
                     Spacer()
                 }.font(.system(size:18)).foregroundStyle(.secondary).buttonStyle(.plain)
-                if reader.activeID==turn.id && reader.isPreparingOffline{Text(reader.offlinePhase).font(.caption).foregroundStyle(.secondary)}
-                #if DEBUG
-                if !reader.testPCMValue.isEmpty{
-                    Text(reader.testPCMValue).accessibilityIdentifier("solar.voice.smoke."+reader.debugVoicePack)
-                }
-                #endif
-                if reader.offlineNoteID==turn.id,let note=reader.offlineNote{Text(note).font(.caption).foregroundStyle(.secondary)}
+                if reader.noticeID==turn.id,let note=reader.notice{Text(note).font(.caption).foregroundStyle(.secondary)}
             }else if turn.state == .pending && model.sending{
                 ProgressView("正在请求…").font(.caption)
             }else{Text(turn.state == .pending || turn.state == .unknown ? "请求结果未知，可能已产生费用；未自动重发。":turn.state == .cancelledBeforeSend ? "发送前已取消。":"请求未完成，未自动重试。").font(.caption).foregroundStyle(.secondary)}

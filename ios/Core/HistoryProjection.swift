@@ -24,7 +24,7 @@ enum HistoryProjection {
             if Task.isCancelled{break}
             if !term.isEmpty && !session.title.localizedStandardContains(term) && !session.turns.contains(where:{$0.prompt.localizedStandardContains(term) || ($0.reply?.localizedStandardContains(term) ?? false)}){continue}
             let day=calendar.startOfDay(for:session.updatedAt)
-            let row=HistoryRow(id:session.id,title:session.title,summary:String(session.summary.prefix(180)))
+            let row=HistoryRow(id:session.id,title:session.title,summary:session.summaryPrefix(180))
             if let i=positions[day]{sections[i].items.append(row)}
             else{
                 let title=day==today ? "今天":day==yesterday ? "昨天":format.string(from:day)

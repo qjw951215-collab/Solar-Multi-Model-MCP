@@ -27,6 +27,16 @@ struct Dialogue: Codable, Identifiable, Equatable, Sendable {
         guard let last=turns.last(where:{$0.reply != nil}),let reply=last.reply else{return turns.last?.prompt ?? ""}
         return (last.isIncomplete ? "［不完整回答］" : "")+reply
     }
+    /// History cells show only a short preview, even if an incomplete reply
+    /// occupies megabytes. Avoid concatenating the whole body for a 180-char row.
+    func summaryPrefix(_ count:Int)->String{
+        guard count>0 else{return ""}
+        guard let last=turns.last(where:{$0.reply != nil}),let reply=last.reply else{
+            return String((turns.last?.prompt ?? "").prefix(count))
+        }
+        let marker=last.isIncomplete ? "［不完整回答］":""
+        return String(marker.prefix(count))+String(reply.prefix(max(0,count-marker.count)))
+    }
 }
 enum DialogueError: Error, LocalizedError, Equatable {
     case invalidEndpoint, invalidToken, notConfigured, credentialUnavailable, deviceAuthentication, serviceNotConfigured, invalidPrompt, mediaInvalid, consentRequired, invalidResponse, responseTooLarge, rejected, authentication, redirect, storage, duplicateConflict, deleted, cancelled
@@ -222,6 +232,7 @@ enum SpeechPlanner {
     static func language(_ text:String)->String {
         var han=0,latin=0,kana=0,hangul=0
         for c in text.unicodeScalars{
+            if Task.isCancelled{return "zh-CN"}
             switch c.value{
             case 0x3040...0x30ff,0x31f0...0x31ff:kana+=1
             case 0xac00...0xd7af,0x1100...0x11ff:hangul+=1
@@ -268,7 +279,7 @@ enum SpeechPlanner {
         let link=chinese ? "链接":"link"
         var text=original
         func replace(_ pattern:String,_ replacement:String){
-            guard let expression=try? NSRegularExpression(pattern:pattern) else{return}
+            guard !Task.isCancelled,let expression=try? NSRegularExpression(pattern:pattern) else{return}
             text=expression.stringByReplacingMatches(in:text,range:NSRange(text.startIndex...,in:text),withTemplate:replacement)
         }
         // Read link labels rather than destinations; code fences stay visible
@@ -286,29 +297,33 @@ enum SpeechPlanner {
         replace(#"(?m)^[\t ]+|[\t ]+$"#,"")
         replace(#"[\t ]{2,}"#," ")
         replace(#"\n{3,}"#,"\n\n")
-        return text.trimmingCharacters(in:.whitespacesAndNewlines)
+        return Task.isCancelled ? "" : text.trimmingCharacters(in:.whitespacesAndNewlines)
     }
     static func segments(_ text:String)->[SpeechSegment]{
-        var result:[SpeechSegment]=[],buf=""
+        var result:[SpeechSegment]=[],buf="",bufCount=0
         let fullStops:Set<Character> = ["。","！","？","；","!","?",";"]
         func emit(_ pause:Double){
             let part=buf.trimmingCharacters(in:.whitespacesAndNewlines)
             if part.contains(where:{$0.isLetter || $0.isNumber}){result.append(SpeechSegment(text:part,pauseAfter:pause))}
-            buf=""
+            buf="";bufCount=0
         }
-        let chars=Array(text)
-        for i in chars.indices{
-            let ch=chars[i]
+        // Traverse grapheme indices without copying the entire reply into a
+        // second Character array; avoid UI memory spikes on very long answers.
+        var i=text.startIndex
+        while i<text.endIndex{
+            if Task.isCancelled{return []}
+            let ch=text[i]
+            i=text.index(after:i)
             if ch=="\n"{emit(0.28);continue}
-            buf.append(ch)
-            let next=i+1<chars.count ? chars[i+1]:nil
+            buf.append(ch);bufCount+=1
+            let next=i<text.endIndex ? text[i]:nil
             // Avoid splitting decimal points and periods inside words.
             if fullStops.contains(ch)||(ch=="."&&(next==nil || next?.isWhitespace==true)){
-                if let next,fullStops.contains(next){continue}
+                if let next,fullStops.contains(next),bufCount<220{continue}
                 emit(0.20)
             }
-            else if buf.count>=145 && (ch.isWhitespace || "，、：,:".contains(ch)){emit(0.12)}
-            else if buf.count>=220{emit(0.10)}
+            else if bufCount>=145 && (ch.isWhitespace || "，、：,:".contains(ch)){emit(0.12)}
+            else if bufCount>=220{emit(0.10)}
         }
         emit(0.08)
         return result
@@ -317,6 +332,7 @@ enum SpeechPlanner {
 struct SpeechPlaybackTracker<ID:Hashable> {
     private(set) var pending:Set<ID> = []
     mutating func begin(_ identifiers:[ID]){pending=Set(identifiers)}
+    mutating func enqueue(_ identifiers:[ID]){pending.formUnion(identifiers)}
     mutating func stop(){pending.removeAll()}
     // Only the last utterance of the current generation releases playback.
     mutating func finished(_ id:ID)->Bool{
