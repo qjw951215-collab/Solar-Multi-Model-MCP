@@ -40,7 +40,8 @@ test("SolarOS 2.3 public docs retain the verified native app and no retired nati
  const home=read("README.md"),guide=read("docs/DIALOGUE.md"),native=read("ios/README.md");
  assert.match(home,/iPhone Safari/);assert.match(home,/Face ID/);assert.match(home,/docs\/SIRI\.md/);
  for(const doc of [home,guide,native]){
-  assert.match(doc,/solar-ios-v1\.5\.1/);
+  assert.match(doc,/solar-ios-v1\.6\.1/);
+  assert.match(doc,/启用 XT/);
   assert.match(doc,/未签名 IPA/);
   assert.match(doc,/自己.*(部署|签名|服务)/);
   assert.doesNotMatch(doc,/https:\/\/[^\s/`]+\.qjw951215\.workers\.dev/i);
@@ -50,7 +51,7 @@ test("SolarOS 2.3 public docs retain the verified native app and no retired nati
  assert.match(guide,/2,000,000/);assert.match(guide,/8 MiB/);assert.match(guide,/transport_truncated/);
  assert.doesNotMatch(guide,/1–2000 字|单文件 512 KiB|图片最长边 2048 像素/);
  const project=read("ios/SolarDialogue.xcodeproj/project.pbxproj"),speech=read("ios/App/Speech.swift"),client=read("ios/Core/SiriClient.swift");
- // Public downloads still point to the verified release. This source tree is the XT candidate.
+ // Keep the published version, bundle identity and Siri entry point in sync.
  assert.match(project,/MARKETING_VERSION = 1\.6\.1; CURRENT_PROJECT_VERSION = 9;/);
  assert.match(project,/PRODUCT_BUNDLE_IDENTIFIER = org\.solar\.dialogue;/);
  assert.match(native,/XT .*1\.6\.1/);
