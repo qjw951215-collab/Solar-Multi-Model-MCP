@@ -46,6 +46,16 @@ final class VoicePackTests:XCTestCase{
   do{try await VoicePackDisk.install(spec,root:root,fetch:{_,_,_ in throw VoicePackError.network},progress:{_ in});XCTFail("network failure installed")}catch{}
   XCTAssertFalse(VoicePackDisk.installed(spec,root:root))
  }
+ func testContinuousChunksGroupShortNaturalSentencesWithoutChangingText(){
+  let text="哈囉，很高興見到你呀！今天想聊些什麼呢？"
+  let original=VoicePackPolicy.chunks(text)
+  let combined=VoicePackPolicy.continuousChunks(text,pack:.taiwan)
+  XCTAssertLessThan(combined.count,original.count)
+  XCTAssertEqual(combined.map(\.text).joined(),original.map(\.text).joined())
+  XCTAssertTrue(combined.allSatisfy{$0.text.count<=64})
+  let separate=VoicePackPolicy.continuousChunks("你好\n這是另一段",pack:.taiwan)
+  XCTAssertEqual(separate.count,2,"Do not merge paragraph pauses.")
+ }
  func testContinuousPCMEncodesOneWaveWithOnlyNaturalSilence()throws{
   var accumulator=try ContinuousOfflinePCM(sampleRate:8000,byteLimit:64)
   let a=Data([1,0,2,0]),b=Data([3,0,4,0])

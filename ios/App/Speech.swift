@@ -182,7 +182,7 @@ struct VoiceChoice:Identifiable,Equatable{
         debugVoiceSamples=0;debugVoicePack="";debugVoiceFirstPCMSeconds=0;debugVoiceContinuousFrames=0;debugVoiceReadySeconds=0
         #endif
         if let pack=packs.selected{
-            let parts=VoicePackPolicy.latencyChunks(spoken,pack:pack)
+            let parts=VoicePackPolicy.continuousChunks(spoken,pack:pack)
             if packs.state(pack) == .ready && !parts.isEmpty{
                 activeID=id;paused=false;isPreparingOffline=true;isOfflinePlayback=true
                 offlinePhase="正在校验离线音色…"

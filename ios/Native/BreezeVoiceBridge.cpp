@@ -21,8 +21,26 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
+#if defined(SOLAR_VOICE_PROFILE)
+#include <chrono>
+#include <os/log.h>
+#endif
 
 namespace {
+#if defined(SOLAR_VOICE_PROFILE)
+struct ProfileSpan {
+    const char* name;
+    std::chrono::steady_clock::time_point start=std::chrono::steady_clock::now();
+    explicit ProfileSpan(const char* stage):name(stage){}
+    ~ProfileSpan(){
+        static os_log_t log=os_log_create("org.solar.dialogue.performance","tts");
+        const double elapsed=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
+        os_log_with_type(log,OS_LOG_TYPE_DEFAULT,"stage=%{public}s ms=%{public}.1f",name,elapsed);
+    }
+};
+#else
+struct ProfileSpan{explicit ProfileSpan(const char*){}};
+#endif
 constexpr int64_t D=1024, MEL=80, SR=22050, EOS=4096, LAYERS=14;
 constexpr int32_t kUnsupported=1,kCancelled=2,kData=3,kRuntime=4;
 constexpr size_t kMaxInputBytes=1024, kMaxTargetTokens=96, kMaxSpeechTokens=1200;
@@ -172,12 +190,18 @@ struct Runtime {
         options.DisableMemPattern();
         options.DisableCpuMemArena();
     }
-    Ort::Session load(const std::string&p,bool fixedFlowShapes=false){
+    Ort::Session load(const std::string&p,bool fixedFlowShapes=false,bool shortLLMArena=false){
+        const auto separator=p.find_last_of('/');
+        ProfileSpan loadTimer(p.c_str()+(separator==std::string::npos?0:separator+1));
         // Only the repeated flow pass has identical tensor shapes. Arena/pattern
         // allocations are local to this session and released between clauses;
         // never retain all five inference sessions on mobile.
-        if(fixedFlowShapes){
-            auto fixed=options.Clone();fixed.EnableCpuMemArena();fixed.EnableMemPattern();
+        if(fixedFlowShapes||shortLLMArena){
+            auto fixed=options.Clone();fixed.EnableCpuMemArena();
+            if(fixedFlowShapes)fixed.EnableMemPattern();
+            // The autoregressive KV shapes vary each token, so never enable
+            // memory-pattern caching for the LLM. Arena use is bounded by
+            // the short-reply policy below; conservative devices keep it off.
             return Ort::Session(env,p.c_str(),fixed);
         }
         return Ort::Session(env,p.c_str(),options);
@@ -199,6 +223,7 @@ template<class T>void append(std::vector<T>&o,const std::vector<T>&x){o.insert(o
 void addHalf(std::vector<Half>&o,const float* p,size_t n){for(size_t i=0;i<n;++i)o.emplace_back(p[i]);}
 void finite(const std::vector<float>&s){for(float v:s)if(!std::isfinite(v))fail(kRuntime);}
 std::vector<float> synth(const std::string&dir,const std::string&text,Cancel cancel,int32_t threads,int32_t flowSteps){
+    ProfileSpan total("native_total");
     auto path=[&](const char*f){return dir+"/"+f;};
     cancel.check();
     Tokenizer tokenizer(path("tokenizer/multilingual.tiktoken"));
@@ -216,7 +241,7 @@ std::vector<float> synth(const std::string&dir,const std::string&text,Cancel can
     auto emb=bin<Half>(path("speech_embedding.f16"),EOS*D);
     Runtime rt(threads);std::vector<float> textEmb;
     {
-        cancel.check();auto model=rt.load(path("text_encoder.onnx"));
+        ProfileSpan phaseTimer("text_encoder_total");cancel.check();auto model=rt.load(path("text_encoder.onnx"));
         auto tokens=ptext;append(tokens,target);
         std::vector<Ort::Value> in;in.emplace_back(rt.tensor(tokens,{1,static_cast<int64_t>(tokens.size())}));
         auto out=rt.run(model,{"text"},in,{"text_emb"});
@@ -225,7 +250,10 @@ std::vector<float> synth(const std::string&dir,const std::string&text,Cancel can
     std::vector<int64_t> speech;
     std::mt19937 gen(std::random_device{}());
     {
-        cancel.check();auto llm=rt.load(path("llm_step.onnx"));
+        ProfileSpan phaseTimer("llm_total");cancel.check();
+        const size_t estimatedKV=prompt.size()+ptext.size()+target.size()+4+std::min(kMaxSpeechTokens,target.size()*30);
+        const bool shortLLMArena=threads>=3 && estimatedKV<=900;
+        auto llm=rt.load(path("llm_step.onnx"),false,shortLLMArena);
         std::vector<std::string> nameStorage,outputStorage;
         nameStorage.reserve(1+LAYERS*2);outputStorage.reserve(1+LAYERS*2);
         nameStorage.push_back("xs");outputStorage.push_back("logp");
@@ -281,7 +309,7 @@ std::vector<float> synth(const std::string&dir,const std::string&text,Cancel can
     if(F<=0||T>4096)fail(kRuntime);
     std::vector<float> mu(2*MEL*T),spks(2*MEL),cond(2*MEL*T),mask(2*T,1);
     {
-        cancel.check();auto model=rt.load(path("flow_encoder.onnx"));
+        ProfileSpan phaseTimer("flow_encoder_total");cancel.check();auto model=rt.load(path("flow_encoder.onnx"));
         auto all=prompt;append(all,speech);std::vector<float> frame(static_cast<size_t>(T));
         std::vector<Ort::Value>in;
         in.emplace_back(rt.tensor(all,{1,static_cast<int64_t>(all.size())}));in.emplace_back(rt.tensor(voiceEmb,{1,192}));in.emplace_back(rt.tensor(frame,{T}));
@@ -295,7 +323,7 @@ std::vector<float> synth(const std::string&dir,const std::string&text,Cancel can
     std::vector<float>x(MEL*T),xx(2*MEL*T);
     for(auto&v:x)v=gaussian(gen);
     {
-        cancel.check();auto model=rt.load(path("flow_estimator.onnx"),T<=1200);
+        ProfileSpan phaseTimer("flow_estimator_total");cancel.check();auto model=rt.load(path("flow_estimator.onnx"),T<=1200);
         const int steps=flowSteps == 5 ? 5 : 10;constexpr float pi=3.1415926535897932f;
         for(int i=0;i<steps;++i){
             cancel.check();float t=1-std::cos((static_cast<float>(i)/steps)*(pi/2));
@@ -315,7 +343,7 @@ std::vector<float> synth(const std::string&dir,const std::string&text,Cancel can
     for(int64_t c=0;c<MEL;++c)std::copy(x.begin()+c*T+P,x.begin()+(c+1)*T,mel.begin()+c*F);
     std::uniform_real_distribution<float> uniform(-3.14159265f,3.14159265f);
     for(auto&v:phase)v=uniform(gen);for(auto&v:noise)v=gaussian(gen);
-    cancel.check();auto model=rt.load(path("hift.onnx"));
+    ProfileSpan phaseTimer("vocoder_total");cancel.check();auto model=rt.load(path("hift.onnx"));
     std::vector<Ort::Value>in;
     in.emplace_back(rt.tensor(mel,{1,MEL,F}));in.emplace_back(rt.tensor(phase,{1,9,1}));in.emplace_back(rt.tensor(noise,{1,1,256*F}));
     auto out=rt.run(model,{"mel","phase","noise"},in,{"wav"});

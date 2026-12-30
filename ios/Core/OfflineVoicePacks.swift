@@ -89,6 +89,22 @@ enum VoicePackPolicy{
   }
   return result
  }
+ // For a complete waveform, merge very short adjacent naturally punctuated
+ // clauses. This avoids repeatedly opening five model sessions. Never join
+ // across paragraph pauses or increase a fragment beyond the original bound.
+ static func continuousChunks(_ text:String,pack:OfflineVoicePack)->[SpeechSegment]{
+  let parts=chunks(text)
+  var result:[SpeechSegment]=[]
+  for part in parts{
+   if let previous=result.last,previous.pauseAfter<=0.20,
+      let end=previous.text.last,"。！？；!?!;，、,:".contains(end),
+      previous.text.count+part.text.count<=32,
+      supports(previous.text,pack:pack),supports(part.text,pack:pack){
+    result[result.count-1] = .init(text:previous.text+part.text,pauseAfter:part.pauseAfter)
+   }else{result.append(part)}
+  }
+  return result
+ }
  // Shorten only the first naturally punctuated Taiwan clause. Never cut
  // midword or rewrite what the model says; later chunks retain full phrases.
  static func latencyChunks(_ text:String,pack:OfflineVoicePack)->[SpeechSegment]{

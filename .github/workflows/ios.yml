@@ -41,7 +41,7 @@ jobs:
           xcodebuild -project SolarDialogue.xcodeproj -scheme SolarDialogue -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -showBuildSettings SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG > /tmp/solar-simulator-settings.txt
           grep -E '^[[:space:]]+(SWIFT_OPTIMIZATION_LEVEL|GCC_OPTIMIZATION_LEVEL|SWIFT_ACTIVE_COMPILATION_CONDITIONS) =' /tmp/solar-simulator-settings.txt
           grep -Eq 'SWIFT_OPTIMIZATION_LEVEL = -O$' /tmp/solar-simulator-settings.txt
-          xcodebuild -project SolarDialogue.xcodeproj -scheme SolarDialogue -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build/simulator SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build
+          xcodebuild -project SolarDialogue.xcodeproj -scheme SolarDialogue -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build/simulator SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG GCC_PREPROCESSOR_DEFINITIONS=SOLAR_VOICE_PROFILE=1 CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build
           xcodebuild -project SolarDialogue.xcodeproj -scheme SolarDialogue -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/device CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
       - name: Native simulator UI launch, input and system appearance
         timeout-minutes: 20
@@ -61,7 +61,13 @@ jobs:
           # XCUITest opens a real native chat, checks no fresh-launch modal, types
           # into the system input and intentionally does not send an inference.
           # Keep both genuine dynamic <15 s PCM assertions unchanged.
-          xcodebuild -project SolarDialogue.xcodeproj -scheme SolarDialogue -configuration Release -destination "platform=iOS Simulator,id=$udid" -derivedDataPath build/simulator -resultBundlePath build/ui/SolarUI.xcresult -parallel-testing-enabled NO SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- test
+          set +e
+          xcodebuild -project SolarDialogue.xcodeproj -scheme SolarDialogue -configuration Release -destination "platform=iOS Simulator,id=$udid" -derivedDataPath build/simulator -resultBundlePath build/ui/SolarUI.xcresult -parallel-testing-enabled NO SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG GCC_PREPROCESSOR_DEFINITIONS=SOLAR_VOICE_PROFILE=1 CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- test
+          test_result=$?
+          set -e
+          # Developer-only phase timings (no text, tokens, or PCM content).
+          xcrun simctl spawn "$udid" log show --last 25m --style compact --predicate 'subsystem == "org.solar.dialogue.performance"' || true
+          test "$test_result" -eq 0
           mkdir -p build/preview/interaction
           xcrun xcresulttool export attachments --path build/ui/SolarUI.xcresult --output-path build/preview/interaction
           xcrun simctl terminate "$udid" org.solar.dialogue || true
