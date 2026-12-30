@@ -50,19 +50,27 @@ export function observedActive(snapshot){
  const rows=snapshot.activeEvents??snapshot.latest??[];
  return rows.filter(e=>e.dispatched===1&&e.state==="running"&&matching(e,snapshot.models??[]));
 }
+const matchingProof=(model,proof,source)=>proof?.source===source&&proof.provider_id===model.provider_id&&proof.model===model.model;
+export function actualModelVerification(model){return matchingProof(model,model.actualVerification,'actual_provider_success')&&model.health?.last_status==='ok'&&model.actualVerification.verified_at===model.health.updated_at}
+export function historicalModelVerification(model){return matchingProof(model,model.historicalVerification,'managed_provider_probe')&&model.historicalVerification.verified_at===null&&!model.catalogOnly&&!model.health?.last_status&&!model.health?.updated_at&&model.legacyHealth?.last_status==='ok'}
+// A newer unattributed failure is not evidence of this provider's failure, but
+// it makes an older historical receipt insufficient to claim recovery.
+export function modelVerificationFloor(model){const h=model.health??{},legacy=model.legacyHealth;return h.updated_at??(legacy?.last_status&&legacy.last_status!=='ok'?legacy.updated_at??0:0)}
 export function modelDisplayState(model,event){
+ if(event&&(event.tool!==model.tool+"_ask"||event.provider!==model.provider||event.model!==model.model))event=null;
  const fixed={disabled_by_owner:"已关闭",disabled_by_tier:"未启用",cooldown:"冷却中",budget_exhausted:"预算不足",budget_unavailable:"预算未知",not_confirmed:"待确认",unconfigured:"未配置"};
  if(fixed[model.state])return fixed[model.state];
  if(event?.state==="checking")return "检查额度";
  if(event?.state==="running")return "调用中";
  if(!model.configured)return "未配置";
  // The dispatcher-ready flag isn't liveness. Expose uncertainty explicitly.
- const eventCurrent=event&&(event.updated_at??0)>=(model.health?.updated_at??0);
- if(eventCurrent&&event.state==="success"&&event.dispatched===1)return "已验证可用";
+ const eventCurrent=event&&(event.updated_at??0)>=modelVerificationFloor(model);
+ if(eventCurrent&&event.state==="success"&&event.dispatched===1&&(!model.catalogOnly||actualModelVerification(model)))return "已验证可用";
  if(eventCurrent&&["error","blocked"].includes(event.state))return "上次失败/拦截 · 待验证";
  if(eventCurrent&&["interrupted","unknown"].includes(event.state)&&model.health?.last_status!=="ok")return "上次结果未知 · 待核对";
- if(model.health?.last_status==="ok")return "已验证可用";
- if(model.health?.last_status||model.health?.consecutive_failures>0)return "上次失败 · 待验证";
+ if(model.health?.last_status==="ok"&&(!model.catalogOnly||actualModelVerification(model)))return "已验证可用";
+ if(model.health?.last_status&&model.health.last_status!=="ok"||model.health?.consecutive_failures>0)return "上次失败 · 待验证";
+ if(historicalModelVerification(model))return "已验证可用";
  return "已就绪 · 未实测";
 }
 export const summaryInterval=45000;
