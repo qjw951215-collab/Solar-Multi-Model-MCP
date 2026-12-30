@@ -4,6 +4,9 @@ import {renderLoginPage} from "../lib/web-login.mjs";
 
 test("native password autofill has standard username and masked current-password fields",()=>{
  const html=renderLoginPage();
+ assert.match(html,/<title>JT 多模型 2\.3 · 安全登录<\/title>/);
+ assert.match(html,/<h1>JT 多模型 2\.3<\/h1>/);
+ assert.match(html,/<footer class="foot">JT 多模型 2\.3 · 正式版<\/footer>/);
  assert.match(html,/<form method="post" action="\/login" autocomplete="on">/);
  assert.match(html,/<input id="solar-account" name="username" type="text" autocomplete="username" value="SolarOS"/);
  assert.match(html,/<input id="solar-token" name="token" type="password" autocomplete="current-password" required minlength="32"/);

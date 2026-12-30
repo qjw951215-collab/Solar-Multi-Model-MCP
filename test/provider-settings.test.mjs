@@ -267,7 +267,7 @@ test('owner setup offers exact one-model verification for every unverified catal
   await applyProviderChange(env,form('aihubmix',{key:'sk-'+fake}));
   const render=async()=>{const status=await loadProviderSettings(env);return settingsBody(publicProviderStatus(status),status)};
   const page=await render();
-  assert.ok(page.includes('SolarOS '+release.version.split('.').slice(0,2).join('.')+' · 私人管理'));
+  assert.ok(page.includes('JT 多模型 '+release.version.split('.').slice(0,2).join('.')+' · 私人管理'));
   assert.doesNotMatch(page,/SolarOS 1\.6/);
   const tackleForm=page.match(/<form method="post" action="\/setup\/tackle-test">([\s\S]*?)<\/form>/)?.[1];
   const hubForm=page.match(/<form method="post" action="\/setup\/aihub-test">([\s\S]*?)<\/form>/)?.[1];
