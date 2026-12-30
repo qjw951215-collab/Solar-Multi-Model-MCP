@@ -14,7 +14,7 @@ const mf=new Miniflare(convertV4MiniflareOptions({outboundService:async req=>{mo
  const model='thinkingmachines/inkling-2-small',body=await req.json();assert.equal(req.method,'POST');assert.equal(url.pathname,'/v1/chat/completions');assert.equal(body.model,model);assert.equal(body.reasoning_effort,'low');assert.equal(body.stream,true);assert.equal(req.headers.get('Authorization'),'Bearer nvapi-synthetic-key-not-real');
  const frames=[{model,choices:[{index:0,delta:{reasoning_content:'private reasoning'}}]},{model,choices:[{index:0,delta:{content:'OK'},finish_reason:'stop'}]},{model,choices:[],usage:{prompt_tokens:3,completion_tokens:2}}];
  return new Response(frames.map(f=>'data: '+JSON.stringify(f)+'\n\n').join('')+'data: [DONE]\n\n',{headers:{'Content-Type':'text/event-stream'}});
- }assert.equal(req.method,'POST');if(url.hostname==='api.cloudflare.com'){const body=await req.json();if(url.pathname.endsWith('/llama-4-scout-17b-16e-instruct')){assert.equal(body.messages[0].content[1].type,'image_url');assert.match(body.messages[0].content[1].image_url.url,/^data:image\/png;base64,/);return Response.json({success:true,result:{response:'synthetic image reply',usage:{prompt_tokens:50,completion_tokens:3}}})}return Response.json({success:true,result:{response:'synthetic Llama reply'}});}if(url.hostname==='api.groq.com'){const body=await req.json();assert.ok(['openai/gpt-oss-20b','qwen/qwen3.8-27b'].includes(body.model));return Response.json({choices:[{message:{content:'synthetic GPT-OSS reply'}}]})}assert.equal(url.hostname,'generativelanguage.googleapis.com');if(url.pathname.endsWith(':countTokens')){const b=await req.json();assert.ok(['image/png','application/pdf'].includes(b.contents[0].parts[1].inlineData.mimeType));return Response.json({totalTokens:20})}return mockStatus===200?Response.json({candidates:[{content:{parts:[{text:'synthetic mock reply'}]}}]}):mockStatus===400?Response.json({error:{status:'FAILED_PRECONDITION',message:'User location is not supported for the API use.',details:[{secret:'synthetic-upstream-private'}]}},{status:400}):new Response('synthetic upstream response',{status:mockStatus})},modules:true,scriptPath:'.worker-build/index.js',compatibilityDate:'2026-12-24',compatibilityFlags:['nodejs_compat'],kvNamespaces:['OAUTH_KV'],d1Databases:['DB'],bindings:{MCP_ACCESS_TOKEN:owner,SIRI_ACCESS_TOKEN:siriToken,SOLAR_DIALOGUE_TOKEN:dialogueToken,SIRI_CROSS_CHECK_TARGETS:"cf_llama_33,gpt_oss_20b",MCP_SETTINGS_ENCRYPTION_KEY:randomBytes(32).toString('hex')},serviceBindings:{ASSETS:async req=>{const path=new URL(req.url).pathname;return new Response(await readFile('dist'+(path==='/'?'/index.html':path)),{headers:{'Content-Type':path.endsWith('.html')?'text/html':'text/plain'}})}}}));
+ }assert.equal(req.method,'POST');if(url.hostname==='api.cloudflare.com'){const body=await req.json();if(url.pathname.endsWith('/llama-4-scout-17b-16e-instruct')){assert.equal(body.messages[0].content[1].type,'image_url');assert.match(body.messages[0].content[1].image_url.url,/^data:image\/png;base64,/);return Response.json({success:true,result:{response:'synthetic image reply',usage:{prompt_tokens:50,completion_tokens:3}}})}return Response.json({success:true,result:{response:'synthetic Llama reply'}});}if(url.hostname==='api.groq.com'){const body=await req.json();assert.ok(['openai/gpt-oss-20b','qwen/qwen3.8-27b'].includes(body.model));return Response.json({choices:[{message:{content:'synthetic GPT-OSS reply'}}]})}assert.equal(url.hostname,'generativelanguage.googleapis.com');if(url.pathname.endsWith(':countTokens')){const b=await req.json();assert.ok(['image/png','application/pdf'].includes(b.contents[0].parts[1].inlineData.mimeType));return Response.json({totalTokens:20})}return mockStatus===200?Response.json({candidates:[{content:{parts:[{text:'synthetic mock reply'}]}}]}):mockStatus===400?Response.json({error:{status:'FAILED_PRECONDITION',message:'User location is not supported for the API use.',details:[{secret:'synthetic-upstream-private'}]}},{status:400}):new Response('synthetic upstream response',{status:mockStatus})},modules:true,scriptPath:'.worker-build/index.js',compatibilityDate:'2026-12-24',compatibilityFlags:['nodejs_compat'],kvNamespaces:['OAUTH_KV'],d1Databases:['DB'],bindings:{MCP_ACCESS_TOKEN:owner,SIRI_ACCESS_TOKEN:siriToken,SOLAR_DIALOGUE_TOKEN:dialogueToken,SOLAR_APP_RELEASE_REPOSITORY:'example-owner/solar-dialogue-demo',SIRI_CROSS_CHECK_TARGETS:"cf_llama_33,gpt_oss_20b",MCP_SETTINGS_ENCRYPTION_KEY:randomBytes(32).toString('hex')},serviceBindings:{ASSETS:async req=>{const path=new URL(req.url).pathname;return new Response(await readFile('dist'+(path==='/'?'/index.html':path)),{headers:{'Content-Type':path.endsWith('.html')?'text/html':'text/plain'}})}}}));
 const r=(path,opts={})=>mf.dispatchFetch(origin+path,{redirect:'manual',...opts});
 const post=(path,data,headers={})=>r(path,{method:'POST',body:new URLSearchParams(data),headers});
 const json=(path,data,headers={})=>r(path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(data)});
@@ -35,6 +35,8 @@ try{
  for(const stmt of (await readFile('drizzle/0013_dialogue_client_display.sql','utf8')).replace(/^--[^\n]*\n/,'').split(';'))if(stmt.trim())await db.prepare(stmt).run();
  assert.equal((await db.prepare("SELECT family FROM mcp_client_display WHERE scope='migration-test'").first()).family,'solar');
  await db.prepare("DELETE FROM mcp_client_display WHERE scope='migration-test'").run();
+ await db.prepare((await readFile('drizzle/0014_dialogue_preferences.sql','utf8')).replace(/^--[^\n]*\n/,'')).run();
+ await db.prepare((await readFile('drizzle/0015_app_release_manifest.sql','utf8')).replace(/^--[^\n]*\n/,'')).run();
  assert.equal(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='miniapp_read_sessions'").first(),null);
  assert.equal((await r('/health')).status,200);
  assert.equal(await(await r('/ready',{headers:readyHeaders})).text(),'READY');assert.equal(mockCalls,0);
@@ -348,6 +350,42 @@ try{
  const dialogueMedia=await json('/api/dialogue',{...mediaReq,model:'cf_llama4',prompt:'private dialogue test media'},dialogueAuth);assert.equal(dialogueMedia.status,200,await dialogueMedia.clone().text());assert.equal((await dialogueMedia.json()).client,'Solar Dialogue');assert.equal(mockCalls,beforeDialogue+2);
  const dialogueLogs=await(await r('/api/monitor',{headers:{cookie:sess}})).json();assert.equal(dialogueLogs.events.filter(e=>e.client_family==='dialogue'&&e.state==='success').length,2);
  for(const item of [dialogueToken,'private dialogue test question','private dialogue test media',image,'synthetic image reply'])assert.ok(!JSON.stringify(dialogueLogs).includes(item));
+
+ // Owner UI selects the App independently and only before dispatch.
+ const fixedApp={mode:'fixed',model:'cf_llama_33',fallback:false},appOwner={cookie:sess,Origin:origin};
+ await db.prepare("DELETE FROM route_health WHERE route_id='cf_llama_33'").run();
+ assert.equal((await json('/api/dialogue-settings',fixedApp,dialogueAuth)).status,401);
+ assert.equal((await json('/api/dialogue-settings',fixedApp,siriAuth)).status,401);
+ assert.equal((await json('/api/dialogue-settings',fixedApp,{...appOwner,Origin:'https://bad.example'})).status,403);
+ assert.equal((await json('/api/dialogue-settings',fixedApp,appOwner)).status,200);
+ const appSettings=await(await r('/api/monitor',{headers:{cookie:sess}})).json();assert.equal(appSettings.settings.dialogue.model,'cf_llama_33');assert.equal(appSettings.settings.siri.mode,'auto');
+ const appCalls=mockCalls;
+ const appStatus=await(await json('/api/dialogue',{mode:'status'},dialogueAuth)).json();assert.equal(appStatus.dialogue.model,'cf_llama_33');assert.equal(mockCalls,appCalls);
+ const appAsk={mode:'ask',model:'auto',prompt:'Synthetic APP routing'};
+ assert.equal((await(await json('/api/dialogue',appAsk,dialogueAuth)).json()).reply,'synthetic Llama reply');assert.equal(mockCalls,appCalls+1);
+ assert.equal((await(await json('/api/siri',{...appAsk,model:'gemini'},siriAuth)).json()).reply,'synthetic mock reply');assert.equal(mockCalls,appCalls+2);
+ assert.equal((await json('/api/dialogue',{...mediaReq,model:'auto'},dialogueAuth)).status,503);assert.equal(mockCalls,appCalls+2);
+ assert.equal((await json('/api/dialogue-settings',{...fixedApp,fallback:true},appOwner)).status,200);
+ assert.equal((await(await json('/api/dialogue',{...mediaReq,model:'auto'},dialogueAuth)).json()).reply,'synthetic image reply');assert.equal(mockCalls,appCalls+3);
+ assert.equal((await updateRoute('cf_llama_33',false)).status,200);
+ const fallbackText=await json('/api/dialogue',appAsk,dialogueAuth);assert.equal(fallbackText.status,200,await fallbackText.clone().text());assert.equal((await fallbackText.json()).reply,'synthetic mock reply');assert.equal(mockCalls,appCalls+4);
+ assert.equal((await json('/api/dialogue-settings',fixedApp,appOwner)).status,400);
+ assert.equal((await json('/api/dialogue-settings',{mode:'auto',model:null,fallback:false},appOwner)).status,200);
+
+ // App release metadata only: separate owner settings and read-only App status.
+ const modelCallBeforeUpdate=mockCalls;
+ assert.equal((await r('/api/app-release',{headers:dialogueAuth})).status,401);
+ const release=await(await r('/api/app-release',{headers:{cookie:sess}})).json();assert.deepEqual(release,{app_release_configured:true,app_update:null});
+ const manifest={version:'1.4.0',build:5,download_url:'https://github.com/example-owner/solar-dialogue-demo/releases/download/v1.4.0/SolarDialogue.ipa',sha256:'b'.repeat(64),size_bytes:123456,release_notes:'Synthetic release'};
+ const saveRelease={action:'save',confirmed:true,manifest};
+ assert.equal((await json('/api/app-release',saveRelease,dialogueAuth)).status,401);
+ assert.equal((await json('/api/app-release',saveRelease,{...appOwner,Origin:'https://bad.example'})).status,403);
+ assert.equal((await json('/api/app-release',saveRelease,appOwner)).status,200);
+ assert.deepEqual((await(await json('/api/dialogue',{mode:'status'},dialogueAuth)).json()).app_update,manifest);
+ assert.deepEqual((await(await r('/api/app-release',{headers:{cookie:sess}})).json()).app_update,manifest);
+ assert.equal((await json('/api/app-release',{action:'clear',confirmed:true},dialogueAuth)).status,401);
+ assert.equal((await json('/api/app-release',{action:'clear',confirmed:true},appOwner)).status,200);
+ assert.equal((await(await json('/api/dialogue',{mode:'status'},dialogueAuth)).json()).app_update,null);assert.equal(mockCalls,modelCallBeforeUpdate);
  console.log('Worker integration passed: owner login, D1, OAuth DCR/PKCE, CSRF, MCP, provider settings, Siri quick/deep and private image/PDF mock, no external model calls.');
 }finally{await mf.dispose()}
 

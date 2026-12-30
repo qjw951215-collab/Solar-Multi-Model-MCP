@@ -529,3 +529,35 @@ body{background-color:var(--bg);background-image:var(--canvas);background-attach
  .focus-summary .metrics article{min-height:63px}
 }
 @media(max-width:405px){.tide-ribbon{height:110px}}
+
+/* Independent Dialogue task settings, using existing Tide surfaces and tokens. */
+.dialogue-workspace{margin-bottom:var(--space-4,16px);min-width:0}
+.dialogue-summary-row>div{min-width:0;overflow-wrap:anywhere}
+.dialogue-panel{display:grid;gap:12px;margin-top:8px;padding:14px;min-width:0}
+.dialogue-panel>.segmented{margin:0}
+.dialogue-select{display:grid;gap:6px;font-size:var(--caption);min-width:0}
+.dialogue-select select{width:100%;min-width:0;min-height:44px;font:inherit}
+.dialogue-choice-detail{display:flex;align-items:center;gap:10px;min-width:0}
+.dialogue-choice-detail span,.dialogue-fallback span{min-width:0;overflow-wrap:anywhere}
+.dialogue-choice-detail b,.dialogue-fallback b{display:block}
+.dialogue-choice-detail small,.dialogue-fallback small{display:block;margin-top:3px}
+.dialogue-fallback{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:44px;border-top:1px solid var(--line);padding-top:10px}
+.dialogue-fallback input{flex:0 0 22px;width:22px;height:22px;accent-color:var(--blue)}
+.dialogue-panel .primary-button{width:100%;min-height:44px}
+.dialogue-panel>small,.dialogue-panel p{margin:0;line-height:1.5}
+
+/* Owner-only APP release metadata; no host-client update controls. */
+.app-release-panel{display:grid;gap:10px;min-width:0}
+.app-release-summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0;border-top:1px solid var(--line);padding-top:10px}
+.app-release-summary b{display:block;font-size:var(--row-title);margin-top:3px}
+.app-release-summary span{min-width:0;overflow-wrap:anywhere}
+.app-release-panel>small{margin:0;line-height:1.5;overflow-wrap:anywhere}
+.app-release-panel .action-link{min-height:44px;display:flex;align-items:center}
+.app-release-details{border-top:1px solid var(--line);padding-top:6px}
+.app-release-details>summary{min-height:44px;display:flex;align-items:center;justify-content:space-between;cursor:pointer}
+.app-release-fields{display:grid;gap:10px;min-width:0}
+.app-release-fields label{display:grid;gap:5px;font-size:var(--caption);min-width:0}
+.app-release-fields input:not([type=checkbox]),.app-release-fields textarea{width:100%;min-width:0;padding:10px;border:1px solid var(--line);border-radius:var(--control-radius);background:var(--panel);color:var(--text);font:inherit;min-height:44px}
+.app-release-fields .release-confirm{display:flex;align-items:center;gap:10px;min-height:44px}
+.app-release-fields .release-confirm input{width:22px;height:22px;flex-shrink:0;accent-color:var(--blue)}
+.app-release-panel .release-notice{margin:0;overflow-wrap:anywhere}

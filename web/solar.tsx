@@ -22,7 +22,8 @@ type QuotaData={providers:Quota[];serverTime:number;receivedAt:number};
 type QuotaClockData=Pick<QuotaData,"serverTime"|"receivedAt">;
 type TaskRoute={route_id:string;model:string;provider:string;provider_id:string;verified:boolean;sameModelBackup?:string|null};
 type TaskProfile={id:string;label:string;primary:TaskRoute|null;backup:TaskRoute|null};
-type Snapshot={tasks?:TaskProfile[]|null;view?:string;historyIncluded?:boolean;activeEvents?:Event[];recentCompleted?:Event|null;siliconflowBudgetAvailable?:boolean;sfBalance?:SFBalance|null;siliconflow?:{dailyCost?:number;monthlyCost?:number;unlimited?:boolean;day:string;dayLeft:number;monthLeft:number;pending:number;models:{name:string;calls:number;cost:number}[]};lastClient?:string|null;models:Model[];events:Event[];latest:Event[];stats:Stats;todayStats?:Stats;failureStats?:{count:number;since:number;dayStart:number;nextReset:number};serverTime:number;historyDays:number;settings?:{legacyTools:boolean;siri?:SiriSettings|null;siriQuick?:string|null}};
+type Snapshot={tasks?:TaskProfile[]|null;view?:string;historyIncluded?:boolean;activeEvents?:Event[];recentCompleted?:Event|null;siliconflowBudgetAvailable?:boolean;sfBalance?:SFBalance|null;siliconflow?:{dailyCost?:number;monthlyCost?:number;unlimited?:boolean;day:string;dayLeft:number;monthLeft:number;pending:number;models:{name:string;calls:number;cost:number}[]};lastClient?:string|null;models:Model[];events:Event[];latest:Event[];stats:Stats;todayStats?:Stats;failureStats?:{count:number;since:number;dayStart:number;nextReset:number};serverTime:number;historyDays:number;settings?:{legacyTools:boolean;siri?:SiriSettings|null;siriQuick?:string|null;dialogue?:DialogueSettings|null}};
+type DialogueSettings={mode:"auto"|"fixed";model:string|null;fallback:boolean;selectable:string[];effective:string|null;effectiveProvider:string|null};
 type SFBalance={balance:string;checkedAt:number;stale:boolean;source:string};
 type SiriSettings={mode:"auto"|"custom";primary:string|null;reviewers:string[]};
 type StateTab="state-enabled"|"state-verified"|"state-pending";
@@ -385,6 +386,80 @@ function TaskRoutes({tasks,models}:{tasks:Snapshot["tasks"];models:Model[]}){
  </details>)}
  </Surface><p className="page-note">未启用、冷却、目录未验证及有失败记录的线路不参与此自动分工。点名模型保持独立。</p></>;
 }
+type AppUpdate={version:string;build:number;download_url:string;sha256:string;size_bytes:number;release_notes:string};
+type AppReleaseStatus={app_release_configured:boolean;app_update:AppUpdate|null};
+function AppReleasePanel(){
+ const [status,setStatus]=useState<AppReleaseStatus|null>(null),[pending,setPending]=useState(true),[notice,setNotice]=useState(""),[confirmed,setConfirmed]=useState(false);
+ const [draft,setDraft]=useState({version:"",build:"",download_url:"",sha256:"",size_bytes:"",release_notes:""});
+ const fill=(m:AppUpdate|null)=>setDraft(m?{...m,build:String(m.build),size_bytes:String(m.size_bytes)}:{version:"",build:"",download_url:"",sha256:"",size_bytes:"",release_notes:""});
+ useEffect(()=>{const c=new AbortController();fetch("/api/app-release",{cache:"no-store",credentials:"same-origin",signal:c.signal}).then(r=>{if(!r.ok)throw Error();return r.json()}).then((v:AppReleaseStatus)=>{setStatus(v);fill(v.app_update)}).catch(()=>{if(!c.signal.aborted)setNotice("暂时无法读取 APP 更新信息，请刷新页面。")}).finally(()=>{if(!c.signal.aborted)setPending(false)});return ()=>c.abort()},[]);
+ const save=async(action:"save"|"clear")=>{
+  if(!confirmed||pending)return;setPending(true);setNotice("");
+  try{
+   const body=action==="clear"?{action,confirmed:true}:{action,confirmed:true,manifest:{...draft,build:Number(draft.build),size_bytes:Number(draft.size_bytes)}};
+   const r=await fetch("/api/app-release",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+   if(!r.ok)throw Error(r.status===401?"请重新登录。":"未保存，请核对版本、校验值和专用仓库链接。");
+   const result=await r.json();setStatus(v=>v?{...v,app_update:result.app_update}:v);fill(result.app_update);setConfirmed(false);setNotice(action==="clear"?"已停止向 APP 提供更新信息。":"更新信息已保存；APP 下次检查时可查看。");
+  }catch(e){setNotice(e instanceof Error?e.message:"保存未完成。")}finally{setPending(false)}
+ };
+ const update=(k:keyof typeof draft,value:string)=>setDraft(v=>({...v,[k]:value}));
+ return <><div className="settings-section-title"><SectionHeading title="APP 更新"/></div>
+ <Surface className="settings-card app-release-panel">
+ <h3>Solar 对话 APP 更新</h3>
+ <div className="app-release-summary"><span><small>已确认的发行版本</small><b>{status?.app_update?status.app_update.version+" ("+status.app_update.build+")":status?"暂无":"待读取"}</b></span>{status?.app_update&&<a className="action-link" href={status.app_update.download_url} target="_blank" rel="noopener noreferrer">下载 ›</a>}</div>
+ <small>仅提供已审核的发行包地址，仍需自行合法签名安装。不会静默安装或发送 GitHub 凭据。</small>
+ <details className="app-release-details"><summary>管理发行版本 <span className="chevron">›</span></summary>
+ {!status?.app_release_configured?<p>先在自己的服务私有配置中设置 SOLAR_APP_RELEASE_REPOSITORY（owner/repo），不可复用别人的仓库或口令。</p>:<div className="app-release-fields">
+ <label>版本号<input aria-label="APP 发行版本" value={draft.version} placeholder="1.4.0" onChange={e=>update("version",e.target.value)} maxLength={32}/></label>
+ <label>构建号<input aria-label="APP 构建号" inputMode="numeric" value={draft.build} onChange={e=>update("build",e.target.value)}/></label>
+ <label>GitHub 发行包 HTTPS 地址<input aria-label="APP 下载地址" type="url" autoComplete="off" value={draft.download_url} onChange={e=>update("download_url",e.target.value)} maxLength={512}/></label>
+ <label>SHA-256<input aria-label="APP SHA-256" autoComplete="off" value={draft.sha256} onChange={e=>update("sha256",e.target.value)} maxLength={64}/></label>
+ <label>发行包大小（字节）<input aria-label="APP 发行包大小" inputMode="numeric" value={draft.size_bytes} onChange={e=>update("size_bytes",e.target.value)}/></label>
+ <label>更新说明<textarea aria-label="APP 更新说明" value={draft.release_notes} onChange={e=>update("release_notes",e.target.value)} maxLength={600} rows={3}/></label>
+ <label className="release-confirm"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)}/><span>我已核对自己的仓库发行包、CI 校验值和大小。</span></label>
+ <button className="primary-button" disabled={!confirmed||pending} onClick={()=>void save("save")}>保存更新信息</button>
+ {status.app_update&&<button disabled={!confirmed||pending} onClick={()=>void save("clear")}>撤下更新信息</button>}
+ </div>}
+ </details>
+ {notice&&<p role="status" className="release-notice">{notice}</p>}
+ </Surface></>;
+}
+function DialogueWorkspace({config,models,onSaved}:{config:DialogueSettings|null;models:Model[];onSaved:()=>Promise<unknown>}){
+ const [open,setOpen]=useState(false),[mode,setMode]=useState<"auto"|"fixed">(config?.mode??"auto"),[main,setMain]=useState(config?.model??""),[fallback,setFallback]=useState(config?.fallback??false),[saving,setSaving]=useState(false),[notice,setNotice]=useState("");
+ const preferenceKey=JSON.stringify(config&&[config.mode,config.model,config.fallback]);
+ useEffect(()=>{if(config){setMode(config.mode);setMain(config.model??"");setFallback(config.fallback)}},[preferenceKey]);
+ const eligible=models.filter(m=>config?.selectable.includes(m.tool));
+ const rows=[...eligible,...models.filter(m=>m.tool===main&&!eligible.some(x=>x.tool===m.tool))];
+ const effective=models.find(m=>m.tool===config?.effective),selected=models.find(m=>m.tool===main);
+ const canSave=!!config&&(mode==="auto"||eligible.some(m=>m.tool===main));
+ const save=async()=>{
+  if(!canSave)return;setSaving(true);setNotice("");
+  try{
+   const body=mode==="auto"?{mode:"auto",model:null,fallback:false}:{mode:"fixed",model:main,fallback};
+   const r=await fetch("/api/dialogue-settings",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+   if(!r.ok)throw Error(r.status===401?"请重新登录":"无法保存，所选模型可能已不可用");
+   if(!await onSaved())throw Error("设置已保存，刷新确认未完成");
+   setNotice("已保存 · APP 下次提问生效");
+  }catch(e){setNotice(e instanceof Error?e.message:"保存失败")}finally{setSaving(false)}
+ };
+ return <section className="dialogue-workspace" aria-label="APP 对话模型管理">
+ <SectionHeading title="APP 对话" action={<button className="text-button" aria-expanded={open} onClick={()=>setOpen(v=>!v)}>{open?"收起":"管理 ›"}</button>}/>
+ <Surface className="task-list dialogue-summary">
+ <button className="siri-summary-row dialogue-summary-row" onClick={()=>setOpen(v=>!v)} aria-expanded={open}><span><b>{config?.mode==="fixed"?"指定模型":"智能调度"}</b><small>{config?.mode==="fixed"?(config.fallback?"不可用时自动选择":"不可用时停止"):"按当前任务匹配"}</small></span><div><b>{effective?.label.split(" · ")[0]??(config?"暂无可用模型":"等待同步")}</b><small>{effective?makerOf(effective)+" · API "+providerTitle(config?.effectiveProvider??effective.provider):"不影响 Siri"}</small></div><span className="chevron">›</span></button>
+ </Surface>
+ {open&&<Surface className="dialogue-panel">
+ {!config?<p role="status">设置暂未就绪，请刷新或重新登录。</p>:<>
+ <div className="segmented" role="group" aria-label="APP 对话模式">{(["auto","fixed"] as const).map(v=><button key={v} aria-pressed={mode===v} className={mode===v?"segment-active":""} onClick={()=>{setMode(v);setNotice("")}}>{v==="auto"?"智能调度":"指定模型"}</button>)}</div>
+ {mode==="fixed"?<><label className="dialogue-select">指定模型<select aria-label="APP 指定模型" value={main} onChange={e=>setMain(e.target.value)}><option value="">请选择已就绪模型</option>{main&&!rows.some(m=>m.tool===main)&&<option value={main} disabled>已保存的模型暂不可用</option>}{rows.map(m=><option key={m.tool} value={m.tool} disabled={!eligible.some(v=>v.tool===m.tool)}>{m.label.split(" · ")[0]} · {makerOf(m)} · API {providerTitle(m.provider)}{m.paid?" · 付费":""}{!eligible.some(x=>x.tool===m.tool)?" · 不可用":""}</option>)}</select></label>
+ {selected&&<div className="dialogue-choice-detail"><BrandBadge provider={selected.provider} route={selected.tool}/><span><b>{selected.label.split(" · ")[0]}</b><small>{makerOf(selected)} · API {providerTitle(selected.provider)}{selected.paid?" · 付费":" · 免费"}</small></span></div>}
+ <label className="dialogue-fallback"><span><b>不可用时改用智能调度</b><small>包括模型冷却、关闭或不支持附件。只在发起请求前选择，不重复发送失败请求。</small></span><input type="checkbox" checked={fallback} onChange={e=>setFallback(e.target.checked)}/></label>
+ </>:<p className="page-note">按文字内容和附件能力选择当前健康模型，保留现有计费和调度规则。上方为日常问答预览。</p>}
+ <button className="primary-button" disabled={!canSave||saving} onClick={()=>void save()}>{saving?"保存中…":"保存 APP 设置"}</button>
+ <small>仅影响 Solar 对话 APP；不更改 Siri、MCP 或模型总开关。</small>{notice&&<p role="status">{notice}</p>}
+ </>}
+ </Surface>}
+ </section>;
+}
 function SiriWorkspace({config,models,quick,onSaved}:{config:SiriSettings|null;models:Model[];quick?:string|null;onSaved:()=>Promise<unknown>}){
  const m=models.find(m=>m.tool===quick);
  const [open,setOpen]=useState(false);
@@ -407,7 +482,7 @@ function Details({children,close}:{children:React.ReactNode;close:()=>void}){
 }
 const dateFormat=new Intl.DateTimeFormat("zh-CN",{month:"2-digit",day:"2-digit"});
 const stamp=(v:number)=>dateFormat.format(v)+" "+clock(v);
-const MonitorFooter=memo(function MonitorFooter({store}:{store:ReturnType<typeof createMonitorClock>}){const now=useSyncExternalStore(store.subscribe,store.get);return <footer><span className="footer-brand">SolarOS 1.7 · 正式版</span>不记录提问和回答 {now?" · "+clock(now):""}</footer>});
+const MonitorFooter=memo(function MonitorFooter({store}:{store:ReturnType<typeof createMonitorClock>}){const now=useSyncExternalStore(store.subscribe,store.get);return <footer><span className="footer-brand">SolarOS 1.8 · 正式版</span>不记录提问和回答 {now?" · "+clock(now):""}</footer>});
 type ModelRowProps={m:Model;vm:ReturnType<typeof modelRowVM>;selected:boolean;lit:boolean;pending:boolean;choose:(id:string)=>void;toggle:(m:Model)=>Promise<void>};
 const ModelRow=memo(function ModelRow({m,vm,selected,lit,pending,choose,toggle}:ModelRowProps){return <div><div className="model-row"><button className="model" onClick={()=>choose(vm.tool)} aria-pressed={selected}><BrandBadge provider={vm.provider} route={vm.tool} lit={lit} lazy/><span><b>{vm.name}</b><small>{vm.maker} · API {providerTitle(vm.provider)}</small><span className={"model-state "+vm.tone}>{vm.state}{vm.warning?" · 预算将尽":""} · {vm.paid?"付费":"免费"}</span></span><span className="chevron">›</span></button>{vm.ownerEnabled!==undefined&&<button className={"model-switch "+(vm.ownerEnabled?"on":"")+(vm.ownerEnabled&&!vm.configured?" waiting":"")} role="switch" aria-checked={vm.ownerEnabled} aria-label={(vm.ownerEnabled?"关闭 ":"启用 ")+vm.name} disabled={pending} onClick={()=>void toggle(m)}><span/></button>}</div></div>},(a,b)=>a.selected===b.selected&&a.lit===b.lit&&a.pending===b.pending&&a.choose===b.choose&&a.toggle===b.toggle&&a.m.enabledByTier===b.m.enabledByTier&&a.m.tier===b.m.tier&&sameRowVM(a.vm,b.vm));
 const emptyModels:Model[]=[],emptyEvents:Event[]=[];
@@ -565,7 +640,7 @@ export default function Solar(){
  const connText=error?"连接异常":paused?"已暂停":data?"实时连接":"连接中";
  return <main className="solar">
  <header className="hero-head">
-  <h1><span className="brand-text">SolarOS<small>1.7</small></span></h1>
+  <h1><span className="brand-text">SolarOS<small>1.8</small></span></h1>
   <div className="controls">
    <button className="signal" aria-label={paused?"继续自动刷新":"暂停自动刷新"} title={paused?"继续自动刷新":"暂停自动刷新"} onClick={()=>setPaused(v=>!v)}>
     <i className={online&&!paused?"green":""}/>{online&&!paused?"在线":connText}<Icon id={paused?"play":"pause"}/>
@@ -638,14 +713,14 @@ export default function Solar(){
  {groups.filter(t=>modelGroup==="all"||modelGroup===t.id).map(t=>{const items=grouped[t.id],opened=filtering||!!expanded[t.id];if(!items.length&&filtering)return null;return <div className="surface model-group" aria-label={t.label} key={t.id}><button className="group-head" disabled={filtering} aria-expanded={opened} onClick={()=>setExpanded(v=>({...v,[t.id]:!v[t.id]}))}><div><b>{t.label} <small>{items.length}</small></b><p>{t.desc}</p></div>{!filtering&&<span className={"chevron "+(opened?"down":"")}>›</span>}</button>{opened&&<div className="model-list">{items.length?items.map(m=><ModelRow key={m.tool} m={m} vm={rowVMs.get(m.tool)!} selected={selected===m.tool} lit={online&&!paused&&activeByModel.has(m.tool)} pending={!!pending} choose={choose} toggle={toggleModel}/>):<p className="empty">{t.id==="backup"?"没有关闭的模型":"暂无模型。"}</p>}</div>}</div>})}
  </section>}
 
- {tab==="siri"&&<section className="page-panel siri-page"><PageHeading title="任务" description="不同问题交给最适合的 AI"/><TaskRoutes tasks={data?.tasks} models={models}/><SiriWorkspace config={data?.settings?.siri??null} quick={data?.settings?.siriQuick} models={models} onSaved={refresh}/></section>}
+ {tab==="siri"&&<section className="page-panel siri-page"><PageHeading title="任务" description="不同问题交给最适合的 AI"/><DialogueWorkspace config={data?.settings?.dialogue??null} models={models} onSaved={refresh}/><TaskRoutes tasks={data?.tasks} models={models}/><SiriWorkspace config={data?.settings?.siri??null} quick={data?.settings?.siriQuick} models={models} onSaved={refresh}/></section>}
  {tab==="quota"&&<QuotaPanel cache={quotaCache} paused={paused} sfSnapshot={data?.sfBalance??null} sfUsage={data?.siliconflow} sfBudgetAvailable={data?.siliconflowBudgetAvailable} onSFSave={refresh}/>}
  {current&&<Details close={()=>setSelected("")}>
   <ModelDetail key={current.tool} m={current} e={detail} onClose={()=>setSelected("")} onHistory={()=>showHistoryFor(current.tool)} onRefresh={refresh} onToggle={()=>void toggleModel(current)} pending={!!pending} readOnly={isModelStateTab(tab)}/>
   {toggleError&&<p className="alert" role="alert">{toggleError}</p>}
  </Details>}
  {tab==="settings"&&<section className="page-panel settings-grid">
- <PageHeading title="设置" description="连接、供应商与账户安全 · SolarOS 1.7"/><div className="settings-section-title"><SectionHeading title="连接"/></div>
+ <PageHeading title="设置" description="连接、供应商与账户安全 · SolarOS 1.8"/><AppReleasePanel/><div className="settings-section-title"><SectionHeading title="连接"/></div>
  <div className="surface settings-card"><h3>MCP 连接地址</h3><p>复制到支持 MCP 的客户端。</p><code>{location.origin}/mcp</code><button onClick={()=>void copyEndpoint()}>{copyState||"复制地址"}</button></div>
  <div className="settings-section-title"><SectionHeading title="API 供应商" action={<a href="/setup">管理 ›</a>}/></div><Surface className="provider-list">{providers.map(p=>{const rows=models.filter(m=>m.provider===p);return <a className="provider-row" href="/setup" key={p}><BrandBadge provider={p}/><div><b>{p}</b><small>{rows.length} 款模型 · {rows.filter(m=>m.ownerEnabled).length} 款已启用</small></div><Status tone={rows.some(m=>m.keyConfigured)?"success":"neutral"}>{rows.some(m=>m.keyConfigured)?"已配置":"待配置"}</Status><span className="chevron">›</span></a>})}<p><a href="/setup">打开 API 密钥管理 ›</a></p></Surface><div className="settings-section-title"><SectionHeading title="外观"/></div>
  <div className="surface settings-card"><h3>界面外观</h3><p>自动跟随 iPhone 或电脑的系统浅色 / 深色模式，无需手动刷新。</p><span className="status-label">跟随系统</span></div>
