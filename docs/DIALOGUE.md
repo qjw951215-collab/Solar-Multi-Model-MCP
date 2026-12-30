@@ -2,7 +2,7 @@
 
 [下载 XT 1.6.2 未签名 IPA](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/tag/solar-ios-v1.6.2) · [原生 iOS 源码、功能及构建说明](../ios/README.md)
 
-此方式连接你自己部署的 SolarOS（Cloudflare Worker / Node / Docker），不使用作者的个人实例。XT 使用独立问答权限。通过 Siri 唤起 XT 时也使用此连接，无需管理员权限或旧版 Siri 口令。
+此方式连接你自己部署的 JT 多模型（Cloudflare Worker / Node / Docker），不使用作者的个人实例。XT 使用独立问答权限。通过 Siri 唤起 XT 时也使用此连接，无需管理员权限或旧版 Siri 口令。
 
 1. 生成独立的 32 随机字节（64 个十六进制字符）访问口令，例如在可信的本地终端执行 `openssl rand -hex 32`。不能和现有的 `SIRI_ACCESS_TOKEN`、`MCP_ACCESS_TOKEN` 相同。不要把生成结果发到公开仓库、聊天、日志或 URL。
 2. 在自己的 Cloudflare Worker → Settings → Variables and Secrets 添加 Secret `SOLAR_DIALOGUE_TOKEN`，或在 Node / Docker 的私有环境变量配置中设置同名变量并重启。无需更换现有 Siri 密钥或 MCP OAuth 登录。
@@ -31,7 +31,7 @@ App 内朗读使用 iPhone 已安装的系统音色，不再包含额外语音�
 
 ## 在网页上独立管理 APP 模型
 
-管理员登录自己的 SolarOS 控制台，打开「任务 → APP 对话 → 管理」。默认「智能调度」不改变现有 App 和 MCP 调用规则。选择「指定模型」后，APP 的下一次问答（包括旧版发送的 `model:"auto"`）使用已保存的独立模型选项，无须重装 APP；不改变 Siri 设置和 MCP 请求。
+管理员登录自己的 JT 多模型 控制台，打开「任务 → APP 对话 → 管理」。默认「智能调度」不改变现有 App 和 MCP 调用规则。选择「指定模型」后，APP 的下一次问答（包括旧版发送的 `model:"auto"`）使用已保存的独立模型选项，无须重装 APP；不改变 Siri 设置和 MCP 请求。
 
 - 只允许选取已授权、启用、当前健康且具备相应能力的线路，开发试用线路不作为日常 APP 主力。
 - 「不可用时改用智能调度」默认关闭；开启时只在发请求前检查并选择适合文字或附件的健康模型。固定模式不重复派发失败请求。关闭模型仍不可使用。

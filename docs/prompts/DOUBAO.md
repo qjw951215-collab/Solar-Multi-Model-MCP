@@ -5,7 +5,7 @@
 ```text
 你是我的豆包部署助手。我可能使用普通免费豆包；不要要求我开通会员、付费 API 或购买任务额度。若当前有已授权的浏览器/终端工具则实际执行，否则用官方部署按钮给我最少操作指导。
 
-请直接从公开仓库 https://github.com/qjw951215-collab/Solar-Multi-Model-MCP 为我安装 SolarOS 2.3（或仓库当前已验证的更新主分支）MCP，交付我自己的独立服务器，不要只给我操作教程。先读 README.md、docs/CLOUDFLARE.md、docs/CLIENTS.md、docs/MODELS.md、docs/HUB_LOGIN.md、SECURITY.md，检查我已有的服务和工具权限。已有部署就保留原 Worker、D1、KV、Secrets 与模型配置，不重复创建。
+请直接从公开仓库 https://github.com/qjw951215-collab/Solar-Multi-Model-MCP 为我安装 JT 多模型 2.3（或仓库当前已验证的更新主分支）MCP，交付我自己的独立服务器，不要只给我操作教程。先读 README.md、docs/CLOUDFLARE.md、docs/CLIENTS.md、docs/MODELS.md、docs/HUB_LOGIN.md、SECURITY.md，检查我已有的服务和工具权限。已有部署就保留原 Worker、D1、KV、Secrets 与模型配置，不重复创建。
 首次安装优先使用官方一键部署入口 https://deploy.workers.cloudflare.com/?url=https://github.com/qjw951215-collab/Solar-Multi-Model-MCP ，只在我自己的 GitHub 和 Cloudflare Workers Free 账号内创建 Worker、D1/KV，保留默认 npm run build / npm run deploy，确认实际 PUBLIC_ORIGIN（自己的 HTTPS origin，不含路径）及 ASSETS 绑定，由公开部署脚本按 DB 绑定应用全部缺失迁移后发布；保留 SOLAR_LOCAL_QUOTAS=on、SOLAR_PAID_ONLY=false、SOLAR_SF_PRIORITY=free。若需终端方式，只按仓库官方文档和脚本配置我自己的资源 ID。不能使用作者的私人实例、域名、资源 ID、密钥或余额。
 所有登录、验证码、条款同意及账户授权由我在官方安全页面亲自完成；没有浏览器/终端权限才给我当前最少必要的操作和官方链接，之后继续可执行部分。使用我自己的两份独立随机 64 位十六进制 Secret：MCP_ACCESS_TOKEN 与 MCP_SETTINGS_ENCRYPTION_KEY；新部署推荐另外配置独立 SOLAR_WEB_ADMIN_PASSWORD（至少 32 字符，不复用 MCP 口令），由我安全输入并保存；现有加密主密钥不能任意轮换；不向聊天索取或展示口令、密钥、验证码，也不写入日志、截图、URL 或公开仓库。
 不绑卡、不充值、不订购、不升级、不启用付费模型或额外收费工具。仅在自己的 /setup 输入我自有供应商 API Key；未配置或未确认免费条件的模型保持关闭。先只读验证 /health、我的 /ready 和客户端 tools/list、models_status(include_disabled:true)，核对工具列表中的 models_status、ask_model、cross_check、model_workflow（后台作业工具另按启用状态），不调用推理、付费测试或提交后台任务。

@@ -1,4 +1,4 @@
-# 将 Solar MCP 添加到 ChatGPT（独立版）
+# 将 JT 多模型 MCP 添加到 ChatGPT（独立版）
 
 本仓库仅提供源码，**不是作者的共享 MCP 服务**。每人独立部署、使用自有密钥和访问口令。推荐 Cloudflare Workers HTTPS + OAuth，此版不依赖 ChatGPT Sites 托管。
 
@@ -13,17 +13,17 @@
 最新官方流程见 [OpenAI：连接自定义 MCP 服务器](https://help.openai.com/zh-hans-cn/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)（功能根据账户和工作空间权限提供）。
 
 1. 在 ChatGPT 网页版打开「插件」，点击「＋」，选择添加自定义 MCP 服务器。
-2. 名称填 `Solar 多模型助手`，描述可写「私人多模型 MCP，按授权调用本人免费 API」。
+2. 名称填 `JT 多模型`，描述可写「私人多模型 MCP，按授权调用本人免费 API」。
 3. 填自己的 HTTPS MCP 地址：`https://<你的-worker-domain>/mcp`，认证方式选 OAuth。不要选无认证，也不要把口令放在 URL。
 4. 阅读风险提示，创建插件，启动授权；核对客户端和回调域，输入自己的 MCP 访问口令，同意后点击页面「返回客户端」。授权持久化使用 OAuth 的 refresh token，不需将口令交给聊天内容。
-5. 检查发现的工具默认为 3 个核心工具（ask_model、cross_check、models_status）。创建、安装或连接后开启新对话，以 @ 选取自己的 Solar 插件；先运行状态检查。
+5. 检查发现的工具默认为 3 个核心工具（ask_model、cross_check、models_status）。创建、安装或连接后开启新对话，以 @ 选取自己的 JT 多模型插件；先运行状态检查。
 
 官方文档指出完整自定义 MCP 接入适用于符合条件的 Business/Enterprise/Edu 网页端及相关授权角色。个人账户可能有不同阶段的插件创建能力；以实际界面为准。移动端不能直接新建自定义 MCP；已有插件能否在移动端调用取决于账号/客户端支持。没有相关权限时不要绕过限制，可用兼容 OAuth/HTTP/stdio 的其他 MCP 客户端。不要将个人服务发布到公共插件目录或向其他人开放私有 API。
 
 ## 3. 使用与验证
 
 ```text
-调用我已安装的 Solar MCP 的 models_status(include_disabled:true) 查看当前模型配置，不发起生成请求。
+调用我已安装的 JT 多模型 MCP 的 models_status(include_disabled:true) 查看当前模型配置，不发起生成请求。
 ```
 
 ```text
@@ -47,7 +47,7 @@ English: Deploy your own Cloudflare Worker and configure your own keys at /setup
 
 ### 全供应商模型推理等待与 TackleKey 长文本
 
-SolarOS 2.3 全供应商、全部模型文本与媒体推理不再设置 Solar 本地固定总等待时限，真实客户端取消会传递到支持的外部请求。硅基流动所有文本模型统一使用 SSE，兼容上游同一请求返回的 JSON；只读取最终正文、用量及明确结束状态。长任务持续刷新监控，网络断开、未完成流或未知计费结果不会自动重试。控制台前台轮询实时检测模型健康状态变化并刷新「待处理」，不发起额外模型调用，不删除历史。
+JT 多模型 2.3 全供应商、全部模型文本与媒体推理不再设置 JT 多模型本地固定总等待时限，真实客户端取消会传递到支持的外部请求。硅基流动所有文本模型统一使用 SSE，兼容上游同一请求返回的 JSON；只读取最终正文、用量及明确结束状态。长任务持续刷新监控，网络断开、未完成流或未知计费结果不会自动重试。控制台前台轮询实时检测模型健康状态变化并刷新「待处理」，不发起额外模型调用，不删除历史。
 
 在部署者明确设置 `SOLAR_LOCAL_QUOTAS=off` 后，普通的已授权文本、媒体、Siri、MCP 和交叉验证请求不再使用原有统一 1024 Token 或按渠道 4096/8192/12288 Token 的人为输出预算。具体模型的已公布输出容量优先；Claude 四款均采用 128,000 Token，Gemini 3.5 Flash Lite 采用 65,536 Token；硅基流动 Kimi 按其官方模型上下文容量预留输入/推理/系统空间，其他已证实的模型最大输出遵循开发商规格。渠道上限未公布时不发送人为输出上限，由提供商决定。不为不支持的模型强制设置推理参数；在原生模式中不强行关闭支持思考的模型。旧的 TackleKey Claude 每型号环境变量在 quota-off 原生模式不再限制输出；启用本地保护的部署仍保留旧默认与显式配置。官方渠道实际接受的参数以服务端为准；不会在拒绝或未知计费后盲目重发。
 

@@ -1,8 +1,8 @@
 # AI 客户端兼容与连接指南
 
-SolarOS 是 MCP **服务端**，而 ChatGPT、Claude、Gemini CLI、Codex 等是可选择的 **客户端**。客户端本身的聊天模型与 SolarOS 调用的上游 API 模型是两回事，客户端套餐、使用额度及地区政策也独立于模型 API 计费。
+JT 多模型 是 MCP **服务端**，而 ChatGPT、Claude、Gemini CLI、Codex 等是可选择的 **客户端**。客户端本身的聊天模型与 JT 多模型 调用的上游 API 模型是两回事，客户端套餐、使用额度及地区政策也独立于模型 API 计费。
 
-> **核对日期：2026-12-30。** 以下基于各客户端官方文档与 SolarOS 2.3 源码。维护实例的 ChatGPT/Siri 已实际使用；其他客户端仅确认官方协议能力或支持路径，尚未对每个客户端进行 SolarOS 端到端连接、OAuth 回调或真实推理测试。
+> **核对日期：2026-12-30。** 以下基于各客户端官方文档与 JT 多模型 2.3 源码。维护实例的 ChatGPT/Siri 已实际使用；其他客户端仅确认官方协议能力或支持路径，尚未对每个客户端进行 JT 多模型 端到端连接、OAuth 回调或真实推理测试。
 
 ## 0. 优先让 AI 自动安装
 
@@ -32,16 +32,16 @@ Cloudflare 的 OAuth 服务只允许 HTTPS 或本机环回 HTTP 回调；不支�
 | Claude 网页 / Desktop / Cowork | HTTPS + OAuth，OAuth 客户端选择 Automatic registration (DCR)；官方 Free 计划支持 1 个自定义连接器，付费及组织计划按权限。 | 官方协议匹配，待实测 |
 | 豆包工作电脑版 | 远程 HTTP / OAuth 或个人标准协议插件；具体账号需支持连接器或插件安装和授权。 | 官方接入方式，完整实测待完成 |
 | 普通豆包 App/网页 | 可通过截图或文字辅助部署；未确认普通免费聊天具有个人自定义 MCP 完整授权入口。 | 部署指导而非已支持直连 |
-| DeepSeek 普通 App/网页、Gemini 普通网页/App | 未确认上述聊天产品的个人自定义 MCP 接入与 SolarOS 兼容性；Gemini CLI 单独列示。 | 尚未确认 |
+| DeepSeek 普通 App/网页、Gemini 普通网页/App | 未确认上述聊天产品的个人自定义 MCP 接入与 JT 多模型 兼容性；Gemini CLI 单独列示。 | 尚未确认 |
 
-- **ChatGPT**：插件 → ＋ → 添加自定义 MCP 服务器 → 自己的 HTTPS /mcp → OAuth 授权。详见 [SolarOS 教程](CHATGPT.md) 与 [OpenAI 官方说明](https://help.openai.com/zh-hans-cn/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)。
+- **ChatGPT**：插件 → ＋ → 添加自定义 MCP 服务器 → 自己的 HTTPS /mcp → OAuth 授权。详见 [JT 多模型 教程](CHATGPT.md) 与 [OpenAI 官方说明](https://help.openai.com/zh-hans-cn/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)。
 - **Claude**：设置 → Connectors → 添加自定义远程连接 → 输入自己的 HTTPS /mcp → OAuth → DCR。Claude 的远程连接由云端发起，需公网 HTTPS 443；Desktop 本地扩展是另一个机制。[Claude 官方自定义连接器说明](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) · [桌面与网页连接器区别](https://support.claude.com/en/articles/11725091-when-to-use-desktop-and-web-connectors)。
-- **豆包工作**：若支持自定义连接器，选 Streamable HTTP 和 OAuth；否则根据官方个人插件路径配置已有独立服务，不需要发布商店。[SolarOS 豆包工作教程](DOUBAO-DESKTOP.md) · [豆包官方个人插件文档](https://open.doubao.com/document/review-and-publish/personal-use)。
+- **豆包工作**：若支持自定义连接器，选 Streamable HTTP 和 OAuth；否则根据官方个人插件路径配置已有独立服务，不需要发布商店。[JT 多模型 豆包工作教程](DOUBAO-DESKTOP.md) · [豆包官方个人插件文档](https://open.doubao.com/document/review-and-publish/personal-use)。
 - **普通免费豆包**同样可指导三步部署；[Cloudflare 官方按钮](https://developers.cloudflare.com/workers/platform/deploy-buttons/) 自己克隆仓库和构建发布，不依赖豆包会员或终端权限。不能承诺普通免费聊天代替你登录并授权 GitHub/Cloudflare。
 
 ## 3. 编程助手及桌面客户端
 
-以下有官方传输协议依据，但均不表示已对 SolarOS 完成实机验证。
+以下有官方传输协议依据，但均不表示已对 JT 多模型 完成实机验证。
 
 | 客户端 | 推荐接入 | 官方说明 |
 | --- | --- | --- |
@@ -61,7 +61,7 @@ claude mcp add --transport http --scope user solar https://YOUR-WORKER/mcp
 claude mcp login solar
 ```
 
-若登录命令未提供，按官方文档在客户端 `/mcp` 发起授权。浏览器打开自己的 SolarOS 域名，输入访问口令并批准，再返回正确的客户端。保持本地项目配置不含凭证。
+若登录命令未提供，按官方文档在客户端 `/mcp` 发起授权。浏览器打开自己的 JT 多模型 域名，输入访问口令并批准，再返回正确的客户端。保持本地项目配置不含凭证。
 
 ### Codex：远程 HTTP OAuth
 
@@ -112,7 +112,7 @@ codex mcp login solar
 
 XT 1.6.2 使用自己的 `/api/dialogue` 与 `SOLAR_DIALOGUE_TOKEN`。连接后对 Siri 说「启用 XT」，Siri 等待输入时可继续追问。需自行合法签名安装，详见 [XT 连接指南](DIALOGUE.md)。它不是 MCP 客户端，亦不依赖手动创建快捷指令。
 
-Siri 通过 SolarOS 自己的 `/api/siri` 语音 API（独立 Secret），不是 Apple 系统内置 Siri 模型更换或 ChatGPT 扩展，也不是普通 MCP 客户端。维护实例已使用语音快捷指令，图像/PDF 与新环境需分别验证。详见 [Siri 指南](SIRI.md)。
+Siri 通过 JT 多模型 自己的 `/api/siri` 语音 API（独立 Secret），不是 Apple 系统内置 Siri 模型更换或 ChatGPT 扩展，也不是普通 MCP 客户端。维护实例已使用语音快捷指令，图像/PDF 与新环境需分别验证。详见 [Siri 指南](SIRI.md)。
 
 ## 5. 零推理连接验收
 

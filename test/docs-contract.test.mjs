@@ -27,14 +27,16 @@ test("package and lockfile version agree",()=>{
  assert.equal(lock.version,p.version);assert.equal(lock.packages[""].version,p.version);
 });
 
-test("SolarOS 2.3 public docs retain the verified native app and no retired native-client references",()=>{
+test("JT display names, stable SolarOS MCP identity, and public docs retain the verified native app and no retired native-client references",()=>{
  const paths=["README.md","SECURITY.md","ios/README.md",...readdirSync(new URL("../docs/",import.meta.url),{recursive:true}).filter(x=>x.endsWith(".md")).map(x=>"docs/"+x)];
  for(const path of paths){const text=read(path);assert.doesNotMatch(text,/IOS-USER-GUIDE|ios-appearance-preview|ios-auto-deploy|ios-v2\.2-development|Solar iPhone App|iOS Developer Preview/i,path);}
  for(const path of ["docs/IOS-USER-GUIDE.md","docs/ios-appearance-preview.jpg","ios/Native","ios/App/VoiceSamples","ios/App/OfflineVoiceStore.swift","ios/App/OfflineSynthesis.swift","ios/App/KokoroVoiceEngine.swift"]){assert.equal(existsSync(new URL("../"+path,import.meta.url)),false,path);}
  for(const path of ["ios/Package.swift","ios/README.md","ios/App/Speech.swift","ios/SolarDialogue.xcodeproj/project.pbxproj",".github/workflows/ios.yml","docs/DIALOGUE.md"]){assert.ok(existsSync(new URL("../"+path,import.meta.url)),path);}
  const version=JSON.parse(read("package.json")).version;
  assert.equal(version,"2.3.0");assert.match(read("lib/gemini-mcp.mjs"),/name:"SolarOS",version:"2\.3\.0"/);
- for(const path of ["README.md","web/index.html","lib/web-login.mjs"])assert.match(read(path),/SolarOS 2\.3/,path);
+ for(const path of ["README.md","web/index.html","lib/web-login.mjs"])assert.match(read(path),/JT 多模型 2\.3/,path);
+ assert.match(read("lib/web-login.mjs"),/name="username" type="text" autocomplete="username" value="SolarOS"/);
+ assert.match(read("lib/web-brand.mjs"),/JT 多模型/);
  assert.match(read("web/solar.tsx"),/import \{version as releaseVersion\} from "\.\.\/package\.json"/);
  assert.match(read("web/solar.tsx"),/<small>\{displayVersion\}<\/small>/);
  const home=read("README.md"),guide=read("docs/DIALOGUE.md"),native=read("ios/README.md");

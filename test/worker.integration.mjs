@@ -459,7 +459,7 @@ try{
  assert.match(sfSave.headers.get('location'),/saved/);
  assert.equal((await paidJson('/api/routes',{route_id:'sf_glm',enabled:true,confirm_tier:true},auth)).status,200);
  const setup=await(await paidR('/setup',{headers:{cookie}})).text();
- assert.match(setup,/SolarOS 2\.3 · 私人管理/);assert.match(setup,/value="native" selected/);
+ assert.match(setup,/JT 多模型 2\.3 · 私人管理/);assert.match(setup,/value="native" selected/);
  const nativeProbe=(mode)=>paidPost('/setup/sf-test',{model:'sf_glm',...(mode?{test_mode:mode}:{})},auth);
  assert.match(await(await nativeProbe()).text(),/已收到有效模型响应/);
  assert.deepEqual(sfNativeCalls,[undefined]);

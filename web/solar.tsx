@@ -31,7 +31,7 @@ type StateTab="state-enabled"|"state-verified"|"state-pending";
 type Tab="overview"|"models"|"siri"|"quota"|"history"|"settings"|StateTab;
 // Use the package release as the single dashboard version source.
 const displayVersion=releaseVersion.split(".").slice(0,2).join(".");
-const displayBrand=`SolarOS ${displayVersion}`;
+const displayBrand=`JT 多模型 ${displayVersion}`;
 const tabs:{id:Tab;label:string}[]=[{id:"overview",label:"首页"},{id:"models",label:"模型"},{id:"siri",label:"任务"},{id:"quota",label:"余额"},{id:"history",label:"历史"}];
 const labels:Record<string,string>={checking:"检查额度",running:"调用中",success:"成功",error:"失败",blocked:"已拦截",interrupted:"结果未知",unknown:"结果未知"};
 const colors:Record<string,string>={"SiliconFlow":"#b4a0ff","Google AI Studio":"#82aeff","火山方舟":"#ffc17f","Z.ai":"#cc9aff","Groq":"#6bead9","Cloudflare Workers AI":"#ff9c54","OpenRouter":"#94bed1","OrcaRouter":"#76d6fb","AMD Radeon Cloud":"#ff8297","NVIDIA NIM":"#a2e87a"};
@@ -654,7 +654,7 @@ export default function Solar(){
  <header className="hero-head centered-tide-header">
   <div className="centered-tide-brand">
    <img className="tide-ribbon" src={tideRibbonPath} alt="" aria-hidden="true" decoding="async" width={520} height={128}/>
-   <h1><span className="brand-text">SolarOS<small>{displayVersion}</small></span></h1>
+   <h1><span className="brand-text">JT 多模型<small>{displayVersion}</small></span></h1>
   </div>
   {hubConfigured&&<a className="hub-switch" href="/hub" aria-label="返回总控制台" title="返回总控制台" referrerPolicy="no-referrer"><Icon id="hub"/><span>总控制台</span></a>}
   <div className="controls">

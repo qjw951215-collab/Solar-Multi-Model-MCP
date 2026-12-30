@@ -1,4 +1,4 @@
-# XT · SolarOS 原生 iPhone 客户端 1.6.2
+# XT · JT 多模型 原生 iPhone 客户端 1.6.2
 
 正式版，构建 10。原 Solar 改名为 XT，保留原图标、Bundle ID、钥匙串和聊天数据格式。升级时用同一团队签名并覆盖安装。本版支持 Siri 会话内追问。
 
