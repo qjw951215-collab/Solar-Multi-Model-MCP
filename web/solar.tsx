@@ -6,7 +6,7 @@ import {clientLabels,displayClient} from "../lib/client-display.mjs";
 import {brandUri,brandFallbackUri,brandInitials,modelMarks,providerMark,clientMark} from "./brand-marks.mjs";
 import {routes} from "../lib/config-schema.mjs";
 import {modelGroups,orbitPrimary,orbitFleet} from "../lib/orbit-primary.mjs";
-import {mergeMonitorSnapshot,observedActive,modelDisplayState,summaryInterval,liveInterval,pollMode,QUOTA_INTERVAL,QUOTA_SNAPSHOT_INTERVAL,mergeQuotaOfficialSnapshots,quotaCacheFresh,quotaClock,dashboardChanged,createMonitorClock} from "./monitor-state.mjs";
+import {mergeMonitorSnapshot,observedActive,modelDisplayState,summaryInterval,liveInterval,pollMode,monitorNeedsSummary,QUOTA_INTERVAL,QUOTA_SNAPSHOT_INTERVAL,mergeQuotaOfficialSnapshots,quotaCacheFresh,quotaClock,dashboardChanged,createMonitorClock} from "./monitor-state.mjs";
 import {fixedQuotaRows} from "./quota-reset.mjs";
 import {quotaPresentation,quotaOrder} from "./quota-display.mjs";
 import {modelMaker} from "../lib/model-makers.mjs";
@@ -22,7 +22,7 @@ type QuotaData={providers:Quota[];serverTime:number;receivedAt:number};
 type QuotaClockData=Pick<QuotaData,"serverTime"|"receivedAt">;
 type TaskRoute={route_id:string;model:string;provider:string;provider_id:string;verified:boolean;sameModelBackup?:string|null};
 type TaskProfile={id:string;label:string;primary:TaskRoute|null;backup:TaskRoute|null};
-type Snapshot={tasks?:TaskProfile[]|null;view?:string;historyIncluded?:boolean;activeEvents?:Event[];recentCompleted?:Event|null;siliconflowBudgetAvailable?:boolean;sfBalance?:SFBalance|null;siliconflow?:{dailyCost?:number;monthlyCost?:number;unlimited?:boolean;day:string;dayLeft:number;monthLeft:number;pending:number;models:{name:string;calls:number;cost:number}[]};lastClient?:string|null;models:Model[];events:Event[];latest:Event[];stats:Stats;todayStats?:Stats;failureStats?:{count:number;since:number;dayStart:number;nextReset:number};serverTime:number;historyDays:number;settings?:{legacyTools:boolean;siri?:SiriSettings|null;siriQuick?:string|null;dialogue?:DialogueSettings|null}};
+type Snapshot={healthRevision?:string;liveHealthRevision?:string;tasks?:TaskProfile[]|null;view?:string;historyIncluded?:boolean;activeEvents?:Event[];recentCompleted?:Event|null;siliconflowBudgetAvailable?:boolean;sfBalance?:SFBalance|null;siliconflow?:{dailyCost?:number;monthlyCost?:number;unlimited?:boolean;day:string;dayLeft:number;monthLeft:number;pending:number;models:{name:string;calls:number;cost:number}[]};lastClient?:string|null;models:Model[];events:Event[];latest:Event[];stats:Stats;todayStats?:Stats;failureStats?:{count:number;since:number;dayStart:number;nextReset:number};serverTime:number;historyDays:number;settings?:{legacyTools:boolean;siri?:SiriSettings|null;siriQuick?:string|null;dialogue?:DialogueSettings|null}};
 type DialogueSettings={mode:"auto"|"fixed";model:string|null;fallback:boolean;selectable:string[];effective:string|null;effectiveProvider:string|null};
 type SFBalance={balance:string;checkedAt:number;stale:boolean;source:string};
 type SiriSettings={mode:"auto"|"custom";primary:string|null;reviewers:string[]};
@@ -541,16 +541,20 @@ export default function Solar(){
  useEffect(()=>()=>{inFlight.current?.controller.abort();liveInFlight.current?.controller.abort()},[]);
  useEffect(()=>{
    // Reuse a recent snapshot on navigation. Only history needs a larger
-   // snapshot; overview/history still poll real activity at the original cadence.
+   // snapshot; live pages observe activity and route-health changes at the original cadence.
    if(inFlight.current&&inFlight.current.view!==view){inFlight.current.controller.abort();inFlight.current=null}
-   if(paused||monitorTab!=="overview"&&monitorTab!=="history")liveInFlight.current?.controller.abort();
+   if(paused||monitorTab!=="overview"&&monitorTab!=="history"&&monitorTab!=="models")liveInFlight.current?.controller.abort();
    if(paused){if(monitorTab==="history"&&dataRef.current?.historyIncluded!==true)void refresh();return}
    let stop=false,t:ReturnType<typeof setTimeout>,generation=0;
-   const liveTab=monitorTab==="overview"||monitorTab==="history";
+   const liveTab=monitorTab==="overview"||monitorTab==="history"||monitorTab==="models";
    async function tick(){
      const g=++generation;if(stop||document.visibilityState!=="visible")return;
      const mode=pollMode(dataRef.current,view,Date.now()-lastSummaryAt.current,liveTab);
-     const snap=mode==="summary"?await refresh():mode==="live"?await refreshLive():dataRef.current;
+     let snap=mode==="summary"?await refresh():mode==="live"?await refreshLive():dataRef.current;
+     if(stop||g!==generation||document.visibilityState!=="visible")return;
+     // Re-read the authoritative model status immediately on a health change.
+     // Never infer that an active cooldown or configuration issue was cleared.
+     if(mode==="live"&&monitorNeedsSummary(snap))snap=await refresh();
      if(stop||g!==generation||document.visibilityState!=="visible")return;
      const hot=!!snap&&(observedActive(snap).length>0||(snap.recentCompleted? snap.serverTime-snap.recentCompleted.updated_at<20000:snap.events.some(e=>e.dispatched===1&&snap.serverTime-e.updated_at<20000)));
      const remaining=Math.max(1000,summaryInterval-(Date.now()-lastSummaryAt.current));

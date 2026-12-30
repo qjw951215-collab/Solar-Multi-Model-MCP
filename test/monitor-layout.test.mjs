@@ -24,7 +24,7 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
  const now=Date.now(),events=models.map((m,i)=>({id:'test'+i,tool:m.tool+'_ask',provider:m.provider,model:m.model,state:'success',started_at:now-30000-i*1000,updated_at:now-i*1000,dispatched:1,duration_ms:230,input_tokens:128,output_tokens:31}));
  events[1].state='error';events[1].error_code='HTTP_429';
  const active={...events[0],id:'active',state:'running',client_family:'chatgpt',started_at:now-300,updated_at:now,duration_ms:null};
- const snapshot={events,latest:events,activeEvents:[active],serverTime:now,models,stats:{calls:207,success:192,errors:15,inputTokens:80310,outputTokens:11528,inputReported:1,outputReported:1},historyIncluded:true,settings:{legacyTools:false,siri:{mode:'auto',primary:null,reviewers:[]},dialogue:{mode:'auto',model:null,fallback:false,selectable:['gemini','cf_llama_33','sf_qwen'],effective:'gemini',effectiveProvider:'Google AI Studio'}},sfBalance:{balance:'12.3456…',checkedAt:now,stale:false,source:'official_console_snapshot'},siliconflow:{dailyCost:.002,monthlyCost:.027,unlimited:true,pending:0,models:[{name:'Example',cost:.027,calls:2}]}};
+ const snapshot={healthRevision:'before',events,latest:events,activeEvents:[active],serverTime:now,models,stats:{calls:207,success:192,errors:15,inputTokens:80310,outputTokens:11528,inputReported:1,outputReported:1},historyIncluded:true,settings:{legacyTools:false,siri:{mode:'auto',primary:null,reviewers:[]},dialogue:{mode:'auto',model:null,fallback:false,selectable:['gemini','cf_llama_33','sf_qwen'],effective:'gemini',effectiveProvider:'Google AI Studio'}},sfBalance:{balance:'12.3456…',checkedAt:now,stale:false,source:'official_console_snapshot'},siliconflow:{dailyCost:.002,monthlyCost:.027,unlimited:true,pending:0,models:[{name:'Example',cost:.027,calls:2}]}};
  snapshot.tasks=[{id:"general",label:"日常问答",primary:{route_id:"sf_deepseek",model:"DeepSeek-V4.1-Flash",provider:"SiliconFlow",provider_id:"siliconflow",verified:true},backup:{route_id:"sf_glm",model:"GLM-5.3",provider:"SiliconFlow",provider_id:"siliconflow",verified:false}},{id:"agent",label:"复杂任务 / 推理",primary:null,backup:null}];
  snapshot.todayStats={...snapshot.stats};snapshot.failureStats={count:2,since:now-3600000,dayStart:now-3600000,nextReset:now+82800000};
  const quotas={providers:(await providerQuotas({})).map(q=>["amd","cloudflare","openrouter","orcarouter","google","groq","siliconflow","nim"].includes(q.id)?{...q,state:"console"}:q),serverTime:Date.parse("2026-12-28T13:10:00Z")};
@@ -112,8 +112,8 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
     if(category==='state-pending'){
      win.stateOffline=true;one('[aria-label="刷新数据"]').click();for(let j=0;j<35&&!one('.state-page-note')?.innerText.includes('保留上次状态');j++)await wait();
      if(all('.state-model-row').length!==1||!one('.state-page-note').innerText.includes('保留上次状态'))throw Error('offline cached state lost');win.stateOffline=false;
-     win.pendingRecovered=true;one('[aria-label="刷新数据"]').click();
-     for(let j=0;j<35&&!one('.model-state-page')?.innerText.includes('没有待处理模型');j++)await wait();
+     win.pendingRecovered=true; // no manual refresh; live revision must trigger authoritative reload
+     for(let j=0;j<70&&!one('.model-state-page')?.innerText.includes('没有待处理模型');j++)await wait();
      if(all('.state-model-row').length||!one('.state-page-count').textContent.includes('0')||!one('.model-state-page').innerText.includes('没有待处理模型'))throw Error('state live recovery/zero');
      win.pendingRecovered=false;one('[aria-label="刷新数据"]').click();for(let j=0;j<35&&!one('.state-model-row');j++)await wait();
     }
@@ -222,8 +222,9 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
   if(path==='/api/app-release'){res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(appReleaseFixture));return;}
   if(req.url.includes('offline=1')&&path==='/api/monitor'){res.writeHead(503);res.end('offline');return;}
   if(req.url.includes('pendingRecovered=1')&&path==='/api/monitor'){
-   const recoveredEvents=snapshot.events.map(e=>e.tool==='doubao_ask'?{...e,state:'success',error_code:null}:e);
-   res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({...snapshot,events:recoveredEvents,latest:recoveredEvents}));return;
+   const recoveredModels=snapshot.models.map(m=>m.tool==='doubao'?{...m,health:{last_status:'ok',updated_at:now}}:m);
+   const payload=req.url.includes('view=live')?{view:'live',healthRevision:'after',events:[],activeEvents:[active],recentCompleted:null,lastClient:null,serverTime:now}:{...snapshot,healthRevision:'after',models:recoveredModels};
+   res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(payload));return;
   }
   if(req.url.includes('preview=1')&&(path==='/api/monitor'||path==='/api/quotas')){res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(path==='/api/monitor'?previewSnapshot:previewQuota));return;}
   if(path==='/api/quotas'&&req.url.includes('view=quick')){res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({...quotas,view:'quick',providers:quotas.providers.map(q=>q.id==='amd'?{...q,state:'pending_live'}:q)}));return;}
