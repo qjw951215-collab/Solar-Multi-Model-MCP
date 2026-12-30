@@ -54,3 +54,11 @@ test('state category rows use exactly the same snapshot subsets and filter only 
  for(const tab of modelStateTabs){assert.ok(isModelStateTab(tab));assert.equal(parseTab('/monitor?tab='+tab),tab);assert.equal(navigationTab(tab),'overview');}
  assert.equal(parseTab('/monitor?tab=forged-state'),'overview');assert.equal(navigationTab('models'),'models');
 });
+
+test('unknown completion does not invent a new failure or verify previously untested configuration',()=>{
+ const healthy=model('verified'),untested=model('untested',{health:{}}),failed=model('failed',{health:{last_status:'upstream_error',updated_at:now-1000,consecutive_failures:1}});
+ const unknown=m=>event(m,'unknown',{error_code:'CLIENT_CANCELLED_UNKNOWN'});
+ assert.equal(modelAttention(healthy,unknown(healthy),now),null);
+ assert.match(modelAttention(untested,unknown(untested),now).reason,/尚未实测/);
+ assert.match(modelAttention(failed,unknown(failed),now).reason,/上次上游异常/);
+});
