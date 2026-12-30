@@ -7,7 +7,7 @@
 3. `model_job_result({job_id})` 查询原 MCP tool result；结果有效一小时。
 4. `cancel_model_job({job_id})` 原子取消排队；已发出的仅标记取消意愿，可能已付费，不能保证撤销。失败/未知不自动重发、不充值。
 
-工作流与数据库原子 claim 防止重复执行。原有精确供应商、授权、健康与安全回退规则不变。幂等墓碑保留至少七天。密钥轮换使旧任务不可领取/未开始不可执行。`SOLAR_ASYNC_JOBS=true` 及独立秘密 `SOLAR_ASYNC_ENCRYPTION_KEY`（随机64hex，不能等于现有密钥）启用。Node 后台在服务器进程内执行；进程重启不重发已运行任务，排队任务只能用相同 request_id 重投。服务器断线不取消。生产 Worker 另需本人 Free Workflows 绑定；现有公开部署仍默认关闭。手动安全配置片段（保留已有DB/KV/变量与cron）：
+工作流与数据库原子 claim 防止重复执行。原有精确供应商、授权、健康与安全回退规则不变。幂等墓碑保留至少七天。密钥轮换使旧任务不可领取/未开始不可执行。`SOLAR_ASYNC_JOBS=true` 及独立秘密 `SOLAR_ASYNC_ENCRYPTION_KEY`（随机64hex，不能等于现有密钥）启用。Node 后台在服务器进程内执行；进程重启不重发已运行任务，排队任务只能用相同 request_id 重投。服务器断线不取消。维护部署使用仓库中的 Workflows 与清理 cron 绑定；公开自助部署的生成配置仍默认不启用、不会替用户开启作业。自托管需本人 Free Workflows 绑定。手动安全配置片段（保留已有DB/KV/变量与cron）：
 
 ```jsonc
 "workflows":[{"name":"solar-model-jobs","binding":"SOLAR_MODEL_JOBS","class_name":"SolarModelJob"}],
