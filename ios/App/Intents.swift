@@ -1,8 +1,7 @@
 import SwiftUI
 import LocalAuthentication
 
-// 1.2 uses only an explicitly opened in-app settings sheet. The old shortcut
-// activation / Siri history actions are intentionally no longer registered.
+// Only the in-app settings sheet can configure the connection.
 struct ConnectionSetupView:View {
     @ObservedObject var model:DialogueModel
     @Environment(\.dismiss) private var dismiss
@@ -20,8 +19,8 @@ struct ConnectionSetupView:View {
                     SecureField("64 位 APP 访问密钥",text:$token)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                         .accessibilityLabel("APP 访问密钥").accessibilityIdentifier("solar.connection.token")
-                } header:{Text("连接 Solar 服务")}
-                  footer:{Text("在本机验证身份后仅检查服务连接，不调用模型。APP 密钥只存于本机 Keychain，与 Siri 密钥独立。")}
+                } header:{Text("连接 SolarOS 服务")}
+                  footer:{Text("在本机验证身份后仅检查服务连接，不调用模型。密钥只存于本机钥匙串。连接后可对 Siri 说“启用 XT”。追问会携带本次对话内容发送至已连接的服务，可能产生模型费用。说“结束”可停止。")}
                 Section {
                     if let failure{Text(failure).foregroundStyle(.secondary).accessibilityIdentifier("solar.connection.error")}
                     Button {
@@ -33,7 +32,7 @@ struct ConnectionSetupView:View {
                                     let context=LAContext()
                                     guard context.canEvaluatePolicy(.deviceOwnerAuthentication,error:nil) else{throw DialogueError.deviceAuthentication}
                                     do {
-                                        guard try await context.evaluatePolicy(.deviceOwnerAuthentication,localizedReason:"安全保存 Solar 连接") else{throw DialogueError.deviceAuthentication}
+                                        guard try await context.evaluatePolicy(.deviceOwnerAuthentication,localizedReason:"安全保存 XT 连接") else{throw DialogueError.deviceAuthentication}
                                     }catch{throw DialogueError.deviceAuthentication}
                                 },save:{try Credentials.save($0)})
                                 token="";endpoint="";busy=false

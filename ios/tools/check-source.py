@@ -14,7 +14,21 @@ for path in [root/'App/Info.plist',root/'App/PrivacyInfo.xcprivacy']:
  plistlib.loads(path.read_bytes())
 for path in root.joinpath('App/Assets.xcassets').rglob('Contents.json'):json.loads(path.read_text())
 ET.parse(root/'SolarDialogue.xcodeproj/xcshareddata/xcschemes/SolarDialogue.xcscheme')
-assert 'AppIntent' not in '\n'.join(p.read_text() for p in root.joinpath('App').glob('*.swift'))
+intent=(root/'App/AskXTIntent.swift').read_text()
+assert 'AppIntent' not in '\n'.join(p.read_text() for p in root.joinpath('App').glob('*.swift') if p.name!='AskXTIntent.swift')
+assert 'openAppWhenRun: Bool { false }' in intent and 'IntentModes { .background }' in intent
+assert '.requiresAuthentication' in intent and 'AppShortcutsProvider' in intent
+assert plistlib.loads((root/'App/Info.plist').read_bytes())['CFBundleDisplayName']=='XT'
+for forbidden in ('HistoryStore','AVSpeechSynthesizer','UIApplication','Credentials.save','print('):
+ assert forbidden not in intent+(root/'Core/VoiceQuestion.swift').read_text(), forbidden
+for lang in ['zh-Hans','zh-Hant','en']:
+ path=f'{lang}.lproj/AppShortcuts.strings'
+ assert path in project
+ lines=(root/'App'/path).read_text().splitlines()
+ token='$'+'{applicationName}'
+ prefix={'zh-Hans':'启用','zh-Hant':'啟用','en':'Activate '}[lang]
+ assert lines == [f'"启用{token}" = "{prefix}{token}";']
+ assert r'phrases: ["启用\(.applicationName)"]' in intent
 assert 'saveSiri(' not in '\n'.join(p.read_text() for p in swift)
 assert '/api/siri' not in '\n'.join(p.read_text() for p in swift)
 assert 'dialogue-endpoint-v1' in (root/'Core/Credentials.swift').read_text()

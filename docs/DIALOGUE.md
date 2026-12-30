@@ -1,17 +1,21 @@
-# Solar 对话（Solar Dialogue）独立 App 接入
+# XT 独立 App 接入
 
-[下载 Solar 1.5.1 未签名 IPA](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/tag/solar-ios-v1.5.1) · [原生 iOS 源码、功能及构建说明](../ios/README.md)
+[下载 XT 1.6.1 未签名 IPA](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/tag/solar-ios-v1.6.1) · [原生 iOS 源码、功能及构建说明](../ios/README.md)
 
-此方式连接你自己部署的 SolarOS（Cloudflare Worker / Node / Docker），不使用作者的个人实例。App 只获得问答权限，不是管理员或 Siri 客户端。
+此方式连接你自己部署的 SolarOS（Cloudflare Worker / Node / Docker），不使用作者的个人实例。XT 使用独立问答权限。通过 Siri 唤起 XT 时也使用此连接，无需管理员权限或旧版 Siri 口令。
 
 1. 生成独立的 32 随机字节（64 个十六进制字符）访问口令，例如在可信的本地终端执行 `openssl rand -hex 32`。不能和现有的 `SIRI_ACCESS_TOKEN`、`MCP_ACCESS_TOKEN` 相同。不要把生成结果发到公开仓库、聊天、日志或 URL。
 2. 在自己的 Cloudflare Worker → Settings → Variables and Secrets 添加 Secret `SOLAR_DIALOGUE_TOKEN`，或在 Node / Docker 的私有环境变量配置中设置同名变量并重启。无需更换现有 Siri 密钥或 MCP OAuth 登录。
-3. 在 Solar 对话 App 的服务器连接处填写自己的**完整 HTTPS 接口地址**（例如 `https://YOUR-WORKER.workers.dev/api/dialogue`，不是网页地址或仅域名），以及刚生成的 App 访问口令。App 不接收模型供应商 API Key。应用需使用自己的合法签名方式安装；升级使用同一开发团队、证书和 Bundle ID 覆盖，不要卸载原 App。轮换或者删除该 Secret 可撤销 App 权限，不影响 Siri。
+3. 在 XT 的「连接设置」中填写自己的**完整 HTTPS 接口地址**（例如 `https://YOUR-WORKER.workers.dev/api/dialogue`，不是网页地址或仅域名），以及刚生成的 App 访问口令。App 不接收模型供应商 API Key。应用需使用自己的合法签名方式安装；升级使用同一开发团队、证书和 Bundle ID 覆盖，不要卸载原 App。轮换或者删除该 Secret 可撤销 App 权限，不影响独立配置的旧版 Siri 快捷指令。
 4. 测试连接仅发送 `{"mode":"status"}`，只读状态、不调用模型。实际推理沿用当前已选、已启用和已授权的路由与计费规则；付费调用可能产生费用，不自动充值。无需额外配置模型 API。测试应使用非敏感内容。
+
+## Siri 语音提问
+
+对 Siri 说「启用 XT」，听到提示后提出问题。在 Siri 等待下一次输入时可直接追问。说「结束」或关闭 Siri 可退出。后续请求携带本次会话的问答，不读取 App 的本地聊天记录。系统超时后需重新唤起。
 
 ## API 合约（协议 2）
 
-- `POST /api/dialogue`，`Content-Type: application/json`，请求头 `Authorization: Bearer <SOLAR_DIALOGUE_TOKEN>`。Solar 1.5.1 请求统一声明 `X-Solar-Dialogue-Protocol: 2`。
+- `POST /api/dialogue`，`Content-Type: application/json`，请求头 `Authorization: Bearer <SOLAR_DIALOGUE_TOKEN>`。XT 1.6.1 请求统一声明 `X-Solar-Dialogue-Protocol: 2`。
 - `{"mode":"status"}`：只读，不消耗推理额度。认证成功后返回 `capabilities`（协议与实际文字/媒体/像素/总请求限额）、独立 APP 模型选择及可选更新信息；客户端按实际能力校验，不需要额外供应商口令。
 - `{"mode":"ask","model":"auto","prompt":"你好"}`：当前单模型 / 自动路由问答。服务默认文字最多 2,000,000 UTF-16 代码单元，纯文字序列化 JSON 请求最多 8 MiB；服务所有者可配置 `SOLAR_TEXT_MAX_CHARS`（至 4,000,000）、`SOLAR_TEXT_BODY_MAX_BYTES`（至 16 MiB）。实际模型、供应商及客户端上下文限制仍适用；这不是模型 Token 配额。
 - `{"mode":"media","model":"auto","prompt":"描述图片","media":{"mime_type":"image/png","data":"BASE64"},"consent":true}`：明确同意后只提交一份非敏感附件，自动匹配有实际媒体能力的已配置模型（图片/PDF/MP3/M4A/WAV/MP4）。默认解码附件 ≤8 MiB、图片最长边 ≤4096 像素、总像素 ≤16,777,216；所有者可配置 `SOLAR_MEDIA_MAX_BYTES`（至 12 MiB）、`SOLAR_IMAGE_MAX_DIMENSION`（至 8192）、`SOLAR_IMAGE_MAX_PIXELS`（至 40,000,000）。JSON 总请求受 `max_request_bytes` 安全边界限制（最高 20 MiB）；具体以上述 status 和上游实际能力为准，非法格式或超限未派发模型请求。不要发送敏感文件。

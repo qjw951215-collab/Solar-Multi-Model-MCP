@@ -16,7 +16,7 @@ import Foundation
         NavigationStack {
             Form {
                 Section("当前版本") {
-                    LabeledContent("Solar", value: installed?.description ?? "未知")
+                    LabeledContent("XT", value: installed?.description ?? "未知")
                     Button {
                         check()
                     } label: {
@@ -63,7 +63,7 @@ import Foundation
                         } header: {
                             Text("可用更新")
                         } footer: {
-                            Text("仅在确认后打开外部链接，Solar 不会自动下载或安装应用。安装前请核验 SHA-256；适用时需要使用自己的有效签名。")
+                            Text("仅在确认后打开外部链接，XT 不会自动下载或安装应用。安装前请核验 SHA-256；适用时需要使用自己的有效签名。")
                         }
                     }
                 }
@@ -85,7 +85,7 @@ import Foundation
                 }
                 Button("取消", role: .cancel) {}
             } message: {
-                Text("此操作将在外部应用打开 GitHub。不会发送 Solar APP 访问密钥，也不会自动安装。")
+                Text("此操作将在外部应用打开 GitHub。不会发送 XT 的访问密钥，也不会自动安装。")
             }
         }
         .onDisappear {
