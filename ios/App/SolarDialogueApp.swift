@@ -410,8 +410,8 @@ struct ChatView:View{
                 }.font(.system(size:18)).foregroundStyle(.secondary).buttonStyle(.plain)
                 if reader.activeID==turn.id && reader.isPreparingOffline{Text(reader.offlinePhase).font(.caption).foregroundStyle(.secondary)}
                 #if DEBUG
-                if ProcessInfo.processInfo.environment["SOLAR_UI_TEST_VOICE_SMOKE"]=="1",reader.debugVoiceSamples>0{
-                    Text("PCM "+reader.debugVoicePack+" "+String(reader.debugVoiceSamples)+String(format:" · 首段 %.2fs",reader.debugVoiceFirstPCMSeconds)).accessibilityIdentifier("solar.voice.smoke."+reader.debugVoicePack)
+                if !reader.testPCMValue.isEmpty{
+                    Text(reader.testPCMValue).accessibilityIdentifier("solar.voice.smoke."+reader.debugVoicePack)
                 }
                 #endif
                 if reader.offlineNoteID==turn.id,let note=reader.offlineNote{Text(note).font(.caption).foregroundStyle(.secondary)}

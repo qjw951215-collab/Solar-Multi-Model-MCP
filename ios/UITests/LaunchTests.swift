@@ -6,7 +6,7 @@ final class LaunchTests:XCTestCase {
     private func waitPCM(_ element:XCUIElement,pack:String,timeout:Double=180)->String{
         let pred=NSPredicate(format:"value BEGINSWITH %@", "PCM "+pack+" ")
         let exp=XCTNSPredicateExpectation(predicate:pred,object:element)
-        XCTAssertEqual(XCTWaiter.wait(for:[exp],timeout:timeout),.completed,"Actual native PCM must be generated.")
+        XCTAssertEqual(XCTWaiter.wait(for:[exp],timeout:timeout),.completed,"The complete continuous native waveform must be generated and playback started.")
         return element.value as? String ?? ""
     }
     func testFreshHistoryLaunchAndNativeChatTyping()throws{
@@ -126,6 +126,7 @@ final class LaunchTests:XCTestCase {
             let live=app.buttons["solar.voice.livePreview"]
             XCTAssertTrue(live.waitForExistence(timeout:5));live.tap()
             let qualityValue=waitPCM(live,pack:pack)
+            XCTAssertTrue(qualityValue.contains(" · 连贯 "), "Actual complete waveform must have started playback.")
             print("VOICE_QUALITY_TEST",pack,qualityValue)
             capture("Solar-OfflineQuality-"+pack,app)
             if live.label.contains("停止生成测试"){live.tap()}
@@ -142,6 +143,7 @@ final class LaunchTests:XCTestCase {
                 if !live.isHittable{app.swipeDown()}
                 live.tap()
                 let fastValue=waitPCM(live,pack:pack)
+                XCTAssertTrue(fastValue.contains(" · 连贯 "), "One complete waveform must have started playback.")
                 print("VOICE_FAST_TEST",fastValue)
                 if let field=fastValue.components(separatedBy:"首段 ").last,let seconds=Double(field.replacingOccurrences(of:"s",with:"").replacingOccurrences(of:",",with:".")){
                     XCTAssertLessThan(seconds,15.0,"Fast mode true first PCM must meet the 15-second simulator target.")
@@ -160,6 +162,7 @@ final class LaunchTests:XCTestCase {
         app.buttons["朗读回答"].tap()
         let read=app.buttons["solar.reply.read.00000000-0000-0000-0000-000000000011"]
         let replyValue=waitPCM(read,pack:"taiwan")
+        XCTAssertTrue(replyValue.contains(" · 连贯 "), "Arbitrary reply must play as one waveform.")
         print("VOICE_FAST_ARBITRARY",replyValue)
         if let field=replyValue.components(separatedBy:"首段 ").last,let seconds=Double(field.replacingOccurrences(of:"s",with:"").replacingOccurrences(of:",",with:".")){
             XCTAssertLessThan(seconds,15.0,"A different real reply's first segment must meet the 15-second simulator target.")

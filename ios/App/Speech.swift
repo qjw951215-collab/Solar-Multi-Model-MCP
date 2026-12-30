@@ -47,10 +47,12 @@ struct VoiceChoice:Identifiable,Equatable{
     @Published private(set) var debugVoiceSamples=0
     @Published private(set) var debugVoicePack=""
     @Published private(set) var debugVoiceFirstPCMSeconds:Double=0
+    @Published private(set) var debugVoiceContinuousFrames=0
+    @Published private(set) var debugVoiceReadySeconds:Double=0
     #endif
     var testPCMValue:String{
         #if DEBUG
-        if ProcessInfo.processInfo.environment["SOLAR_UI_TEST_VOICE_SMOKE"]=="1",debugVoiceSamples>0{return "PCM "+debugVoicePack+" "+String(debugVoiceSamples)+String(format:" · 首段 %.2fs",debugVoiceFirstPCMSeconds)}
+        if ProcessInfo.processInfo.environment["SOLAR_UI_TEST_VOICE_SMOKE"]=="1",debugVoiceSamples>0,debugVoiceContinuousFrames>=debugVoiceSamples{return "PCM "+debugVoicePack+" "+String(debugVoiceSamples)+" · 连贯 "+String(debugVoiceContinuousFrames)+String(format:" · 就绪 %.2fs · 首段 %.2fs",debugVoiceReadySeconds,debugVoiceFirstPCMSeconds)}
         #endif
         return ""
     }
@@ -129,7 +131,7 @@ struct VoiceChoice:Identifiable,Equatable{
         stop()
         offlineNote=nil;offlineNoteID=nil
         #if DEBUG
-        debugVoiceSamples=0;debugVoicePack="";debugVoiceFirstPCMSeconds=0
+        debugVoiceSamples=0;debugVoicePack="";debugVoiceFirstPCMSeconds=0;debugVoiceContinuousFrames=0;debugVoiceReadySeconds=0
         #endif
         do{
             // Exact prior approved synthesized sample. This is explicitly
@@ -177,7 +179,7 @@ struct VoiceChoice:Identifiable,Equatable{
         stop()
         offlineNote=nil;offlineNoteID=nil
         #if DEBUG
-        debugVoiceSamples=0;debugVoicePack="";debugVoiceFirstPCMSeconds=0
+        debugVoiceSamples=0;debugVoicePack="";debugVoiceFirstPCMSeconds=0;debugVoiceContinuousFrames=0;debugVoiceReadySeconds=0
         #endif
         if let pack=packs.selected{
             let parts=VoicePackPolicy.latencyChunks(spoken,pack:pack)
@@ -224,60 +226,67 @@ struct VoiceChoice:Identifiable,Equatable{
     private func runOffline(_ pack:OfflineVoicePack,parts:[SpeechSegment],locale:String,id:UUID,runID:UUID,fast:Bool,started:Double)async{
         var kokoro:KokoroVoiceEngine?
         var pending:Task<OfflineAudioBuffer,Error>?
-        var completed=0
+        var beganPlayback=false
         do{
             let spec=pack.manifest
             let dir=try await VoicePackIntegrityCache.shared.prepare(spec,root:VoicePackDisk.root())
             try Task.checkCancellation()
             if pack == .mandarin{kokoro=KokoroVoiceEngine(directory:dir)}
             let threads=OfflineSynthesis.preferredThreads()
-            func generate(_ index:Int)->Task<OfflineAudioBuffer,Error>{
-                OfflineSynthesis.buffer(pack:pack,directory:dir,text:parts[index].text,kokoro:kokoro,threads:threads,fast:fast)
-            }
-            pending=generate(0)
+            var continuous=try ContinuousOfflinePCM(sampleRate:Int(pack.sampleRate))
+            // Native fragments are generated sequentially but playback starts
+            // only when the whole waveform is ready. No buffering gaps.
             for index in parts.indices{
                 try Task.checkCancellation()
-                guard generation==runID,let task=pending else{throw CancellationError()}
+                guard generation==runID else{throw CancellationError()}
                 isPreparingOffline=true
-                offlinePhase=index==0 ? "正在合成首段语音…":"正在生成下一段…"
+                offlinePhase="正在完整合成语音（\(index+1)/\(parts.count)）…"
+                let task=OfflineSynthesis.buffer(pack:pack,directory:dir,text:parts[index].text,kokoro:kokoro,threads:threads,fast:fast)
+                pending=task
                 let rendered=try await withTaskCancellationHandler(operation:{try await task.value},onCancel:{task.cancel()})
                 pending=nil
                 try Task.checkCancellation()
                 guard generation==runID else{throw CancellationError()}
+                try continuous.append(rendered.pcm,frames:rendered.frames,pauseAfter:index+1<parts.count ? parts[index].pauseAfter:0)
                 #if DEBUG
-                if index==0{debugVoiceSamples=rendered.frames;debugVoicePack=pack.rawValue;debugVoiceFirstPCMSeconds=ProcessInfo.processInfo.systemUptime-started}
-                #endif
-                let next=try AVAudioPlayer(data:rendered.data);next.prepareToPlay()
-                player=next;isPreparingOffline=false
-                while paused{try await Task.sleep(nanoseconds:50_000_000)}
-                try Task.checkCancellation()
-                activateAudio()
-                guard generation==runID,next.play() else{throw VoicePackError.engine}
-                // Exactly one next segment is generated while this segment
-                // plays; never load a second engine or queue the whole reply.
-                if index+1<parts.count{pending=generate(index+1)}
-                while next.isPlaying || paused{
-                    try await Task.sleep(nanoseconds:50_000_000)
-                    guard generation==runID else{throw CancellationError()}
+                if index==0{
+                    debugVoiceSamples=rendered.frames;debugVoicePack=pack.rawValue
+                    debugVoiceFirstPCMSeconds=ProcessInfo.processInfo.systemUptime-started
                 }
-                guard next.currentTime==0 || next.currentTime>=max(0,next.duration-0.12) else{throw CancellationError()}
-                player=nil;completed+=1
-                try await Task.sleep(nanoseconds:UInt64(parts[index].pauseAfter*1_000_000_000))
+                #endif
             }
-            if let kokoro{await kokoro.close()}
+            if let engine=kokoro{await engine.close();kokoro=nil}
+            try Task.checkCancellation()
+            guard generation==runID else{throw CancellationError()}
+            let combined=try continuous.finish()
+            let next=try AVAudioPlayer(data:combined)
+            next.prepareToPlay()
+            player=next
+            isPreparingOffline=false
+            while paused{try await Task.sleep(nanoseconds:50_000_000)}
+            try Task.checkCancellation()
+            activateAudio()
+            guard generation==runID,next.play() else{throw VoicePackError.engine}
+            beganPlayback=true
+            #if DEBUG
+            debugVoiceContinuousFrames=continuous.frames
+            debugVoiceReadySeconds=ProcessInfo.processInfo.systemUptime-started
+            #endif
+            while next.isPlaying || paused{
+                try await Task.sleep(nanoseconds:50_000_000)
+                guard generation==runID else{throw CancellationError()}
+            }
+            guard next.currentTime==0 || next.currentTime>=max(0,next.duration-0.12) else{throw CancellationError()}
             guard generation==runID,!Task.isCancelled else{return}
             releasePlayback()
         }catch{
             if let pending{pending.cancel();_ = await pending.result}
             if let kokoro{await kokoro.close()}
-            guard generation==runID,!Task.isCancelled,!(error is CancellationError) else{
-                if generation==runID{releasePlayback()}
-                return
-            }
+            guard generation==runID,!Task.isCancelled else{return}
+            if error is CancellationError{releasePlayback();return}
             player?.stop();player=nil;isPreparingOffline=false;isOfflinePlayback=false
-            offlineNote=((error as? LocalizedError)?.errorDescription ?? "离线语音暂不可用。")+" 已切换至系统声音。";offlineNoteID=id
-            let remainder=Array(parts.dropFirst(completed))
-            if remainder.isEmpty{releasePlayback()}else{speakSystem(remainder,locale:locale,id:id)}
+            offlineNote=((error as? LocalizedError)?.errorDescription ?? "离线语音暂不可用。")+(beganPlayback ? " 已停止，未重复朗读。":" 已切换至系统声音。");offlineNoteID=id
+            if beganPlayback{releasePlayback()}else{speakSystem(parts,locale:locale,id:id)}
         }
     }
     private func releasePlayback(){
@@ -360,12 +369,12 @@ struct VoiceChoice:Identifiable,Equatable{
                 }footer:{
                     if reader.isPreparingOffline{Text(reader.offlinePhase)}
                     #if DEBUG
-                    if ProcessInfo.processInfo.environment["SOLAR_UI_TEST_VOICE_SMOKE"]=="1",reader.debugVoiceSamples>0{
-                        Text("PCM "+reader.debugVoicePack+" "+String(reader.debugVoiceSamples)+String(format:" · 首段 %.2fs",reader.debugVoiceFirstPCMSeconds)).accessibilityIdentifier("solar.voice.smoke."+reader.debugVoicePack)
+                    if !reader.testPCMValue.isEmpty{
+                        Text(reader.testPCMValue).accessibilityIdentifier("solar.voice.smoke."+reader.debugVoicePack)
                     }
                     #endif
                     if let note=reader.offlineNote{Text(note).accessibilityIdentifier("solar.voice.offline.note")}
-                    if reader.hasOfflinePreview{Text("即时示例是同款离线模型高质量合成的固定短句，仅用于听音色。速度模式效果请使用实际生成测试；聊天始终本机动态合成，不使用 API 额度。")}
+                    if reader.hasOfflinePreview{Text("即时示例是同款离线模型高质量合成的固定短句，仅用于听音色。速度模式效果请使用实际生成测试；聊天在本机完整合成后连续播放，长回答等待会更久，不使用 API 额度。")}
                     else{Text("试听与回答朗读均由本机完成，不使用 API 额度。")}
                 }
     }

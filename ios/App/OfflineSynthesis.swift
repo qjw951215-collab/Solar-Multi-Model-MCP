@@ -10,7 +10,7 @@ private let breezeCancel: @convention(c)(UnsafeMutableRawPointer?)->Int32 = {con
  return Unmanaged<VoiceCancellation>.fromOpaque(context).takeUnretainedValue().value ? 1:0
 }
 struct OfflineAudioBuffer:Sendable{
- let data:Data
+ let pcm:Data
  let frames:Int
 }
 enum OfflineSynthesis{
@@ -26,9 +26,9 @@ enum OfflineSynthesis{
    if let kokoro{samples=try await kokoro.generate(text:text)}
    else{samples=try await breeze(directory:directory,text:text,threads:min(threads,preferredThreads()),fast:fast)}
    try Task.checkCancellation()
-   let data=try wav(samples,sampleRate:pack.sampleRate)
+   let pcm=try encodePCM(samples,sampleRate:pack.sampleRate)
    try Task.checkCancellation()
-   return OfflineAudioBuffer(data:data,frames:samples.count)
+   return OfflineAudioBuffer(pcm:pcm,frames:samples.count)
   }
  }
  static func breeze(directory:URL,text:String,threads:Int32=2,fast:Bool=false)async throws->[Float]{
@@ -50,16 +50,9 @@ enum OfflineSynthesis{
    return try await child.value
   },onCancel:{flag.cancel()})
  }
- static func wav(_ samples:[Float],sampleRate:Double)throws->Data{
+ static func encodePCM(_ samples:[Float],sampleRate:Double)throws->Data{
   guard !samples.isEmpty,samples.count<=Int(sampleRate*30),samples.allSatisfy({$0.isFinite}) else{throw VoicePackError.engine}
-  var result=Data()
-  func put<T:FixedWidthInteger>(_ n:T){var x=n.littleEndian;withUnsafeBytes(of:&x){result.append(contentsOf:$0)}}
-  let length=UInt32(samples.count*2)
-  result.append(contentsOf:"RIFF".utf8);put(UInt32(36)+length);result.append(contentsOf:"WAVEfmt ".utf8)
-  put(UInt32(16));put(UInt16(1));put(UInt16(1));put(UInt32(sampleRate));put(UInt32(sampleRate*2));put(UInt16(2));put(UInt16(16))
-  result.append(contentsOf:"data".utf8);put(length)
   let pcm=samples.map{Int16((max(-1,min(1,$0))*32767).rounded()).littleEndian}
-  pcm.withUnsafeBytes{result.append(contentsOf:$0)}
-  return result
+  return pcm.withUnsafeBytes{Data($0)}
  }
 }

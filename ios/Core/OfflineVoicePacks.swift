@@ -38,7 +38,7 @@ struct VoicePackManifest:Sendable{
  }
 }
 enum VoicePackError:LocalizedError{
- case invalidManifest, invalidFile, checksum, network, storage, unsupported, engine, missing
+ case invalidManifest, invalidFile, checksum, network, storage, unsupported, engine, missing, tooLong
  var errorDescription:String?{
   switch self{
   case .invalidManifest:return "语音包清单无效。"
@@ -48,6 +48,7 @@ enum VoicePackError:LocalizedError{
   case .unsupported:return "此段语言或字符不支持离线朗读。"
   case .engine:return "离线语音暂不可用。"
   case .missing:return "语音包尚未下载或已删除。"
+  case .tooLong:return "本次离线语音过长，无法安全地一次连续播放。"
   }
  }
 }
@@ -102,6 +103,41 @@ enum VoicePackPolicy{
   return result
  }
 }
+/// One bounded 16-bit mono waveform, accumulated privately in memory.
+/// Add only deliberate natural pause samples before actual playback starts.
+struct ContinuousOfflinePCM:Sendable{
+ let sampleRate:Int
+ private let byteLimit:Int
+ private var wave=Data(repeating:0,count:44)
+ private(set) var frames=0
+ init(sampleRate:Int,byteLimit:Int=64*1024*1024)throws{
+  guard (8000...48000).contains(sampleRate),byteLimit>=2,byteLimit<=64*1024*1024 else{throw VoicePackError.engine}
+  self.sampleRate=sampleRate;self.byteLimit=byteLimit
+ }
+ mutating func append(_ pcm:Data,frames count:Int,pauseAfter:Double)throws{
+  guard count>0,count<=sampleRate*30,pcm.count==count*2,pauseAfter.isFinite,pauseAfter>=0 else{throw VoicePackError.engine}
+  let pauseFrames=Int((Double(sampleRate)*min(2,pauseAfter)).rounded())
+  let silenceBytes=pauseFrames*2
+  let remaining=byteLimit-(wave.count-44)
+  guard pcm.count<=remaining,silenceBytes<=remaining-pcm.count else{throw VoicePackError.tooLong}
+  wave.append(pcm)
+  if silenceBytes>0{wave.append(Data(repeating:0,count:silenceBytes))}
+  frames+=count+pauseFrames
+ }
+ mutating func finish()throws->Data{
+  guard frames>0,wave.count==44+frames*2 else{throw VoicePackError.engine}
+  var header=Data()
+  func put<T:FixedWidthInteger>(_ n:T){var x=n.littleEndian;withUnsafeBytes(of:&x){header.append(contentsOf:$0)}}
+  let length=UInt32(frames*2)
+  header.append(contentsOf:"RIFF".utf8);put(UInt32(36)+length);header.append(contentsOf:"WAVEfmt ".utf8)
+  put(UInt32(16));put(UInt16(1));put(UInt16(1));put(UInt32(sampleRate));put(UInt32(sampleRate*2));put(UInt16(2));put(UInt16(16))
+  header.append(contentsOf:"data".utf8);put(length)
+  guard header.count==44 else{throw VoicePackError.engine}
+  wave.replaceSubrange(0..<44,with:header)
+  return wave
+ }
+}
+
 enum VoicePackDisk{
  typealias Fetch = @Sendable (VoicePackManifest,VoicePackFile,@escaping @Sendable(Int64)->Void)async throws->URL
  static func root()throws->URL{

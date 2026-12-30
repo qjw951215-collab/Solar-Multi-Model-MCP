@@ -56,7 +56,7 @@ SolarOS 是标准 MCP 服务，不是新的聊天模型。**下面是连接 MCP 
 
 ## Solar 原生 iOS 客户端
 
-**Solar 1.5.1** 是配套的原生 SwiftUI iPhone App（iOS 17+），支持独立多模型对话、本机历史、图片及短文件分析、可选自然离线朗读，不依赖 Siri 快捷指令。1.5.0 基础版已由维护者在实体 iPhone 测试；1.5.1 优化离线推理，真机速度因设备而异。
+**Solar 1.5.1** 是配套的原生 SwiftUI iPhone App（iOS 17+），支持独立多模型对话、本机历史、图片及短文件分析、可选自然离线朗读，不依赖 Siri 快捷指令。1.5.0 基础版已由维护者在实体 iPhone 测试；1.5.1 优化离线推理，默认完整合成后连续播放（长回答会等待更久），真机速度因设备而异。
 
 [下载 Solar 1.5.1 安装包（未签名 IPA）](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/tag/solar-ios-v1.5.1) · [连接教程](docs/DIALOGUE.md) · [完整 iOS 源码与构建说明](ios/README.md)
 

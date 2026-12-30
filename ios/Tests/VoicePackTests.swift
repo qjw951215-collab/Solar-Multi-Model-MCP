@@ -46,6 +46,24 @@ final class VoicePackTests:XCTestCase{
   do{try await VoicePackDisk.install(spec,root:root,fetch:{_,_,_ in throw VoicePackError.network},progress:{_ in});XCTFail("network failure installed")}catch{}
   XCTAssertFalse(VoicePackDisk.installed(spec,root:root))
  }
+ func testContinuousPCMEncodesOneWaveWithOnlyNaturalSilence()throws{
+  var accumulator=try ContinuousOfflinePCM(sampleRate:8000,byteLimit:64)
+  let a=Data([1,0,2,0]),b=Data([3,0,4,0])
+  try accumulator.append(a,frames:2,pauseAfter:0.00025)
+  try accumulator.append(b,frames:2,pauseAfter:0)
+  let wav=try accumulator.finish()
+  XCTAssertEqual(accumulator.frames,6)
+  XCTAssertEqual(wav.count,56)
+  XCTAssertEqual(String(data:wav[0..<4],encoding:.utf8),"RIFF")
+  XCTAssertEqual(Array(wav[40..<44]),[12,0,0,0])
+  XCTAssertEqual(Array(wav[44...]),[1,0,2,0,0,0,0,0,3,0,4,0])
+  var bound=try ContinuousOfflinePCM(sampleRate:8000,byteLimit:6)
+  try bound.append(a,frames:2,pauseAfter:0)
+  XCTAssertThrowsError(try bound.append(b,frames:2,pauseAfter:0))
+  XCTAssertThrowsError(try bound.append(a,frames:3,pauseAfter:0))
+  var empty=try ContinuousOfflinePCM(sampleRate:8000)
+  XCTAssertThrowsError(try empty.finish())
+ }
  func testVoiceCPUThreadPolicy(){
   XCTAssertEqual(VoicePackPolicy.inferenceThreads(activeCores:3,memoryBytes:7_500_000_000,constrained:false),3)
   XCTAssertEqual(VoicePackPolicy.inferenceThreads(activeCores:6,memoryBytes:8_000_000_000,constrained:false),4)
