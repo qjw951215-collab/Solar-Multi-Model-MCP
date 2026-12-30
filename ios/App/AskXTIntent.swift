@@ -1,0 +1,45 @@
+import AppIntents
+
+struct AskXTIntent: AppIntent {
+    static var title: LocalizedStringResource = "问问 XT"
+    static var description = IntentDescription("把这个问题发给已连接的 SolarOS 服务，由 Siri 读出回答。")
+    static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
+    static var openAppWhenRun: Bool { false }
+
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { .background }
+
+    @Parameter(title: "问题", requestValueDialog: "你想问什么？")
+    var question: String
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let outcome = await VoiceQuestion.run(question)
+        try Task.checkCancellation()
+        let dialog: IntentDialog
+        switch outcome {
+        case .answer(let text):
+            dialog = "\(text)"
+        case .needsConnection:
+            dialog = "请先在 XT 的连接设置中验证服务。"
+        case .silent:
+            // No synthesized fallback or technical error text from the app.
+            dialog = ""
+        }
+        return .result(dialog: dialog)
+    }
+}
+
+struct XTShortcuts: AppShortcutsProvider {
+    static var appShortcuts: [AppShortcut] {
+        AppShortcut(
+            intent: AskXTIntent(),
+            phrases: [
+                "问问\(.applicationName)",
+                "问一下\(.applicationName)",
+                "用\(.applicationName)提问"
+            ],
+            shortTitle: "问问 XT",
+            systemImageName: "bubble.left.and.bubble.right"
+        )
+    }
+}

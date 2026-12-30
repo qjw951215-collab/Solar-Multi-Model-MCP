@@ -87,7 +87,7 @@ struct RootView:View{
         .sheet(isPresented:$model.showConnection){ConnectionSetupView(model:model)}
         .sheet(isPresented:$model.showSpeechSettings){VoiceSettingsView(reader:model.reader)}
         .sheet(isPresented:$model.showAppUpdate){AppUpdateView()}
-        .alert("Solar",isPresented:Binding(get:{model.notice != nil},set:{if !$0{model.notice=nil}})){
+        .alert("XT",isPresented:Binding(get:{model.notice != nil},set:{if !$0{model.notice=nil}})){
             Button("好"){model.notice=nil}
         }message:{Text(model.notice ?? "")}
     }
@@ -433,7 +433,7 @@ struct ChatView:View{
                 Button("文件",systemImage:"doc"){if beginMediaSelection(){showFiles=true}}.accessibilityIdentifier("solar.attachment.file.menu")
             }label:{Image(systemName:"plus").font(.system(size:22,weight:.medium)).frame(width:56,height:56).solarSurface(Circle())}
             .disabled(model.sending).accessibilityLabel("添加附件")
-            TextField("问问 Solar",text:$model.draft,axis:.vertical)
+            TextField("问问 XT",text:$model.draft,axis:.vertical)
                 .lineLimit(1...5).padding(.horizontal,17).padding(.vertical,13)
                 .solarSurface(RoundedRectangle(cornerRadius:25)).focused($focus).disabled(model.sending).accessibilityIdentifier("solar.chat.input")
             if model.sending{RoundButton(icon:"stop.fill",label:"停止等待"){model.stop()}}

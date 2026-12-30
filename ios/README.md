@@ -1,8 +1,19 @@
-# Solar · iOS 原生客户端 1.5.1
+# XT · SolarOS 原生 iPhone 客户端 1.6.0
 
-独立 SwiftUI 原生 iPhone 客户端。不嵌入网页，独立于 Siri 快捷指令，连接你自己部署的 SolarOS。源码在本仓库 `ios/` 目录，服务端见[仓库首页](../README.md)。iOS 17+，iOS 26+ 使用系统 Liquid Glass，其他版本采用系统材质；深浅色随系统。1.5.1（构建号 7，显示名称 Solar）保留已确认的「潮线 Tide Script」原生图标与聊天界面，采用 App 内连接设置，不再依赖快捷指令或记录 Siri 对话。此源代码不包含账号、私有域名、口令、会话或任何服务端密钥。
+本分支为构建 8 的测试版。原 Solar 改名为 XT，保留原图标、Bundle ID、钥匙串和聊天数据格式。升级时用同一团队签名并覆盖安装。旧版安装包不包含此入口。
 
-[公开发行版 1.5.1（未签名 IPA）](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/tag/solar-ios-v1.5.1) · [服务器部署及连接](../docs/DIALOGUE.md) · [项目 MIT 许可](../LICENSE)。
+## 让 Siri 问 XT
+
+1. 已在 Solar 中验证连接的设备可直接试用。首次使用或更换密钥时，在 XT 的「连接设置」里验证一次。
+2. 返回主屏幕，说「嘿 Siri，问问 XT」或「嘿 Siri，问一下 XT」。英文可说 “Hey Siri, ask XT”。等 Siri 询问后说出问题。实际识别取决于系统语言及 Siri 对 App 名的识别。
+3. XT 通过系统注册的 App Shortcut 执行后台 App Intent。无需导入、编辑或打开「快捷指令」，无需让 XT 常驻。锁屏时系统可能要求身份验证。Siri 控制文字显示、朗读和等待时长。
+4. 仅发送本次明确交给 XT 的文字。沿用独立 App 密钥及服务端自动路由，可能产生模型费用。XT 不取用 App 历史或附件，不将 Siri 问答写入本地聊天列表，也不在后台启动录音或 App 朗读。系统的 Siri 历史及服务端数据处理另受各自设置约束。
+
+每次问答先执行一次只读连接检查，然后最多提交一次模型请求。连接未配置或授权失效时提示检查设置。网络错误或回复不完整时不提供技术报错给 Siri 朗读。超时后服务端仍可能计费，客户端不自动重试。本版支持单次提问，不替换系统助手。
+
+真机验收时请分别测试主屏幕、其他 App 前台、锁屏与断网。检查是否保持当前界面、Siri 是否仅回答一次、后台调用记录是否符合预期、断网恢复后是否无重发，并确认原有对话仍在。模拟器验证不包含真实语音唤起。
+
+[上一公开发行版 1.5.1（未签名 IPA）](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/tag/solar-ios-v1.5.1) · [服务器部署及连接](../docs/DIALOGUE.md) · [项目 MIT 许可](../LICENSE)。
 
 ## 一次性连接（App 内）
 - **从 1.1 升级**：使用原来的同一开发团队、签名和 Bundle ID `org.solar.dialogue` 覆盖安装，不要卸载原 App；正常升级保留本机历史。旧版 Siri 凭据不读取、不自动迁移或删除；1.2 需使用独立 APP 密钥配置一次。签名或团队变化可能导致原本机数据或凭据不可读，请勿卸载原 App。
@@ -30,7 +41,7 @@ APP 身份信息只写入独立本机 Keychain 项（与原 Siri 项完全分离
 - 「版本更新」仅在点击时通过现有只读已授权 status 查看管理员发布的可选版本信息；不调用模型。检查严格的 GitHub IPA HTTPS 链接、版本、大小与 SHA-256，用户确认后跳转 Safari/GitHub，APP 访问密钥绝不发送给 GitHub。不会自动下载、安装或绕过系统签名，仍需合法签名并同 Bundle ID 覆盖。
 
 ## 历史范围
-只保存在 Solar App 内发起的聊天，不捕获 Siri 系统或快捷指令文本。旧版「配置 Solar 对话」及「保存 Solar Siri 对话」快捷指令动作已移除；原有 Siri 快捷指令独立运行，与本 App 无关。升级不会清除以前已保存的历史。
+只保存在 XT 界面内发起的聊天。旧版「配置 Solar 对话」及「保存 Solar Siri 对话」快捷指令动作已移除；原有 Siri 快捷指令独立运行，与本 App 无关。升级不会清除以前已保存的历史。
 
 历史使用 Application Support 私有目录；原子写入、文件保护 `CompleteUntilFirstUserAuthentication`、排除设备备份。无 iCloud 同步、无 App Group、无遥测。删除立即移除本机文字；保留仅会话 UUID 的本机保护标记，防止迟到结果恢复已删对话。不保证 SSD 物理擦除；卸载/设备状态改变仍遵守系统数据策略。服务器仍按自己的元数据与供应商政策处理调用。
 
