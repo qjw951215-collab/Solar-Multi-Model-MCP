@@ -4,8 +4,8 @@ import {readFile,readdir} from 'node:fs/promises';
 import {createHash,randomBytes} from 'node:crypto';
 const origin='https://solar.example',owner='test-only-'+randomBytes(32).toString('hex');
 const siriToken=randomBytes(32).toString('hex'),dialogueToken=randomBytes(32).toString('hex');
-let mockCalls=0,mockStatus=429,orcaStatus=200;
-const mf=new Miniflare(convertV4MiniflareOptions({outboundService:async req=>{mockCalls++;const url=new URL(req.url);if(url.hostname==='api.orcarouter.ai'){
+let mockCalls=0,mockStatus=429,orcaStatus=200,versionCalls=0;
+const mf=new Miniflare(convertV4MiniflareOptions({outboundService:async req=>{const url=new URL(req.url);if(url.hostname==='raw.githubusercontent.com'){versionCalls++;assert.equal(url.href,'https://raw.githubusercontent.com/qjw951215-collab/Solar-Multi-Model-MCP/main/package.json');assert.equal(req.method,'GET');assert.equal(req.headers.get('Authorization'),null);return Response.json({name:'solar-multi-model-mcp',version:'9.9.9'})}mockCalls++;if(url.hostname==='api.orcarouter.ai'){
  const model='deepseek/deepseek-v4.1-flash-1214-free';
  if(url.pathname==='/v1/models'){assert.equal(req.method,'GET');assert.equal(req.headers.get('Authorization'),null);return Response.json({data:[{id:model,pricing:{request:'0.000000'}}]})}
  assert.equal(req.method,'POST');assert.equal(url.pathname,'/v1/chat/completions');assert.equal(req.headers.get('Authorization'),'Bearer synthetic-orca-key-not-real');assert.equal(req.headers.get('X-OrcaRouter-Include-Cost'),'true');assert.equal((await req.json()).model,model);
@@ -14,7 +14,7 @@ const mf=new Miniflare(convertV4MiniflareOptions({outboundService:async req=>{mo
  const model='thinkingmachines/inkling-2-small',body=await req.json();assert.equal(req.method,'POST');assert.equal(url.pathname,'/v1/chat/completions');assert.equal(body.model,model);assert.equal(body.reasoning_effort,'low');assert.equal(body.stream,true);assert.equal(req.headers.get('Authorization'),'Bearer nvapi-synthetic-key-not-real');
  const frames=[{model,choices:[{index:0,delta:{reasoning_content:'private reasoning'}}]},{model,choices:[{index:0,delta:{content:'OK'},finish_reason:'stop'}]},{model,choices:[],usage:{prompt_tokens:3,completion_tokens:2}}];
  return new Response(frames.map(f=>'data: '+JSON.stringify(f)+'\n\n').join('')+'data: [DONE]\n\n',{headers:{'Content-Type':'text/event-stream'}});
- }assert.equal(req.method,'POST');if(url.hostname==='api.cloudflare.com'){const body=await req.json();if(url.pathname.endsWith('/llama-4-scout-17b-16e-instruct')){assert.equal(body.messages[0].content[1].type,'image_url');assert.match(body.messages[0].content[1].image_url.url,/^data:image\/png;base64,/);return Response.json({success:true,result:{response:'synthetic image reply',usage:{prompt_tokens:50,completion_tokens:3}}})}return Response.json({success:true,result:{response:'synthetic Llama reply'}});}if(url.hostname==='api.groq.com'){const body=await req.json();assert.ok(['openai/gpt-oss-20b','qwen/qwen3.8-27b'].includes(body.model));return Response.json({choices:[{message:{content:'synthetic GPT-OSS reply'}}]})}assert.equal(url.hostname,'generativelanguage.googleapis.com');if(url.pathname.endsWith(':countTokens')){const b=await req.json();assert.ok(['image/png','application/pdf'].includes(b.contents[0].parts[1].inlineData.mimeType));return Response.json({totalTokens:20})}return mockStatus===200?Response.json({candidates:[{content:{parts:[{text:'synthetic mock reply'}]}}]}):mockStatus===400?Response.json({error:{status:'FAILED_PRECONDITION',message:'User location is not supported for the API use.',details:[{secret:'synthetic-upstream-private'}]}},{status:400}):new Response('synthetic upstream response',{status:mockStatus})},modules:true,scriptPath:'.worker-build/index.js',compatibilityDate:'2026-12-24',compatibilityFlags:['nodejs_compat'],kvNamespaces:['OAUTH_KV'],d1Databases:['DB'],bindings:{MCP_ACCESS_TOKEN:owner,SIRI_ACCESS_TOKEN:siriToken,SOLAR_DIALOGUE_TOKEN:dialogueToken,SIRI_CROSS_CHECK_TARGETS:"cf_llama_33,gpt_oss_20b",MCP_SETTINGS_ENCRYPTION_KEY:randomBytes(32).toString('hex')},serviceBindings:{ASSETS:async req=>{const path=new URL(req.url).pathname;return new Response(await readFile('dist'+(path==='/'?'/index.html':path)),{headers:{'Content-Type':path.endsWith('.html')?'text/html':'text/plain'}})}}}));
+ }assert.equal(req.method,'POST');if(url.hostname==='api.cloudflare.com'){const body=await req.json();if(url.pathname.endsWith('/llama-4-scout-17b-16e-instruct')){assert.equal(body.messages[0].content[1].type,'image_url');assert.match(body.messages[0].content[1].image_url.url,/^data:image\/png;base64,/);return Response.json({success:true,result:{response:'synthetic image reply',usage:{prompt_tokens:50,completion_tokens:3}}})}return Response.json({success:true,result:{response:'synthetic Llama reply'}});}if(url.hostname==='api.groq.com'){const body=await req.json();assert.ok(['openai/gpt-oss-20b','qwen/qwen3.8-27b'].includes(body.model));return Response.json({choices:[{message:{content:'synthetic GPT-OSS reply'}}]})}assert.equal(url.hostname,'generativelanguage.googleapis.com');if(url.pathname.endsWith(':countTokens')){const b=await req.json();assert.ok(['image/png','application/pdf'].includes(b.contents[0].parts[1].inlineData.mimeType));return Response.json({totalTokens:20})}return mockStatus===200?Response.json({candidates:[{content:{parts:[{text:'synthetic mock reply'}]}}]}):mockStatus===400?Response.json({error:{status:'FAILED_PRECONDITION',message:'User location is not supported for the API use.',details:[{secret:'synthetic-upstream-private'}]}},{status:400}):new Response('synthetic upstream response',{status:mockStatus})},modules:true,scriptPath:'.worker-build/index.js',compatibilityDate:'2026-12-24',compatibilityFlags:['nodejs_compat'],kvNamespaces:['OAUTH_KV'],d1Databases:['DB'],bindings:{MCP_ACCESS_TOKEN:owner,SIRI_ACCESS_TOKEN:siriToken,SOLAR_DIALOGUE_TOKEN:dialogueToken,SOLAR_APP_RELEASE_REPOSITORY:'example-owner/solar-dialogue-demo',CF_VERSION_METADATA:{id:'synthetic-build-id'},SIRI_CROSS_CHECK_TARGETS:"cf_llama_33,gpt_oss_20b",MCP_SETTINGS_ENCRYPTION_KEY:randomBytes(32).toString('hex')},serviceBindings:{ASSETS:async req=>{const path=new URL(req.url).pathname;return new Response(await readFile('dist'+(path==='/'?'/index.html':path)),{headers:{'Content-Type':path.endsWith('.html')?'text/html':'text/plain'}})}}}));
 const r=(path,opts={})=>mf.dispatchFetch(origin+path,{redirect:'manual',...opts});
 const post=(path,data,headers={})=>r(path,{method:'POST',body:new URLSearchParams(data),headers});
 const json=(path,data,headers={})=>r(path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(data)});
@@ -36,6 +36,7 @@ try{
  assert.equal((await db.prepare("SELECT family FROM mcp_client_display WHERE scope='migration-test'").first()).family,'solar');
  await db.prepare("DELETE FROM mcp_client_display WHERE scope='migration-test'").run();
  await db.prepare((await readFile('drizzle/0014_dialogue_preferences.sql','utf8')).replace(/^--[^\n]*\n/,'')).run();
+ await db.prepare((await readFile('drizzle/0015_app_release_manifest.sql','utf8')).replace(/^--[^\n]*\n/,'')).run();
  assert.equal(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='miniapp_read_sessions'").first(),null);
  assert.equal((await r('/health')).status,200);
  assert.equal(await(await r('/ready',{headers:readyHeaders})).text(),'READY');assert.equal(mockCalls,0);
@@ -87,7 +88,7 @@ try{
  const forgery=await post('/authorize',{handle,token:owner,decision:'approve'});assert.notEqual(forgery.status,302);
  const approved=await post('/authorize',{handle,token:owner,decision:'approve'},{cookie});assert.equal(approved.status,200,await approved.clone().text());assert.equal(approved.headers.get('referrer-policy'),'no-referrer');const link=(await approved.text()).match(/<a rel="noreferrer" href="([^"]+)"/)[1].replace(/&#(\d+);/g,(_,x)=>String.fromCharCode(Number(x)));const red=new URL(link);assert.equal(red.hostname,'client.example');const code=red.searchParams.get('code');assert.ok(code);
  const exchange=await post('/oauth/token',{grant_type:'authorization_code',client_id:client.client_id,code,code_verifier:verifier,redirect_uri:'https://client.example/callback',resource:origin+'/mcp'});assert.equal(exchange.status,200,await exchange.clone().text());
- const tok=await exchange.json();assert.equal((await r('/api/quotas',{headers:{Authorization:'Bearer '+tok.access_token}})).status,401);const result=await json('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'},{Authorization:'Bearer '+tok.access_token});assert.equal(result.status,200,await result.clone().text());assert.equal((await result.json()).result.tools.length,3);
+ const tok=await exchange.json();assert.equal((await r('/api/quotas',{headers:{Authorization:'Bearer '+tok.access_token}})).status,401);const result=await json('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'},{Authorization:'Bearer '+tok.access_token});assert.equal(result.status,200,await result.clone().text());assert.equal((await result.json()).result.tools.length,4);
  const modernHeaders={Authorization:'Bearer '+tok.access_token,'MCP-Protocol-Version':'2026-07-28','Mcp-Method':'tools/list'};
  const modernMeta={'io.modelcontextprotocol/protocolVersion':'2026-07-28','io.modelcontextprotocol/clientCapabilities':{}};
  const modernList=await(await json('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list',params:{_meta:modernMeta}},modernHeaders)).json();
@@ -135,7 +136,7 @@ try{
  await db.prepare('DELETE FROM route_preferences WHERE route_id=?').bind('deepseek').run();
  assert.equal((await json('/api/settings',{legacy_tools:true},{cookie:sess,Origin:'https://bad.example'})).status,403);
  assert.equal((await json('/api/settings',{legacy_tools:true},{cookie:sess,Origin:origin})).status,200);
- assert.equal((await(await json('/mcp',{jsonrpc:'2.0',id:11,method:'tools/list'},{Authorization:'Bearer '+tok.access_token})).json()).result.tools.length,9);
+ assert.equal((await(await json('/mcp',{jsonrpc:'2.0',id:11,method:'tools/list'},{Authorization:'Bearer '+tok.access_token})).json()).result.tools.length,10);
  assert.equal((await json('/api/settings',{legacy_tools:false},{cookie:sess,Origin:origin})).status,200);
  const budget=(max_calls,max_tokens,headers={cookie:sess,Origin:origin})=>json('/api/budgets',{route_id:'gemini',max_calls,max_tokens},headers);
  assert.equal((await budget(2,50000,{Origin:origin})).status,401);
@@ -370,6 +371,23 @@ try{
  const fallbackText=await json('/api/dialogue',appAsk,dialogueAuth);assert.equal(fallbackText.status,200,await fallbackText.clone().text());assert.equal((await fallbackText.json()).reply,'synthetic mock reply');assert.equal(mockCalls,appCalls+4);
  assert.equal((await json('/api/dialogue-settings',fixedApp,appOwner)).status,400);
  assert.equal((await json('/api/dialogue-settings',{mode:'auto',model:null,fallback:false},appOwner)).status,200);
+
+ // Version check is authenticated and does not dispatch inference; release metadata is owner-only.
+ const modelCallBeforeUpdate=mockCalls;
+ assert.equal((await r('/api/version?check=1',{headers:dialogueAuth})).status,401);assert.equal(versionCalls,0);
+ const deployed=await(await r('/api/version',{headers:{cookie:sess}})).json();assert.equal(deployed.source_check,'not_checked');assert.equal(deployed.server_build,'synthetic-build-id');assert.equal(versionCalls,0);
+ const checked=await(await r('/api/version?check=1',{headers:{cookie:sess}})).json();assert.equal(checked.source_version,'9.9.9');assert.equal(checked.update_available,true);assert.equal(versionCalls,1);
+ const versionMcp=await(await json('/mcp',{jsonrpc:'2.0',id:88,method:'tools/call',params:{name:'solar_version_status',arguments:{check_latest:true}}},{Authorization:'Bearer '+tok.access_token})).json();
+ assert.equal(JSON.parse(versionMcp.result.content[0].text).source_version,'9.9.9');assert.equal(versionCalls,2);
+ const manifest={version:'1.4.0',build:5,download_url:'https://github.com/example-owner/solar-dialogue-demo/releases/download/v1.4.0/SolarDialogue.ipa',sha256:'b'.repeat(64),size_bytes:123456,release_notes:'Synthetic release'};
+ const saveRelease={action:'save',confirmed:true,manifest};
+ assert.equal((await json('/api/app-release',saveRelease,dialogueAuth)).status,401);
+ assert.equal((await json('/api/app-release',saveRelease,{...appOwner,Origin:'https://bad.example'})).status,403);
+ assert.equal((await json('/api/app-release',saveRelease,appOwner)).status,200);
+ assert.deepEqual((await(await json('/api/dialogue',{mode:'status'},dialogueAuth)).json()).app_update,manifest);
+ assert.equal((await json('/api/app-release',{action:'clear',confirmed:true},dialogueAuth)).status,401);
+ assert.equal((await json('/api/app-release',{action:'clear',confirmed:true},appOwner)).status,200);
+ assert.equal((await(await json('/api/dialogue',{mode:'status'},dialogueAuth)).json()).app_update,null);assert.equal(mockCalls,modelCallBeforeUpdate);assert.equal(versionCalls,2);
  console.log('Worker integration passed: owner login, D1, OAuth DCR/PKCE, CSRF, MCP, provider settings, Siri quick/deep and private image/PDF mock, no external model calls.');
 }finally{await mf.dispose()}
 

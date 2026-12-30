@@ -3,6 +3,9 @@ import {tideBrandHead} from "./lib/web-brand.mjs";
 import {fingerprintedAsset,assetContentType,immutableAssetCache,dashboardPolicy} from "./lib/web-assets.mjs";
 import {recordOfficialQuotaSnapshot} from "./lib/official-quota-snapshots.mjs";
 import {recordSFBalance} from "./lib/sf-balance.mjs";
+import {versionStatus} from "./lib/version-status.mjs";
+import {serverInfo} from "./lib/gemini-mcp.mjs";
+import {appReleaseRepository,readAppUpdate,updateAppRelease} from "./lib/app-release.mjs";
 import {updateDialoguePreference} from "./lib/dialogue-preferences.mjs";
 import {updateSiriPreference} from "./lib/siri-preferences.mjs";
 import {clientFamily,safeClientFamily} from './lib/client-display.mjs';
@@ -57,7 +60,7 @@ export function makeServer(config=process.env,{fetcher=fetch,DB:providedDB}={}){
    if(path==='/ready'&&method==='GET'){
      if(!browserAuth&&!bearerAuth)return respond(401,'Unauthorized');
      try{
-       for(const table of ['mcp_invocations','route_health','route_preferences','route_budget_limits','route_daily_usage','panel_preferences','mcp_client_display','monitor_failure_reset','dialogue_preferences'])await env.DB.prepare('SELECT 1 FROM '+table+' LIMIT 0').bind().all();
+       for(const table of ['mcp_invocations','route_health','route_preferences','route_budget_limits','route_daily_usage','panel_preferences','mcp_client_display','monitor_failure_reset','dialogue_preferences','app_release_manifest'])await env.DB.prepare('SELECT 1 FROM '+table+' LIMIT 0').bind().all();
        return respond(200,'READY',{'Content-Type':'text/plain'});
      }catch{return respond(503,'UNAVAILABLE',{'Content-Type':'text/plain'})}
    }
@@ -96,14 +99,19 @@ export function makeServer(config=process.env,{fetcher=fetch,DB:providedDB}={}){
      const result=await monitoredMcp(request,env,fetcher,undefined,safeClientFamily(req.headers['x-solar-client-family'])!=='other'?safeClientFamily(req.headers['x-solar-client-family']):clientFamily(req.headers['user-agent']),p=>void p.catch(()=>{}));
      return respond(result.status,Buffer.from(await result.arrayBuffer()),{'Content-Type':result.headers.get('content-type')||'application/json'});
    }
-   if((path==='/api/routes'||path==='/api/settings'||path==='/api/budgets'||path==='/api/siri-settings'||path==='/api/dialogue-settings'||path==='/api/sf-balance'||path==='/api/official-quotas'||path==='/api/failure-reset')&&method==='POST'){
+   if((path==='/api/routes'||path==='/api/settings'||path==='/api/budgets'||path==='/api/siri-settings'||path==='/api/dialogue-settings'||path==='/api/app-release'||path==='/api/sf-balance'||path==='/api/official-quotas'||path==='/api/failure-reset')&&method==='POST'){
      if(!browserAuth)return respond(401,'Unauthorized');
      let origin;try{origin=new URL(req.headers.origin)}catch{return respond(403,'Forbidden')}
      if(origin.host!==req.headers.host||!['http:','https:'].includes(origin.protocol)||(config.COOKIE_SECURE==='true'&&origin.protocol!=='https:'))return respond(403,'Forbidden');
      if(!String(req.headers['content-type']||'').startsWith('application/json'))return respond(415,'JSON required');
-     const payload=JSON.parse((await bodyOf(req,path==="/api/official-quotas"?8192:2048)).toString());
-     const result=path==="/api/failure-reset"?await resetMonitorFailures(new Request("http://localhost/api/failure-reset",{headers:{"x-solar-verified-owner":"local-owner"}}),env,payload):await (path==="/api/routes"?updateRoutePreference:path==="/api/budgets"?updateRouteBudget:path==="/api/siri-settings"?updateSiriPreference:path==="/api/dialogue-settings"?updateDialoguePreference:path==="/api/sf-balance"?recordSFBalance:path==="/api/official-quotas"?recordOfficialQuotaSnapshot:updatePanelPreference)(env,payload);
+     const payload=JSON.parse((await bodyOf(req,["/api/official-quotas","/api/app-release"].includes(path)?8192:2048)).toString());
+     const result=path==="/api/failure-reset"?await resetMonitorFailures(new Request("http://localhost/api/failure-reset",{headers:{"x-solar-verified-owner":"local-owner"}}),env,payload):await (path==="/api/routes"?updateRoutePreference:path==="/api/budgets"?updateRouteBudget:path==="/api/siri-settings"?updateSiriPreference:path==="/api/dialogue-settings"?updateDialoguePreference:path==="/api/app-release"?updateAppRelease:path==="/api/sf-balance"?recordSFBalance:path==="/api/official-quotas"?recordOfficialQuotaSnapshot:updatePanelPreference)(env,payload);
      return respond(result.ok?200:result.reason==='storage_unavailable'?503:400,JSON.stringify(result),{'Content-Type':'application/json'});
+   }
+   if(path==='/api/version'&&method==='GET'){
+     if(!browserAuth||!sameOrigin())return respond(401,'Unauthorized');
+     const status=await versionStatus(env,serverInfo.version,{checkLatest:url.searchParams.get('check')==='1',fetcher});
+     return respond(200,JSON.stringify({...status,app_release_configured:!!appReleaseRepository(env),app_update:await readAppUpdate(env)}),{'Content-Type':'application/json'});
    }
    if(path==='/api/monitor'||path==='/api/quotas'){
      if(!browserAuth&&!bearerAuth)return respond(401,'Unauthorized');

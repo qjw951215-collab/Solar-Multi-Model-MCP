@@ -30,6 +30,7 @@ export function publicConfig(source) {
     assets: {directory: "./dist", binding: "ASSETS", run_worker_first: true},
     d1_databases: [{binding: "DB", database_name: db[0].database_name, database_id: db[0].database_id, migrations_dir: "./drizzle"}],
     kv_namespaces: [{binding: "OAUTH_KV", id: kv[0].id}],
+    version_metadata: {binding:"CF_VERSION_METADATA"},
     observability: {enabled: false},
   };
 }

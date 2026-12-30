@@ -20,11 +20,11 @@ async function fixture(t,vars={},fetcher=()=>{throw Error('unexpected external c
 }
 const rpc=(base,method,params={},headers=auth)=>fetch(base+'/mcp',{method:'POST',headers,body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});
 test('fail closed without strong access token',()=>assert.throws(()=>makeServer({MCP_ACCESS_TOKEN:'short'})));
-test('MCP Bearer authentication and forged identity rejection; 3 tools listed',async t=>{
+test('MCP Bearer authentication and forged identity rejection; 4 tools listed',async t=>{
  const base=await fixture(t);
  assert.equal((await rpc(base,'tools/list',{}, {'content-type':'application/json','x-solar-verified-owner':'local-owner'})).status,401);
  assert.equal((await rpc(base,'tools/list',{}, {...auth,origin:'https://evil.invalid'})).status,403);
- const r=await (await rpc(base,'tools/list')).json();assert.equal(r.result.tools.length,3);
+ const r=await (await rpc(base,'tools/list')).json();assert.equal(r.result.tools.length,4);
  assert.equal((await rpc(base,'initialize',{protocolVersion:'2025-11-25'})).status,200);
  assert.equal((await fetch(base+'/api/monitor')).status,401);
  const snap=await(await fetch(base+'/api/monitor',{headers:auth})).json();assert.equal(snap.models.length,53);assert.equal(snap.events.length,0);
@@ -52,7 +52,7 @@ test('stdio forwards client list to same server',async t=>{
  const child=spawn(process.execPath,['stdio.mjs'],{env:{...process.env,MCP_ACCESS_TOKEN:token,MCP_URL:base+'/mcp'},stdio:['pipe','pipe','pipe']});
  let output='';child.stdout.on('data',v=>output+=v);
  child.stdin.end(JSON.stringify({jsonrpc:'2.0',id:18,method:'tools/list'})+'\n');
- const [code]=await once(child,'exit');assert.equal(code,0);assert.equal(JSON.parse(output).result.tools.length,3);
+ const [code]=await once(child,'exit');assert.equal(code,0);assert.equal(JSON.parse(output).result.tools.length,4);
 });
 
 test('quota endpoint requires owner and returns only safe allowance metadata, never inference',async t=>{
@@ -79,9 +79,9 @@ test('private web per-model preferences require authenticated same-origin writes
  assert.equal((await choose('gemini',true)).status,200);assert.equal((await status()).gemini.ready,true);
  assert.equal((await write('/api/settings',{legacy_tools:true},{cookie,origin:'https://bad.invalid'})).status,403);
  assert.equal((await write('/api/settings',{legacy_tools:true})).status,200);
- assert.equal((await(await rpc(base,'tools/list')).json()).result.tools.length,9);
+ assert.equal((await(await rpc(base,'tools/list')).json()).result.tools.length,10);
  assert.equal((await write('/api/settings',{legacy_tools:false})).status,200);
- assert.equal((await(await rpc(base,'tools/list')).json()).result.tools.length,3);
+ assert.equal((await(await rpc(base,'tools/list')).json()).result.tools.length,4);
  assert.equal(network,0);
 });
 
@@ -272,4 +272,32 @@ test('old local database upgrades without clearing Siri settings, and APP settin
  assert.equal((await updateDialoguePreference({DB:db.DB,GEMINI_API_KEY:'mock-fake-key-00000',GEMINI_FREE_TIER_CONFIRMED:'true'},pref)).ok,true);
  db.close();db=createDB(path);
  assert.deepEqual(await readDialoguePreference({DB:db.DB}),pref);assert.deepEqual(await readSiriPreference({DB:db.DB}),siri);db.close();
+});
+
+test('owner version checks and verified release metadata are read-only outside owner session',async t=>{
+ const app='e'.repeat(64),repo='example-owner/solar-dialogue-demo',manifest={version:'1.4.0',build:5,download_url:'https://github.com/'+repo+'/releases/download/v1.4.0/SolarDialogue.ipa',sha256:'a'.repeat(64),size_bytes:123456,release_notes:'Synthetic release'};
+ let checks=0;
+ const base=await fixture(t,{SOLAR_DIALOGUE_TOKEN:app,SOLAR_APP_RELEASE_REPOSITORY:repo},async(url,init)=>{
+   checks++;assert.equal(url,'https://raw.githubusercontent.com/qjw951215-collab/Solar-Multi-Model-MCP/main/package.json');assert.equal(init.method,'GET');assert.equal(new Headers(init.headers).get('authorization'),null);return Response.json({name:'solar-multi-model-mcp',version:'9.9.9'});
+ });
+ const appAuth={authorization:'Bearer '+app,'content-type':'application/json'};
+ const post=(p,b,h=appAuth)=>fetch(base+p,{method:'POST',headers:h,body:JSON.stringify(b)});
+ const getStatus=async()=>(await(await post('/api/dialogue',{mode:'status'})).json()).app_update;
+ assert.equal(await getStatus(),null);assert.equal(checks,0);
+ assert.equal((await fetch(base+'/api/version?check=1',{headers:appAuth})).status,401);
+ assert.equal((await post('/api/app-release',{action:'save',confirmed:true,manifest})).status,401);
+ assert.equal(checks,0);
+ const login=await fetch(base+'/login',{method:'POST',body:new URLSearchParams({token}),redirect:'manual'}),cookie=login.headers.get('set-cookie').split(';')[0],owner={'content-type':'application/json',cookie,origin:base};
+ const local=await(await fetch(base+'/api/version',{headers:{cookie}})).json();assert.equal(local.source_check,'not_checked');assert.equal(local.app_release_configured,true);assert.equal(checks,0);
+ const latest=await(await fetch(base+'/api/version?check=1',{headers:{cookie}})).json();assert.equal(latest.source_version,'9.9.9');assert.equal(latest.update_available,true);assert.equal(checks,1);
+ const tool=async a=>JSON.parse((await(await rpc(base,'tools/call',{name:'solar_version_status',arguments:a})).json()).result.content[0].text);
+ assert.equal((await tool({})).source_check,'not_checked');assert.equal(checks,1);assert.equal((await tool({check_latest:true})).source_version,'9.9.9');assert.equal(checks,2);
+ const save={action:'save',confirmed:true,manifest};
+ assert.equal((await post('/api/app-release',save,{...owner,origin:'https://bad.invalid'})).status,403);
+ assert.equal((await post('/api/app-release',{...save,manifest:{...manifest,download_url:manifest.download_url+'?token=bad'}},owner)).status,400);
+ assert.equal((await post('/api/app-release',save,owner)).status,200);
+ assert.deepEqual(await getStatus(),manifest);assert.equal(checks,2);
+ assert.equal((await tool({})).app_update,undefined);
+ assert.equal((await post('/api/app-release',{action:'clear',confirmed:true})).status,401);
+ assert.equal((await post('/api/app-release',{action:'clear',confirmed:true},owner)).status,200);assert.equal(await getStatus(),null);assert.equal(checks,2);
 });

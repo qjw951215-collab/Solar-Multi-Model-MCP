@@ -68,7 +68,7 @@ npm run deploy
 
 按 [添加到 ChatGPT](CHATGPT.md) 配置自己的 HTTPS /mcp 地址及 OAuth。服务端支持 OAuth 2.1、PKCE、动态客户端注册和刷新令牌，绑定单一所有者；不信任客户端自称的身份头。
 
-先运行 `models_status({include_disabled:true})`（仅配置、无模型推理）、`tools/list`（3 个核心工具）。仅在明确授权后发起非敏感短测试，并在 /monitor 核对模型、耗时、Token、费用和实际成功/失败。测试失败不要换付费 API 或自动重试。网络、免费额度和上游可用性均可能改变。
+先运行 `models_status({include_disabled:true})`（仅配置、无模型推理）、`tools/list`（4 个核心工具，含版本检查）。仅在明确授权后发起非敏感短测试，并在 /monitor 核对模型、耗时、Token、费用和实际成功/失败。测试失败不要换付费 API 或自动重试。网络、免费额度和上游可用性均可能改变。
 
 ## 5. 版本更新，而不是重新部署
 
