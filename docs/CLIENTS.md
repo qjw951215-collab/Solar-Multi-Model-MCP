@@ -2,7 +2,15 @@
 
 SolarOS 是 MCP **服务端**，而 ChatGPT、Claude、Gemini CLI、Codex 等是可选择的 **客户端**。客户端本身的聊天模型与 SolarOS 调用的上游 API 模型是两回事，客户端套餐、使用额度及地区政策也独立于模型 API 计费。
 
-> **核对日期：2026-12-30。** 以下基于各客户端官方文档与 SolarOS 1.6 源码。维护实例的 ChatGPT/Siri 已实际使用；其他客户端仅确认官方协议能力或支持路径，尚未对每个客户端进行 SolarOS 端到端连接、OAuth 回调或真实推理测试。
+> **核对日期：2026-12-30。** 以下基于各客户端官方文档与 SolarOS 2.3 源码。维护实例的 ChatGPT/Siri 已实际使用；其他客户端仅确认官方协议能力或支持路径，尚未对每个客户端进行 SolarOS 端到端连接、OAuth 回调或真实推理测试。
+
+## 0. 优先让 AI 自动安装
+
+不要先手动配置客户端。打开 [README 的 AI 一键安装区](../README.md#ai-一键安装)，选择自己常用的 ChatGPT/Codex、Claude/Claude Code、Gemini/Gemini CLI、豆包普通免费版/工作版、DeepSeek、Copilot/Cursor/Grok Build 或 Cherry Studio，复制整段专用提示词给它。AI 应优先完成授权范围内的可执行动作，只在无浏览器/终端权限或需要本人登录、条款、账号授权、安全输入密钥时，停在准确的必要一步。
+
+[查看全部可直接复制的专用提示词](AI-PROMPTS.md)。无 AI 会员也能使用 [Cloudflare 官方一键部署按钮](https://deploy.workers.cloudflare.com/?url=https://github.com/qjw951215-collab/Solar-Multi-Model-MCP)。普通免费聊天可指导部署，不代表拥有外部账户自动操作权限，也不保证原聊天应用支持 MCP。已授权的兼容客户端才能继续连接服务；不调用模型推理验证、不购买额外额度、不共享任何真实密钥。
+
+以下是需要人工操作或排查时的参考，并非要求每个人自行完成全部步骤。
 
 ## 1. 先选部署方式
 
@@ -100,14 +108,16 @@ codex mcp login solar
 
 根据客户端官方文档调整配置文件格式；VS Code/Codex 的原生配置不一定使用上述 JSON。Node 24+、实际绝对路径、运行目录与本地服务应可达。不得将含真实凭证的文件提交仓库，尤其不要直接分享会保留 HTTP 请求头的导出 JSON。
 
-## 4. Siri 快捷指令（独立接口）
+## 4. XT 原生 iOS 与旧 Siri 快捷指令（独立接口）
+
+XT 1.6.1 使用自己的 `/api/dialogue` 与 `SOLAR_DIALOGUE_TOKEN`。连接后对 Siri 说「启用 XT」，Siri 等待输入时可继续追问。需自行合法签名安装，详见 [XT 连接指南](DIALOGUE.md)。它不是 MCP 客户端，亦不依赖手动创建快捷指令。
 
 Siri 通过 SolarOS 自己的 `/api/siri` 语音 API（独立 Secret），不是 Apple 系统内置 Siri 模型更换或 ChatGPT 扩展，也不是普通 MCP 客户端。维护实例已使用语音快捷指令，图像/PDF 与新环境需分别验证。详见 [Siri 指南](SIRI.md)。
 
 ## 5. 零推理连接验收
 
 1. 对自有服务检查 `/health`；所有者登录后检查 `/ready`。
-2. 在客户端添加服务器、授权连接后查看工具列表，默认应有 `models_status`、`ask_model`、`cross_check`。
+2. 在客户端添加服务器、授权连接后查看工具列表，默认应有 `models_status`、`ask_model`、`cross_check`、`model_workflow`；后台作业工具仅在明确启用时存在。
 3. 只调用 `models_status(include_disabled:true)`，核对配置与显示，不触发任何上游推理。
 4. 只有明确允许费用及隐私条件后，才对指定模型发送一次非敏感合成问题，核实实际返回及监控元数据。不要用模拟测试冒充模型实时可用。
 
