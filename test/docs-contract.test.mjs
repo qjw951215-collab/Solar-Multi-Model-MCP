@@ -33,7 +33,9 @@ test("SolarOS 2.2 public docs and web entry points have no retired native-client
  for(const path of ["ios","docs/IOS-USER-GUIDE.md","docs/ios-appearance-preview.jpg",".github/workflows/ios.yml"]){assert.equal(existsSync(new URL("../"+path,import.meta.url)),false,path);}
  const version=JSON.parse(read("package.json")).version;
  assert.equal(version,"2.2.0");assert.match(read("lib/gemini-mcp.mjs"),/name:"SolarOS",version:"2\.2\.0"/);
- for(const path of ["README.md","web/index.html","lib/web-login.mjs","web/solar.tsx"])assert.match(read(path),/SolarOS 2\.2/,path);
+ for(const path of ["README.md","web/index.html","lib/web-login.mjs"])assert.match(read(path),/SolarOS 2\.2/,path);
+ assert.match(read("web/solar.tsx"),/import \{version as releaseVersion\} from "\.\.\/package\.json"/);
+ assert.match(read("web/solar.tsx"),/<small>\{displayVersion\}<\/small>/);
  assert.match(read("README.md"),/iPhone Safari/);assert.match(read("README.md"),/Face ID/);assert.match(read("README.md"),/docs\/SIRI\.md/);
 });
 
