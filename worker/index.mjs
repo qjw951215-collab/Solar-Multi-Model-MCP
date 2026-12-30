@@ -7,6 +7,8 @@ import {appReleaseRepository,readAppUpdate,updateAppRelease} from "../lib/app-re
 import {updateDialoguePreference} from "../lib/dialogue-preferences.mjs";
 import {updateSiriPreference} from "../lib/siri-preferences.mjs";
 import {sfTestMessage,freeSF,paidSF} from "../lib/siliconflow.mjs";
+import {nativeOutput} from '../lib/output-policy.mjs';
+import {migratedActive} from '../lib/verified-providers.mjs';
 import {INTERNAL_PAID_DISPATCH} from "../lib/gemini-mcp.mjs";
 import {siriApi} from "../lib/siri-api.mjs";
 import {clientFamily} from '../lib/client-display.mjs';
@@ -135,21 +137,30 @@ const defaultHandler={async fetch(req,env,ctx){
    if(!['text','vision'].includes(mode)||mode==='vision'&&(f.get('consent')!=='yes'||ids.length!==1||ids[0]!=='claude_sonnet_56'))return respond('Invalid vision test or missing explicit consent',400);
    const requestFetch=(url,init={})=>fetch(url,{...init,signal:init.signal?AbortSignal.any([req.signal,init.signal]):req.signal});
    const result=mode==='vision'?await testAggregatorVision(env,tackle?'tacklekey':'aihubmix',requestFetch):await (tackle?testTackleModels:testHubModels)(env,ids,requestFetch);
-   const rows=(result.results??[]).map(x=>'<li>'+escape(x.model)+'：'+(x.ok?(mode==='vision'?'图片内容验证通过':'短答验证通过'):escape(x.error))+'；输入 '+escape(x.usage?.inputTokens??'未知')+'、输出 '+escape(x.usage?.outputTokens??'未知')+'</li>').join('');
+   const rows=(result.results??[]).map(x=>'<li>'+escape(x.model)+'：'+(x.ok?(mode==='vision'?'图片内容验证通过':'短答验证通过'):escape(x.error))+(Number.isInteger(x.httpStatus)?' · HTTP '+escape(x.httpStatus):'')+'；输入 '+escape(x.usage?.inputTokens??'未知')+'、输出 '+escape(x.usage?.outputTokens??'未知')+(Number.isSafeInteger(x.usage?.totalTokens)?'、总计 '+escape(x.usage.totalTokens):'')+'</li>').join('');
    return html(label+' 测试','<h1>'+label+' 同型号验证</h1><p>'+escape(result.ok?'本次通过 '+(result.results??[]).filter(x=>x.ok).length+' / '+(result.results??[]).length+(mode==='vision'?'。图片能力单独验证；不发送用户文件。':'。Claude 优先使用 TackleKey，AIHubMix 为备用。'):result.reason)+'</p><ul>'+rows+'</ul><a href="/setup">返回配置</a>',result.ok?200:400);
   }catch{return respond('Invalid or unavailable test',400)}
  }
  if(path==='/setup/sf-test'&&m==='POST'){
   if(!await session(req,env)||req.headers.get('Origin')!==url.origin)return respond('Forbidden',403);
-  const testForm=await form(req),model=testForm.get('model'),mode=testForm.get('test_mode')??'short';
-  if(!['short','normal'].includes(mode))return respond('Invalid test mode',400);
-  const cap=mode==='normal'?128:8,prompt=mode==='normal'?'Explain in two short sentences why the sky looks blue.':'Reply only OK';
+  const testForm=await form(req),model=testForm.get('model');
   if((env.SOLAR_PAID_ONLY==="true"||!Object.hasOwn(freeSF,model))&&!Object.hasOwn(paidSF,model))return respond('Invalid model',400);
-  const state=await loadProviderSettings(env);
-  const internal=withOwner(new Request(new URL('/mcp',req.url),{method:'POST',signal:req.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'ask_model',arguments:{model,prompt}}})}));
-  const result=await (await monitoredMcp(internal,{...state.env,INTERNAL_SMOKE_MAX_TOKENS:cap,[INTERNAL_PAID_DISPATCH]:Object.hasOwn(paidSF,model)},fetch,undefined,'solar',p=>ctx.waitUntil(p))).json();
-  const ok=!result.error&&result.result&&!result.result.isError;
-  return html('硅基流动测试','<h1>'+model+'</h1><p>'+(ok?'已收到有效模型响应':sfTestMessage(result))+'</p><a href="/setup">返回配置</a>');
+  const state=await loadProviderSettings(env),allowNative=nativeOutput(state.env);
+  const mode=testForm.get('test_mode')??(allowNative?'native':'short');
+  if(!['short','normal','native'].includes(mode)||mode==='native'&&!allowNative)return respond('Invalid test mode',400);
+  // A migrated free route is not a SiliconFlow test. Do not charge another
+  // provider or switch to another model from this exact owner diagnostic.
+  if(migratedActive(state.env,model))return html('硅基流动测试','<h1>'+escape(model)+'</h1><p>该型号当前已迁移至其他提供商，未调用 API。</p><a href="/setup">返回配置</a>',400);
+  const cap=mode==='native'?null:mode==='normal'?128:8,prompt=mode==='normal'?'Explain in two short sentences why the sky looks blue.':'Reply only OK';
+  const paid=Object.hasOwn(paidSF,model),pinned=mode==='native'&&paid?'paid:'+model:model;
+  const internal=withOwner(new Request(new URL('/mcp',req.url),{method:'POST',signal:req.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'ask_model',arguments:{model:pinned,provider:'siliconflow',prompt}}})}));
+  const result=await (await monitoredMcp(internal,{...state.env,...(cap===null?{}:{INTERNAL_SMOKE_MAX_TOKENS:cap}),[INTERNAL_PAID_DISPATCH]:paid},fetch,undefined,'solar',p=>ctx.waitUntil(p))).json();
+  let answer;try{if(!result.error&&!result.result?.isError)answer=JSON.parse(result.result?.content?.[0]?.text??'null')}catch{}
+  const exact=answer?.provider==='SiliconFlow'&&answer.model===(paid?paidSF[model][0]:freeSF[model]);
+  const ok=exact&&!answer.truncated&&typeof answer.answer==='string'&&!!answer.answer.trim();
+  const detail=ok?'已收到有效模型响应':exact&&answer.truncated?'输出已截断，未确认完整响应；未自动重试。':sfTestMessage(result);
+  const metered=answer?.usage?'；输入 '+escape(answer.usage.inputTokens??'未知')+'、输出 '+escape(answer.usage.outputTokens??'未知'):'';
+  return html('硅基流动测试','<h1>'+escape(model)+'</h1><p>'+escape(detail)+metered+'</p><a href="/setup">返回配置</a>');
  }
  if(path==='/setup/save'&&m==='POST'){
   if(!await session(req,env))return respond('Unauthorized',401);

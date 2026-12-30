@@ -326,6 +326,7 @@ try{
  assert.match(await(await r('/setup',{headers:{cookie:sess}})).text(),/128 Token/);
  assert.equal((await sfProbe('normal',{Origin:origin})).status,403);
  assert.equal((await sfProbe('unexpected')).status,400);
+ assert.equal((await sfProbe('native')).status,400);
  assert.equal(mockCalls,beforeSF);
  // Preseed only the mock D1 with a fresh 429; both modes must stop locally.
  await db.prepare("INSERT INTO route_health(route_id,consecutive_failures,last_status,last_error_code,cooldown_until,updated_at) VALUES('sf_glm',1,'rate_limited',429,?,?)").bind(Date.now()+600000,Date.now()).run();
@@ -415,17 +416,25 @@ try{
 
 // Separate paid Worker integration with the identical build, encrypted saved
 // provider records, real owner session/Origin checks and synthetic outbound.
-let visionCalls=0,visionRefusal=false;
+let visionCalls=0,visionRefusal=false,sfNativeTruncated=false;const sfNativeCalls=[];
 const paidMF=new Miniflare(convertV4MiniflareOptions({modules:true,scriptPath:'.worker-build/index.js',compatibilityDate:'2026-12-24',compatibilityFlags:['nodejs_compat'],kvNamespaces:['OAUTH_KV'],d1Databases:['DB'],
  bindings:{MCP_ACCESS_TOKEN:owner,SIRI_ACCESS_TOKEN:siriToken,MCP_SETTINGS_ENCRYPTION_KEY:randomBytes(32).toString('hex'),SOLAR_PAID_ONLY:'true',SOLAR_LOCAL_QUOTAS:'off',MCP_ENABLED_TIERS:'all'},
  outboundService:async req=>{
   if(req.method==='GET')return Response.json({}); // deferred official balance metadata, no inference
-  visionCalls++;const url=new URL(req.url),body=await req.json();assert.equal(url.hostname,'api.tacklekey.com');
+  const url=new URL(req.url),body=await req.json();
+  if(url.hostname==='api.siliconflow.cn'){
+   assert.equal(body.model,'zai-org/GLM-5.3');assert.equal(body.stream,true);
+   sfNativeCalls.push(body.max_tokens);
+   return Response.json({model:body.model,choices:[{message:{content:'OK'},finish_reason:sfNativeTruncated?'length':'stop'}],usage:{prompt_tokens:7,completion_tokens:3,total_tokens:10}});
+  }
+  visionCalls++;assert.equal(url.hostname,'api.tacklekey.com');
   assert.equal(body.model,'anthropic/claude-sonnet-5.6');
   if(visionRefusal)return new Response(null,{status:429});
   const media=Array.isArray(body.messages[0].content);
   if(media)assert.match(body.messages[0].content[1].image_url.url,/^data:image\/png;base64,/);
-  return Response.json({model:body.model,choices:[{message:{content:media?(body.max_tokens===1024?'RED BLUE':'synthetic image result'):'OK'},finish_reason:'stop'}]});
+  const admin=media&&body.messages[0].content[0].text.startsWith('Identify the dominant color');
+  if(admin)assert.equal(body.max_tokens,128000);
+  return Response.json({model:body.model,choices:[{message:{content:media?(admin?'RED BLUE':'synthetic image result'):'OK'},finish_reason:'stop'}]});
  },serviceBindings:{ASSETS:async()=>new Response('synthetic')}}));
 const paidR=(path,opts={})=>paidMF.dispatchFetch(origin+path,{redirect:'manual',...opts});
 const paidPost=(path,data,headers={})=>paidR(path,{method:'POST',body:new URLSearchParams(data),headers});
@@ -437,6 +446,20 @@ try{
  const login=await paidPost('/login',{token:owner},{Origin:origin}),cookie=login.headers.get('set-cookie').split(';')[0],auth={cookie,Origin:origin};
  const save=await paidPost('/setup/save',{provider:'tacklekey',action:'save',confirmed:'yes',key:'sk-synthetic-vision-worker-key',token:owner },auth);
  assert.match(save.headers.get('location'),/saved/);
+ const sfSave=await paidPost('/setup/save',{provider:'siliconflow',action:'save',confirmed:'yes',paid:'yes',key:'sk-synthetic-siliconflow-test-not-real',token:owner},auth);
+ assert.match(sfSave.headers.get('location'),/saved/);
+ assert.equal((await paidJson('/api/routes',{route_id:'sf_glm',enabled:true,confirm_tier:true},auth)).status,200);
+ const setup=await(await paidR('/setup',{headers:{cookie}})).text();
+ assert.match(setup,/SolarOS 2\.2 · 私人管理/);assert.match(setup,/value="native" selected/);
+ const nativeProbe=(mode)=>paidPost('/setup/sf-test',{model:'sf_glm',...(mode?{test_mode:mode}:{})},auth);
+ assert.match(await(await nativeProbe()).text(),/已收到有效模型响应/);
+ assert.deepEqual(sfNativeCalls,[undefined]);
+ assert.match(await(await nativeProbe('short')).text(),/已收到有效模型响应/);
+ assert.match(await(await nativeProbe('normal')).text(),/已收到有效模型响应/);
+ assert.deepEqual(sfNativeCalls,[undefined,8,128]);
+ sfNativeTruncated=true;
+ const partial=await(await nativeProbe('native')).text();assert.match(partial,/输出已截断/);assert.doesNotMatch(partial,/已收到有效模型响应/);
+ assert.deepEqual(sfNativeCalls,[undefined,8,128,undefined]);sfNativeTruncated=false;
  const route=await paidJson('/api/routes',{route_id:'claude_sonnet_56',enabled:true,confirm_tier:true},auth);assert.equal(route.status,200);
  const path='/setup/tackle-test',form={models:'claude_sonnet_56',test_mode:'vision',consent:'yes'};
  assert.equal((await paidPost(path,form,{Origin:origin})).status,403);

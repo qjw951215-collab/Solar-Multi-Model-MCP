@@ -1,3 +1,4 @@
+import releasePackage from '../package.json' with {type:'json'};
 import {claudeIds,isClaude} from '../lib/claude.mjs';
 import {hubModels,hubPaid} from '../lib/aihubmix.mjs';
 import {tackleModels} from '../lib/tacklekey.mjs';
@@ -5,6 +6,7 @@ import {nativeOutput} from '../lib/output-policy.mjs';
 import {freeSF,paidSF} from '../lib/siliconflow.mjs';
 import {brandUri,providerMark} from '../web/brand-marks.mjs';
 // No scripts, third-party fonts, trackers, or client-side credential storage.
+const displayVersion=releasePackage.version.split('.').slice(0,2).join('.');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const reasons={
  invalid_action:'无效操作。',confirm_restore:'请先确认恢复原部署密钥和原有启用状态。',
@@ -15,7 +17,8 @@ const reasons={
 export function settingsBody(providers,state,message=''){
  const editable=state.editable;
  const paidNote=state.env?.SOLAR_LOCAL_QUOTAS==="off"?"MCP 点名、Siri 付费备用和后台测试均无本地消费上限。":"MCP 点名付费无本地金额上限。后台测试与 Siri 备用共享每日 0.65 元、每月 20 元本地预算。";
- const probeNote=nativeOutput(state.env??{})?'每款只发送一次短问题，使用模型官方输出策略，不人为设置 128 Token 测试上限。':'每款发送一次 128 Token 上限短问题（TackleKey GLM 4.7 Flash 为 1024 Token）。';
+ const useNative=nativeOutput(state.env??{});
+ const probeNote=useNative?'每款只发送一次短问题，使用模型官方输出策略，不人为设置 128 Token 测试上限。':'每款发送一次 128 Token 上限短问题（TackleKey GLM 4.7 Flash 为 1024 Token）。';
  const renderCard=p=>{
   const detail=p.models.map(m=>'<span class="model '+(m.ready?'ready':'off')+'">'+esc(m.name)+'</span>').join('');
   const mark=brandUri(providerMark(p.id));
@@ -25,10 +28,13 @@ export function settingsBody(providers,state,message=''){
   const account=p.id==='cloudflare'?'<label>Account ID（留空不修改）<input name="account" type="text" autocomplete="off" maxlength="32" placeholder="32 位 Cloudflare Account ID"></label>':'';
   const restore=p.managed?'<div class="restore"><label class="check"><input type="checkbox" name="restore" value="yes"> 确认恢复原部署密钥和原启用状态</label><button name="action" value="restore" class="secondary" formnovalidate>恢复原部署配置</button></div>':'';
   const paid=p.id==='siliconflow'?'<label class="check"><input type="checkbox" name="paid" value="yes" '+(p.paid?'checked':'')+'> 启用 9 条按量付费线路。开启硅基流动优先时，自动选模、同款请求、交叉验证和 Siri 都可能产生费用。' + paidNote + '按标准价预留，实际扣费以硅基流动账单为准。</label>':'';
-  const probes=p.id==='siliconflow'&&p.enabled?'<details class="test-tools"><summary>模型连通性测试</summary><form method="post" action="/setup/sf-test"><p>每次仅发送一条测试，使用付费线路会产生费用。</p><label>测试长度 <select name="test_mode"><option value="short">8 Token（快速连通性）</option><option value="normal">128 Token（正常问答对照）</option></select></label>'+[...(p.paidOnly?[]:Object.keys(freeSF)),...(p.paid?Object.keys(paidSF):[])].map(id=>'<button name="model" value="'+id+'">测试 '+id+'</button>').join(' ')+'</form></details>':'';
+  const probes=p.id==='siliconflow'&&p.enabled?'<details class="test-tools"><summary>模型连通性测试</summary><form method="post" action="/setup/sf-test"><p>每次仅发送一条测试，使用付费线路会产生费用。</p><label>测试长度 <select name="test_mode">'+(useNative?'<option value="native" selected>模型原生输出（默认）</option>':'')+'<option value="short">8 Token（主动选择低成本试探）</option><option value="normal">128 Token（主动选择短问答）</option></select></label>'+[...(p.paidOnly?[]:Object.keys(freeSF)),...(p.paid?Object.keys(paidSF):[])].map(id=>'<button name="model" value="'+id+'">测试 '+id+'</button>').join(' ')+'</form></details>':'';
   const agg=p.id==='tacklekey'?{label:'TackleKey',models:tackleModels,path:'/setup/tackle-test'}:p.id==='aihubmix'?{label:'AIHubMix',models:p.paidOnly?Object.fromEntries(Object.entries(hubModels).filter(([id])=>hubPaid(id))):hubModels,path:'/setup/aihub-test'}:null;
-  const visionProbe=agg&&p.paidOnly&&p.managed&&p.verified?.includes('claude_sonnet_56')?'<form method="post" action="'+agg.path+'"><p>Claude Sonnet 5.6 图片能力：'+(p.visionVerified?'已单独验证':'尚未验证')+'。仅发送固定合成双色图片一次（1024 Token 上限），可能扣费；不发送用户图片。</p><input type="hidden" name="models" value="claude_sonnet_56"><input type="hidden" name="test_mode" value="vision"><button name="consent" value="yes">同意付费 · 测试 Sonnet 图片</button></form>':'';
-  const hubProbes=agg&&p.enabled?'<details class="test-tools" open><summary>'+agg.label+' 同型号测试与迁移</summary><form method="post" action="'+agg.path+'"><p>'+probeNote+' 付费型号可能扣费。仅验证相同型号的调用权限。已验证 '+(p.verified?.length??0)+'/'+Object.keys(agg.models).length+'</p>'+'<button name="models" value="'+claudeIds.join(',')+'">测试 Claude 四款 · '+agg.label+'</button>'+claudeIds.map(id=>'<button name="models" value="'+id+'">单测 '+esc(agg.models[id])+'</button>').join('')+Object.keys(agg.models).filter(id=>!isClaude(id)).reduce((groups,id,i)=>{if(i%3===0)groups.push([]);groups.at(-1).push(id);return groups},[]).map((ids,i)=>'<button name="models" value="'+esc(ids.join(','))+'">测试第 '+(i+1)+' 组 · '+ids.map(id=>esc(agg.models[id])).join(' / ')+'</button>').join('')+'</form>'+visionProbe+'</details>':'';
+  const visionProbe=agg&&p.paidOnly&&p.managed&&p.verified?.includes('claude_sonnet_56')?'<form method="post" action="'+agg.path+'"><p>Claude Sonnet 5.6 图片能力：'+(p.visionVerified?'已单独验证':'尚未验证')+'。仅发送固定合成双色图片一次（'+(useNative?'模型原生输出策略':'1024 Token 上限')+'），可能扣费；不发送用户图片。</p><input type="hidden" name="models" value="claude_sonnet_56"><input type="hidden" name="test_mode" value="vision"><button name="consent" value="yes">同意付费 · 测试 Sonnet 图片</button></form>':'';
+  // Single-model submitters are explicit: the existing owner-only POST endpoint
+  // receives only this button value, so already healthy siblings are never tested.
+  const pendingSingles=agg?Object.keys(agg.models).filter(id=>!isClaude(id)&&!(p.verified??[]).includes(id)).map(id=>'<button name="models" value="'+esc(id)+'">单测 '+esc(agg.models[id])+'</button>').join(''):'';
+  const hubProbes=agg&&p.enabled?'<details class="test-tools" open><summary>'+agg.label+' 同型号测试与迁移</summary><form method="post" action="'+agg.path+'"><p>'+probeNote+' 付费型号可能扣费。仅验证相同型号的调用权限。已验证 '+(p.verified?.length??0)+'/'+Object.keys(agg.models).length+'</p>'+(pendingSingles?'<p>待验证型号：每个单测按钮只调用当前型号一次。</p>'+pendingSingles:'')+'<p>下方为批量组，会分别调用组内所有型号（可能含已验证型号）。</p>'+'<button name="models" value="'+claudeIds.join(',')+'">测试 Claude 四款 · '+agg.label+'</button>'+claudeIds.map(id=>'<button name="models" value="'+id+'">单测 '+esc(agg.models[id])+'</button>').join('')+Object.keys(agg.models).filter(id=>!isClaude(id)).reduce((groups,id,i)=>{if(i%3===0)groups.push([]);groups.at(-1).push(id);return groups},[]).map((ids,i)=>'<button name="models" value="'+esc(ids.join(','))+'">测试第 '+(i+1)+' 组 · '+ids.map(id=>esc(agg.models[id])).join(' / ')+'</button>').join('')+'</form>'+visionProbe+'</details>':'';
   const form=editable?'<form method="post" action="/setup/save" autocomplete="off" class="edit"><input type="hidden" name="provider" value="'+esc(p.id)+'">'+
     '<label>新 API Key（留空保留当前密钥）<input name="key" type="password" autocomplete="new-password" spellcheck="false" autocapitalize="none" maxlength="512" placeholder="只填写新密钥"></label>'+account+
     '<p class="rule">'+esc(p.rule)+'</p><label class="check"><input type="checkbox" name="confirmed" value="yes"> 我已核实上述授权及计费条件</label>'+nvidia+paid+
@@ -73,7 +79,7 @@ export function settingsBody(providers,state,message=''){
  .success,.alert{border:1px solid var(--line);background:var(--panel);border-radius:var(--control-radius);padding:12px;color:var(--green)}.alert{color:var(--red)}
  @media(max-width:370px){body{padding-inline:12px}header h1{font-size:24px}summary{padding:10px;gap:7px}.badge{padding:4px;font-size:11px}.row strong{font-size:22px}}
  </style>
- <header><div><small>SolarOS 1.6 · 私人管理</small><h1>API 密钥管理</h1></div><a class="topnav" href="/monitor">返回监控</a></header>
+ <header><div><small>SolarOS ${esc(displayVersion)} · 私人管理</small><h1>API 密钥管理</h1></div><a class="topnav" href="/monitor">返回监控</a></header>
  ${message?'<p class="'+(message==='saved'?'success':'alert')+'">'+esc(message==='saved'?'操作已保存。模型配置已更新。':reasons[message]||'操作未完成，请重试。')+'</p>':''}
  ${state.error==='storage_unavailable'?'<p class="alert">加密存储异常，所有模型已安全停用。请检查 Worker 密钥和数据库。</p>':state.error==='provider_corrupt'?'<p class="alert">部分提供商加密配置损坏，已隔离该提供商；其他已验证配置仍可使用。请为损坏提供商重新录入密钥。</p>':''}
  <section class="hero"><div class="row"><div><strong>${visible.length}</strong><small>当前提供商</small></div><div><strong>${active}/${visible.length}</strong><small>已启用</small></div><div><strong>${models}/${providers.reduce((n,p)=>n+p.models.length,0)}</strong><small>已确认配置</small></div></div><p>每家提供商共享一套 API Key。单个模型启停请返回监控「模型」页。密钥只写不读，网页不会回显；新密钥在服务器端加密保存。每次修改都需要你的访问口令。${state.env?.SOLAR_PAID_ONLY==='true'?'仅使用付费接口，不回退到免费模型。':'免费条件需由所有者核实；未勾选付费授权时不会启用付费模型。'}</p></section>

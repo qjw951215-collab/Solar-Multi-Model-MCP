@@ -234,13 +234,17 @@ export async function testAggregatorVision(env,provider,fetcher=fetch){
  if(!a||env.SOLAR_PAID_ONLY!=='true')return {ok:false,reason:'invalid_test'};
  const state=await loadProviderSettings(env),record=state.settings[provider];
  if(!state.editable||!a.configured(state.env)||!record?.value?.key||!state.env[a.verified]?.includes(id))return {ok:false,reason:'text_verification_required'};
- const key=state.env[a.key];
- const result=await a.chat({id,key,prompt:visionQuestion,media:imageFixture,maxTokens:1024,fetcher});
- const ok=!result.error&&matchesVisionAnswer(result.answer);
+ const key=state.env[a.key],native=nativeOutput(state.env),maxTokens=aggregatorOutputTokens(state.env,id,1024);
+ const result=await a.chat({id,key,prompt:visionQuestion,media:imageFixture,maxTokens,native,completionMetadata:true,fetcher});
+ const incomplete=!!result.truncated||/SOLAR_DIAGNOSTIC=(?:OUTPUT_LIMIT|OUTPUT_TRUNCATED)$/.test(result.error??'');
+ const unknown=/SOLAR_DIAGNOSTIC=(?:NETWORK|TIMEOUT|STREAM_INCOMPLETE|STREAM_SIZE_LIMIT)$/.test(result.error??'');
+ const ok=!incomplete&&!unknown&&!result.error&&matchesVisionAnswer(result.answer);
+ const outcome=ok?'verified':incomplete?'truncated':unknown?'unknown':'failed';
  const fresh=await loadProviderSettings(env),current=fresh.settings[provider];
  if(!a.configured(fresh.env)||fresh.env[a.key]!==key||!current||!fresh.env[a.verified]?.includes(id))return {ok:false,reason:'settings_changed'};
- const value={...current.value,visionVerified:ok},sealed=await seal(env,provider,value);
+ const visionVerified=ok||(incomplete||unknown)&&current.value.visionVerified===true;
+ const value={...current.value,visionVerified},sealed=await seal(env,provider,value);
  const saved=await env.DB.prepare('UPDATE solar_provider_settings SET iv=?,ciphertext=?,updated_at=? WHERE provider=? AND updated_at=?').bind(sealed.iv,sealed.ciphertext,Date.now(),provider,current.updatedAt).run();
  if(Number(saved.meta?.changes??saved.changes??0)!==1)return {ok:false,reason:'settings_changed'};
- return {ok:true,visionVerified:ok,results:[{id,model:a.models[id],ok,usage:result.usage??null,httpStatus:result.httpStatus,error:ok?null:result.error??'图片内容未通过校验'}]};
+ return {ok:true,visionVerified,results:[{id,model:a.models[id],ok,outcome,usage:result.usage??null,httpStatus:result.httpStatus,error:ok?null:unknown?'本次结果未知，未确认图片能力；未自动重试。':incomplete?'输出被截断，未确认图片能力；未自动重试。':result.error??'图片内容未通过校验'}]};
 }
