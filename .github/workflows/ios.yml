@@ -1,0 +1,96 @@
+name: Native iOS verification
+on:
+  push:
+    branches: [main]
+    paths: ['ios/**', '.github/workflows/ios.yml']
+  pull_request:
+    paths: ['ios/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: solar-dialogue-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: macos-26
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify deterministic project
+        run: |
+          python3 tools/generate-project.py
+          git diff --exit-code -- SolarDialogue.xcodeproj
+          python3 tools/check-source.py
+      - name: Core tests, mock transport only
+        run: swift test
+      - name: Fetch pinned shared static voice runtime and notices
+        run: bash tools/fetch-voice-runtime.sh
+      - name: Compile unsigned simulator and device app
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -project SolarDialogue.xcodeproj -scheme SolarDialogue -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build/simulator CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build
+          xcodebuild -project SolarDialogue.xcodeproj -scheme SolarDialogue -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/device CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Native simulator UI launch, input and system appearance
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/preview
+          xcrun simctl list devices available -j > build/preview/devices.json
+          udid=$(python3 -c 'import json;d=json.load(open("build/preview/devices.json"))["devices"];print(next(v["udid"] for k,vs in sorted(d.items(),reverse=True) for v in vs if v["isAvailable"] and "iPhone" in v["name"]))')
+          xcrun simctl boot "$udid" || true
+          xcrun simctl bootstatus "$udid" -b
+          python3 tools/download-voice-fixtures.py build/voice-models
+          xcrun simctl install "$udid" build/simulator/Build/Products/Debug-iphonesimulator/SolarDialogue.app
+          container=$(xcrun simctl get_app_container "$udid" org.solar.dialogue data)
+          mkdir -p "$container/Library/Application Support/SolarVoicePacks"
+          cp -R build/voice-models/. "$container/Library/Application Support/SolarVoicePacks/"
+          # XCUITest opens a real native chat, checks no fresh-launch modal, types
+          # into the system input and intentionally does not send an inference.
+          xcodebuild -project SolarDialogue.xcodeproj -scheme SolarDialogue -configuration Debug -destination "platform=iOS Simulator,id=$udid" -derivedDataPath build/ui -resultBundlePath build/ui/SolarUI.xcresult -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- test
+          mkdir -p build/preview/interaction
+          xcrun xcresulttool export attachments --path build/ui/SolarUI.xcresult --output-path build/preview/interaction
+          xcrun simctl terminate "$udid" org.solar.dialogue || true
+          xcrun simctl install "$udid" build/ui/Build/Products/Debug-iphonesimulator/SolarDialogue.app
+          xcrun simctl ui "$udid" appearance light
+          xcrun simctl launch "$udid" org.solar.dialogue
+          sleep 3
+          xcrun simctl io "$udid" screenshot build/preview/light.png
+          xcrun simctl ui "$udid" appearance dark
+          sleep 2
+          xcrun simctl io "$udid" screenshot build/preview/dark.png
+          test "$(shasum -a 256 build/preview/light.png | cut -d' ' -f1)" != "$(shasum -a 256 build/preview/dark.png | cut -d' ' -f1)"
+          xcrun simctl terminate "$udid" org.solar.dialogue
+          xcrun simctl shutdown "$udid" || true
+      - name: Package and verify unsigned IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/ipa/Payload
+          cp -R build/device/Build/Products/Release-iphoneos/SolarDialogue.app build/ipa/Payload/
+          test -s build/ipa/Payload/SolarDialogue.app/SolarDialogue
+          test -s build/ipa/Payload/SolarDialogue.app/Info.plist
+          test ! -e build/ipa/Payload/SolarDialogue.app/embedded.mobileprovision
+          plutil -p build/ipa/Payload/SolarDialogue.app/Info.plist
+          cd build/ipa
+          zip -qry SolarDialogue-unsigned.ipa Payload
+          unzip -tq SolarDialogue-unsigned.ipa
+          shasum -a 256 SolarDialogue-unsigned.ipa > SolarDialogue-unsigned.ipa.sha256
+          shasum -a 256 -c SolarDialogue-unsigned.ipa.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SolarDialogue-unsigned
+          path: |
+            ios/build/ipa/SolarDialogue-unsigned.ipa
+            ios/build/ipa/SolarDialogue-unsigned.ipa.sha256
+            ios/build/preview/light.png
+            ios/build/preview/dark.png
+            ios/build/preview/interaction/
+          retention-days: 7

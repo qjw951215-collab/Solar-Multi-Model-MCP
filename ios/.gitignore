@@ -1,0 +1,13 @@
+.build/
+build/
+DerivedData/
+*.ipa
+*.xcuserstate
+xcuserdata/
+.DS_Store
+.env
+
+Vendor/
+App/VoiceLicenses/Apache-2.0.txt
+App/VoiceLicenses/ONNXRuntime-LICENSE.txt
+App/VoiceLicenses/ONNXRuntime-ThirdPartyNotices.txt

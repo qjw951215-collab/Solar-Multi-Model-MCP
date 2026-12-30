@@ -1,0 +1,5 @@
+# Third-party materials and licenses
+
+Solar iOS source belongs to the project's [MIT license](../LICENSE), except for third-party components under their respective terms. The native `BreezeVoiceBridge.cpp` is a C++ adaptation of the published [BreezyVoice ONNX example pipeline](https://huggingface.co/gnehs/BreezyVoice-ONNX/tree/ad76c6f99b9fe151545c37305082aa8aa1e40dea/example), by gnehs, under [Apache-2.0](LICENSES/Apache-2.0.txt). It is modified for the iOS C++ runtime, local model loading, cancellation, and performance. Original BreezyVoice model by MediaTek Research. See [model credits and pinned revisions](App/VoiceLicenses/Models.txt).
+
+The distributed unsigned IPA includes the model credits, Sherpa-ONNX Apache license, ONNX Runtime MIT license and runtime third-party notices. The pinned runtime fetch script retrieves and verifies these notices for source builds. Model weights are **not** in the IPA or repository. On-device user-selected model downloads remain subject to model license terms.

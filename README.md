@@ -11,7 +11,7 @@ Self-hosted Model Context Protocol gateway · 57 model routes in the base regist
 [![CI](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/actions/workflows/ci.yml/badge.svg)](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-[立即部署](#三步自助部署) · [支持的 AI 客户端](#支持的-ai-客户端) · [模型目录](docs/MODELS.md) · [使用指南](#使用指南) · [English](#english)
+[立即部署](#三步自助部署) · [iPhone 客户端](#solar-原生-ios-客户端) · [支持的 AI 客户端](#支持的-ai-客户端) · [模型目录](docs/MODELS.md) · [使用指南](#使用指南) · [English](#english)
 
 </div>
 
@@ -54,6 +54,18 @@ SolarOS 是标准 MCP 服务，不是新的聊天模型。**下面是连接 MCP 
 
 [完整兼容性与各客户端官方操作指南](docs/CLIENTS.md) · [ChatGPT 接入教程](docs/CHATGPT.md) · [豆包工作教程](docs/DOUBAO-DESKTOP.md)
 
+## Solar 原生 iOS 客户端
+
+**Solar 1.5.0** 是配套的原生 SwiftUI iPhone App（iOS 17+），支持独立多模型对话、本机历史、图片及短文件分析、可选自然离线朗读，不依赖 Siri 快捷指令。已由项目维护者在实体 iPhone 测试使用。
+
+[下载 Solar 1.5.0 安装包（未签名 IPA）](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/tag/solar-ios-v1.5.0) · [连接教程](docs/DIALOGUE.md) · [完整 iOS 源码与构建说明](ios/README.md)
+
+1. 先按上方教程部署自己的 SolarOS 服务并配置自己的模型 API。
+2. 用合法的自有签名方式安装 IPA，或在 Mac 上使用 Xcode 从源码构建。升级时使用原团队/证书及 Bundle ID，覆盖安装，避免卸载导致数据丢失。
+3. 在 App 内输入自己服务的完整 HTTPS `/api/dialogue` 地址与独立 APP 口令。不使用维护者的服务器、API 密钥或额度。
+
+模型语音数据按需下载，可离线推理，不消耗 TTS API 额度；AI 文本与媒体问答仍由自有服务器按实际供应商计费。下载后请核对发行版提供的 SHA-256。
+
 ## 为什么使用 SolarOS？
 
 | 一处管理 | 灵活调度 |
@@ -78,6 +90,7 @@ SolarOS 是标准 MCP 服务，不是新的聊天模型。**下面是连接 MCP 
 | API 密钥设置 | `https://YOUR-WORKER/setup` |
 | AI 客户端 MCP | `https://YOUR-WORKER/mcp` |
 | 可选 Siri 快捷指令 | `https://YOUR-WORKER/api/siri` |
+| Solar 原生客户端 | `https://YOUR-WORKER/api/dialogue` |
 
 本地部署默认仅监听 `127.0.0.1:8787`，供兼容客户端使用 HTTP Bearer 或 stdio。详见 [本地部署](docs/LOCAL.md)。
 
@@ -114,6 +127,7 @@ SolarOS 是标准 MCP 服务，不是新的聊天模型。**下面是连接 MCP 
 | [本地 Node / Docker](docs/LOCAL.md) | [稳定性架构](docs/STABILITY.md) |
 | [Siri 快捷指令](docs/SIRI.md) | [统一视觉规范](docs/SOLAR-UI-V1.md) |
 | [AI 辅助部署提示词](docs/AI-PROMPTS.md) | [安全政策](SECURITY.md) |
+| [Solar iOS 使用指南](docs/DIALOGUE.md) | [iOS 开发与构建](ios/README.md) |
 
 **当前源码版本 SolarOS 1.9 / 1.9.0**。升级时保留原域名、访问口令、加密密钥、数据库与 API 设置，只应用缺失迁移。[版本变更](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/commits/main/) · [MIT License](LICENSE)
 
@@ -141,5 +155,7 @@ SolarOS 的源码与核心功能始终开放。如果它为你节省了时间、
 **SolarOS 1.9** is a self-hosted BYOK MCP gateway, with 57 model routes in its base registry and an optional 43-route paid consolidation profile. Deploy your own Cloudflare Worker or local Node/Docker instance; use your own API accounts and credentials. The dashboard supports real call telemetry, model routing, balances and optional Siri shortcuts. No shared endpoint, automatic top-ups or paid inference by default.
 
 Deploy with Cloudflare without an AI subscription. Connecting an AI client may require separate plan permissions; protocol compatibility is not an end-to-end test result.
+
+**Solar iOS 1.5.0** is a native SwiftUI companion (iOS 17+), independent of Siri Shortcuts. [Unsigned IPA](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/tag/solar-ios-v1.5.0) · [iOS source and build guide](ios/README.md) · [Self-hosted connection](docs/DIALOGUE.md). Use your own server, API accounts, and separate app credential. Offline TTS is optional; inference may incur provider charges.
 
 [Deployment](docs/CLOUDFLARE.md) · [Compatible AI clients](docs/CLIENTS.md) · [Models](docs/MODELS.md) · [Security](SECURITY.md) · [MIT](LICENSE)

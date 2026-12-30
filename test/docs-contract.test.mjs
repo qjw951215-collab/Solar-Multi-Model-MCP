@@ -27,10 +27,13 @@ test("package and lockfile version agree",()=>{
  assert.equal(lock.version,p.version);assert.equal(lock.packages[""].version,p.version);
 });
 
-test("SolarOS 1.9 public docs and web entry points have no retired native-client references",()=>{
+test("SolarOS 1.9 public docs expose only the current native client; old deployment client stays removed",()=>{
  const paths=["README.md","SECURITY.md",...readdirSync(new URL("../docs/",import.meta.url),{recursive:true}).filter(x=>x.endsWith(".md")).map(x=>"docs/"+x)];
- for(const path of paths){const text=read(path);assert.doesNotMatch(text,/IOS-USER-GUIDE|ios-appearance-preview|ios-auto-deploy|ios-v2\.2-development|\.ipa(?:\b|\.)|Solar iOS App|Solar iPhone App|iOS Developer Preview/i,path);}
- for(const path of ["ios","docs/IOS-USER-GUIDE.md","docs/ios-appearance-preview.jpg",".github/workflows/ios.yml"]){assert.equal(existsSync(new URL("../"+path,import.meta.url)),false,path);}
+ for(const path of paths){const text=read(path);assert.doesNotMatch(text,/IOS-USER-GUIDE|ios-appearance-preview|ios-auto-deploy|ios-v2\.2-development|Solar iOS App|Solar iPhone App|iOS Developer Preview/i,path);}
+ for(const path of ["docs/IOS-USER-GUIDE.md","docs/ios-appearance-preview.jpg"]){assert.equal(existsSync(new URL("../"+path,import.meta.url)),false,path);}
+ for(const path of ["ios/README.md","ios/SolarDialogue.xcodeproj/project.pbxproj",".github/workflows/ios.yml"]) assert.ok(existsSync(new URL("../"+path,import.meta.url)),path);
+ assert.match(read("README.md"),/releases\/tag\/solar-ios-v1\.5\.0/);
+ assert.match(read("docs/DIALOGUE.md"),/YOUR-WORKER\.workers\.dev\/api\/dialogue/);
  const version=JSON.parse(read("package.json")).version;
  assert.equal(version,"1.9.0");assert.match(read("lib/gemini-mcp.mjs"),/name:"SolarOS",version:"1\.9\.0"/);
  for(const path of ["README.md","web/index.html","lib/web-login.mjs","web/solar.tsx"])assert.match(read(path),/SolarOS 1\.9/,path);
