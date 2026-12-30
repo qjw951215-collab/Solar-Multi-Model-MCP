@@ -34,8 +34,8 @@ export function mergeMonitorSnapshot(previous,next){
  const historyBase=partial?previous.events:stale?previous.events:next.events;
  const events=stableEventList(previous?.events,mergeEvents(historyBase,partial?next.events:stale?next.events:[],history?160:40));
  const latest=stableEventList(previous?.latest,mergeLatest(partial||stale?previous?.latest??[]:[],incoming,models));
- if(partial)return {...previous,events,latest,activeEvents,recentCompleted,lastClient,serverTime:Math.max(previous.serverTime,next.serverTime)};
- return {...(stale?previous:next),historyIncluded:history,events,latest,activeEvents,recentCompleted,lastClient,serverTime:Math.max(previous?.serverTime??0,next.serverTime)};
+ if(partial)return {...previous,liveHealthRevision:stale?previous.liveHealthRevision:next.healthRevision??previous.liveHealthRevision,events,latest,activeEvents,recentCompleted,lastClient,serverTime:Math.max(previous.serverTime,next.serverTime)};
+ return {...(stale?previous:next),liveHealthRevision:stale?previous.liveHealthRevision:next.healthRevision,historyIncluded:history,events,latest,activeEvents,recentCompleted,lastClient,serverTime:Math.max(previous?.serverTime??0,next.serverTime)};
 }
 export function observedActive(snapshot){
  if(!snapshot)return [];
@@ -62,8 +62,12 @@ export const liveInterval=hot=>hot?1800:4000;
 
 // Fast tab switches reuse the in-memory snapshot; history remains a separate full
 // fetch. Live tabs still observe short real calls at the established cadence.
+// A live observation can invalidate the cached authoritative model state.
+export function monitorNeedsSummary(snapshot){
+ return typeof snapshot?.healthRevision==="string"&&typeof snapshot.liveHealthRevision==="string"&&snapshot.healthRevision!==snapshot.liveHealthRevision;
+}
 export function pollMode(snapshot,view,age,liveTab){
- if(!snapshot||age>=summaryInterval||view==="history"&&snapshot.historyIncluded!==true)return "summary";
+ if(!snapshot||monitorNeedsSummary(snapshot)||age>=summaryInterval||view==="history"&&snapshot.historyIncluded!==true)return "summary";
  return liveTab?"live":"idle";
 }
 export const QUOTA_INTERVAL=120000;
