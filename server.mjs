@@ -16,7 +16,7 @@ import {updateRouteBudget} from "./lib/route-budgets.mjs";
 import {updateRoutePreference,updatePanelPreference} from './lib/route-preferences.mjs';
 import {validAccessToken} from './lib/config-schema.mjs';
 import {siriApi,siriAuthorized,dialogueConfigured,dialogueAuthorized} from './lib/siri-api.mjs';
-import {MAX_SIRI_BODY} from './lib/siri-media.mjs';
+import {maxSiriBody,maxMcpBody,RequestBodyError} from './lib/request-limits.mjs';
 import {createDB} from './lib/sqlite.mjs';
 const localFile=(path)=>fileURLToPath(new URL(path,import.meta.url));
 function same(a,b){const x=Buffer.from(a||''),y=Buffer.from(b||'');return x.length===y.length&&timingSafeEqual(x,y)}
@@ -25,7 +25,12 @@ function html(title,body){return '<!doctype html><html lang="zh-CN"><meta charse
 const login=renderLoginPage({rememberDays:1,allowRemember:false});
 const setup=html('模型配置','<h1>Solar MCP · 模型配置</h1><p><a href="/monitor">返回太阳系监控</a></p><p>在你自己的服务器 .env 或 Secret 管理器中设置 API Key。网页不会显示、接收或存储模型密钥。</p><pre>GEMINI_API_KEY / GEMINI_FREE_TIER_CONFIRMED\nARK_API_KEY / ARK_FREE_ONLY_CONFIRMED\nOPENROUTER_API_KEY / OPENROUTER_EXPANDED_FREE_CONFIRMED\nAMD_API_KEY / AMD_FREE_TIER_CONFIRMED\nNVIDIA_TRIAL_TERMS_CONFIRMED\nNVIDIA_API_KEY / NVIDIA_DIRECT_FREE_CONFIRMED\nZAI_API_KEY / ZAI_FREE_TIER_CONFIRMED\nGROQ_API_KEY / GROQ_FREE_TIER_CONFIRMED\nCLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN / CLOUDFLARE_FREE_TIER_CONFIRMED</pre><p>确认各提供商免费额度后再启用；重启服务。OpenRouter 必须使用 0 美元限额。调用 models_status 查看配置，默认只启用 stable 路由；设置 MCP_ENABLED_TIERS=all 才允许所有分级。</p><form method="post" action="/logout"><button>退出登录</button></form>');
 const assets={'/app.js':['dist/app.js','text/javascript; charset=utf-8'],'/app.css':['dist/app.css','text/css; charset=utf-8']};
-async function bodyOf(req,limit=65536){let size=0;const chunks=[];for await(const c of req){size+=c.length;if(size>limit)throw Error('body too large');chunks.push(c)}return Buffer.concat(chunks)}
+async function bodyOf(req,limit=65536){
+ if(Number(req.headers["content-length"]||0)>limit){req.resume();throw new RequestBodyError("BODY_TOO_LARGE")}
+ let size=0;const chunks=[];
+ for await(const c of req.iterator({destroyOnReturn:false})){size+=c.length;if(size>limit){req.resume();throw new RequestBodyError("BODY_TOO_LARGE")}chunks.push(c)}
+ return Buffer.concat(chunks,size)
+}
 const paidSetup=html('付费模型配置','<h1>Solar MCP · 付费接口</h1><p>仅使用硅基流动、TackleKey 和 AIHubMix。密钥在本地环境或密钥管理器中配置。使用逗号分隔已验证的路由编号，不要填写密钥到网页。</p><pre>SILICONFLOW_API_KEY / SILICONFLOW_PAID_CONFIRMED / SILICONFLOW_FREE_CONFIRMED（兼容开关）<br>TACKLEKEY_API_KEY / TACKLEKEY_CONFIRMED / TACKLEKEY_VERIFIED_IDS<br>AIHUBMIX_API_KEY / AIHUBMIX_CONFIRMED / AIHUBMIX_VERIFIED_IDS</pre><a href="/monitor">返回监控</a>');
 export function makeServer(config=process.env,{fetcher=fetch,DB:providedDB}={}){
  const token=config.MCP_ACCESS_TOKEN?.trim();
@@ -43,6 +48,8 @@ export function makeServer(config=process.env,{fetcher=fetch,DB:providedDB}={}){
   return !rest.length&&/^\d{13}$/.test(exp)&&Number(exp)>now&&Number(exp)<=now+ttl&&/^[0-9a-f]{64}$/.test(sig??'')&&same(sig,sign(exp));
  };
  const server=createServer(async(req,res)=>{
+ const client=new AbortController();
+ res.once("close",()=>{if(!res.writableFinished)client.abort()});
  const respond=(status,body='',extra={})=>{res.writeHead(status,{...headers,...extra});res.end(body)};
  try {
    const url=new URL(req.url,'http://localhost'),path=url.pathname;
@@ -76,12 +83,12 @@ export function makeServer(config=process.env,{fetcher=fetch,DB:providedDB}={}){
    if(path==='/api/siri'||path==='/api/dialogue'){
      const dialogue=path==='/api/dialogue';
      const failed=(status,reply)=>respond(status,JSON.stringify({ok:false,reply,...(dialogue?{client:'Solar Dialogue'}:{})}),{'Content-Type':'application/json'});
-     const toRequest=(bytes)=>new Request('http://localhost'+path,{method:method,headers:{'content-type':String(req.headers['content-type']||''),authorization:String(req.headers.authorization||'')},...(bytes?{body:bytes}:{})});
+     const toRequest=(bytes)=>new Request('http://localhost'+path,{method:method,signal:client.signal,headers:{'content-type':String(req.headers['content-type']||''),authorization:String(req.headers.authorization||''),...(typeof req.headers['x-solar-dialogue-protocol']==='string'?{'x-solar-dialogue-protocol':req.headers['x-solar-dialogue-protocol']}:{})},...(bytes?{body:bytes}:{})});
      if(!sameOrigin())return dialogue?failed(403,'请求来源不允许。'):respond(403,'Forbidden');
      if(method!=='POST')return dialogue?failed(405,'请使用 POST。'):respond(405,'POST required',{Allow:'POST'});
      if(dialogue&&!await dialogueConfigured(env))return failed(503,'Solar 对话尚未启用。');
      if(!await (dialogue?dialogueAuthorized:siriAuthorized)(toRequest(),env))return failed(401,dialogue?'Solar 对话访问口令无效。':'Jarvis 访问口令无效。');
-     let bytes;try{bytes=await bodyOf(req,MAX_SIRI_BODY)}catch{return failed(413,'请求过长。')}
+     let bytes;try{bytes=await bodyOf(req,maxSiriBody(env))}catch{return failed(413,'请求过长。')}
      const result=await siriApi(toRequest(bytes),env,{dialogue,fetcher,owner:'local-owner',defer:p=>void p.catch(()=>{})});
      return respond(result.status,Buffer.from(await result.arrayBuffer()),{'Content-Type':'application/json'});
    }
@@ -93,7 +100,8 @@ export function makeServer(config=process.env,{fetcher=fetch,DB:providedDB}={}){
      if(!String(req.headers['content-type']||'').startsWith('application/json'))return respond(415,'JSON required');
      const mcpHeaders={'content-type':'application/json','x-solar-verified-owner':'local-owner'};
      for(const name of ['mcp-protocol-version','mcp-method','mcp-name'])if(typeof req.headers[name]==='string')mcpHeaders[name]=req.headers[name];
-     const request=new Request('http://localhost/mcp',{method:'POST',headers:mcpHeaders,body:await bodyOf(req)});
+     let bytes;try{bytes=await bodyOf(req,maxMcpBody(env))}catch(e){if(e.code==="BODY_TOO_LARGE")return respond(413,JSON.stringify({jsonrpc:"2.0",id:null,error:{code:-32600,message:"Request body exceeds transport limit"}}),{'Content-Type':'application/json'});throw e}
+     const request=new Request('http://localhost/mcp',{method:'POST',signal:client.signal,headers:mcpHeaders,body:bytes});
      const result=await monitoredMcp(request,env,fetcher,undefined,safeClientFamily(req.headers['x-solar-client-family'])!=='other'?safeClientFamily(req.headers['x-solar-client-family']):clientFamily(req.headers['user-agent']),p=>void p.catch(()=>{}));
      return respond(result.status,Buffer.from(await result.arrayBuffer()),{'Content-Type':result.headers.get('content-type')||'application/json'});
    }
@@ -102,7 +110,7 @@ export function makeServer(config=process.env,{fetcher=fetch,DB:providedDB}={}){
      let origin;try{origin=new URL(req.headers.origin)}catch{return respond(403,'Forbidden')}
      if(origin.host!==req.headers.host||!['http:','https:'].includes(origin.protocol)||(config.COOKIE_SECURE==='true'&&origin.protocol!=='https:'))return respond(403,'Forbidden');
      if(!String(req.headers['content-type']||'').startsWith('application/json'))return respond(415,'JSON required');
-     const payload=JSON.parse((await bodyOf(req,["/api/official-quotas","/api/app-release"].includes(path)?8192:2048)).toString());
+     const payload=JSON.parse((await bodyOf(req,["/api/official-quotas","/api/app-release","/api/siri-settings"].includes(path)?8192:2048)).toString());
      const result=path==="/api/failure-reset"?await resetMonitorFailures(new Request("http://localhost/api/failure-reset",{headers:{"x-solar-verified-owner":"local-owner"}}),env,payload):await (path==="/api/routes"?updateRoutePreference:path==="/api/budgets"?updateRouteBudget:path==="/api/siri-settings"?updateSiriPreference:path==="/api/dialogue-settings"?updateDialoguePreference:path==="/api/app-release"?updateAppRelease:path==="/api/sf-balance"?recordSFBalance:path==="/api/official-quotas"?recordOfficialQuotaSnapshot:updatePanelPreference)(env,payload);
      return respond(result.ok?200:result.reason==='storage_unavailable'?503:400,JSON.stringify(result),{'Content-Type':'application/json'});
    }

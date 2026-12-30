@@ -49,10 +49,11 @@ struct VoiceChoice:Identifiable,Equatable{
     @Published private(set) var debugVoiceFirstPCMSeconds:Double=0
     @Published private(set) var debugVoiceContinuousFrames=0
     @Published private(set) var debugVoiceReadySeconds:Double=0
+    @Published private(set) var debugVoicePairedGroups=0
     #endif
     var testPCMValue:String{
         #if DEBUG
-        if ProcessInfo.processInfo.environment["SOLAR_UI_TEST_VOICE_SMOKE"]=="1",debugVoiceSamples>0,debugVoiceContinuousFrames>=debugVoiceSamples{return "PCM "+debugVoicePack+" "+String(debugVoiceSamples)+" · 连贯 "+String(debugVoiceContinuousFrames)+String(format:" · 就绪 %.2fs · 首段 %.2fs",debugVoiceReadySeconds,debugVoiceFirstPCMSeconds)}
+        if ProcessInfo.processInfo.environment["SOLAR_UI_TEST_VOICE_SMOKE"]=="1",debugVoiceSamples>0,debugVoiceContinuousFrames>=debugVoiceSamples{return "PCM "+debugVoicePack+" "+String(debugVoiceSamples)+" · 连贯 "+String(debugVoiceContinuousFrames)+" · 分组 "+String(debugVoicePairedGroups)+String(format:" · 就绪 %.2fs · 首段 %.2fs",debugVoiceReadySeconds,debugVoiceFirstPCMSeconds)}
         #endif
         return ""
     }
@@ -131,7 +132,7 @@ struct VoiceChoice:Identifiable,Equatable{
         stop()
         offlineNote=nil;offlineNoteID=nil
         #if DEBUG
-        debugVoiceSamples=0;debugVoicePack="";debugVoiceFirstPCMSeconds=0;debugVoiceContinuousFrames=0;debugVoiceReadySeconds=0
+        debugVoiceSamples=0;debugVoicePack="";debugVoiceFirstPCMSeconds=0;debugVoiceContinuousFrames=0;debugVoiceReadySeconds=0;debugVoicePairedGroups=0
         #endif
         do{
             // Exact prior approved synthesized sample. This is explicitly
@@ -179,7 +180,7 @@ struct VoiceChoice:Identifiable,Equatable{
         stop()
         offlineNote=nil;offlineNoteID=nil
         #if DEBUG
-        debugVoiceSamples=0;debugVoicePack="";debugVoiceFirstPCMSeconds=0;debugVoiceContinuousFrames=0;debugVoiceReadySeconds=0
+        debugVoiceSamples=0;debugVoicePack="";debugVoiceFirstPCMSeconds=0;debugVoiceContinuousFrames=0;debugVoiceReadySeconds=0;debugVoicePairedGroups=0
         #endif
         if let pack=packs.selected{
             let parts=VoicePackPolicy.continuousChunks(spoken,pack:pack)
@@ -251,6 +252,9 @@ struct VoiceChoice:Identifiable,Equatable{
                 try Task.checkCancellation()
                 guard generation==runID else{throw CancellationError()}
                 guard rendered.count==group.count else{throw VoicePackError.engine}
+                #if DEBUG
+                if group.count==2{debugVoicePairedGroups+=1}
+                #endif
                 for (position,buffer) in zip(group,rendered){
                     try Task.checkCancellation()
                     try continuous.append(buffer.pcm,frames:buffer.frames,pauseAfter:position+1<parts.count ? parts[position].pauseAfter:0)

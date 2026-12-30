@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {mergeMonitorSnapshot,observedActive,modelDisplayState,liveInterval,summaryInterval,pollMode,quotaCacheFresh,mergeQuotaOfficialSnapshots,quotaClock,dashboardChanged,createMonitorClock} from "../web/monitor-state.mjs";
+import {mergeMonitorSnapshot,observedActive,modelDisplayState,liveInterval,summaryInterval,pollMode,monitorNeedsSummary,quotaCacheFresh,mergeQuotaOfficialSnapshots,quotaClock,dashboardChanged,createMonitorClock} from "../web/monitor-state.mjs";
 const model={tool:"gemini",model:"gemini-3.5-flash-lite",provider:"Google AI Studio",state:"ready",configured:true,health:{last_status:null,consecutive_failures:0}};
 const event=(id,state,started,updated,client_family="chatgpt",dispatched=1)=>({id,tool:"gemini_ask",model:model.model,provider:model.provider,state,started_at:started,updated_at:updated,client_family,dispatched});
 const initial=(p={})=>({view:"summary",historyIncluded:false,models:[model],latest:[],events:[],activeEvents:[],recentCompleted:null,lastClient:null,stats:{calls:0},serverTime:1000,...p});
@@ -95,4 +95,24 @@ test("fast official snapshot refresh preserves original full-read cache age and 
  assert.strictEqual(mergeQuotaOfficialSnapshots(next,{providers:[{id:"aihubmix",officialSnapshot:snap(20)}]}),next);
  const stale=mergeQuotaOfficialSnapshots(next,{providers:[{id:"aihubmix",officialSnapshot:snap(20,true)}]});
  assert.equal(stale.providers[0].officialSnapshot.stale,true);
+});
+
+test("route health revision immediately invalidates stale pending models without replacing summary state",()=>{
+ const old={...model,state:"cooldown",health:{last_status:"rate_limited",updated_at:1000,cooldown_until:5000}};
+ const base=initial({models:[old],healthRevision:"before",liveHealthRevision:"before"});
+ const metadata={view:"live",events:[],activeEvents:[],recentCompleted:null,serverTime:1200,healthRevision:"after"};
+ const changed=mergeMonitorSnapshot(base,metadata);
+ assert.equal(changed.models[0],old);
+ assert.equal(changed.healthRevision,"before");
+ assert.equal(monitorNeedsSummary(changed),true);
+ assert.equal(pollMode(changed,"summary",20,true),"summary");
+ const recovered={...model,health:{last_status:"ok",updated_at:1200}};
+ const summary=mergeMonitorSnapshot(changed,initial({models:[recovered],healthRevision:"after",serverTime:1300}));
+ assert.equal(summary.models[0],recovered);
+ assert.equal(monitorNeedsSummary(summary),false);
+ assert.equal(pollMode(summary,"summary",20,true),"live");
+ const stale=mergeMonitorSnapshot(summary,metadata);
+ assert.equal(monitorNeedsSummary(stale),false);
+ assert.equal(stale.models[0],recovered);
+ assert.equal(monitorNeedsSummary(mergeMonitorSnapshot(base,{...metadata,healthRevision:undefined})),false);
 });

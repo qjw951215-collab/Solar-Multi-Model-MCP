@@ -198,7 +198,7 @@ try{
  assert.equal((await json('/api/budgets',{route_id:'gemini',max_calls:999,max_tokens:999999},siriAuth)).status,401);
  const siriStatus=await json('/api/siri',{mode:'status'},siriAuth);
  assert.equal(siriStatus.status,200);const siriState=await siriStatus.json();assert.equal(siriState.ok,true);assert.deepEqual(siriState.cross_check_targets,['cf_llama_33','gpt_oss_20b']);assert.equal(mockCalls,beforeSiri);
- assert.equal((await json('/api/siri',{mode:'ask',prompt:'x'.repeat(2001)},siriAuth)).status,400);
+ assert.equal((await json('/api/siri',{mode:'ask',prompt:'x'.repeat(2000001)},siriAuth)).status,400);
  const deniedSiri=await json('/api/siri',{mode:'ask',model:'gemini',prompt:'Synthetic blocked request'},siriAuth);
  assert.equal(deniedSiri.status,503);assert.equal(mockCalls,beforeSiri);
  assert.match((await post('/setup/save',creds,{cookie:sess,Origin:origin})).headers.get('location'),/saved/);
@@ -253,7 +253,7 @@ try{
  const pairReply=await actualPair.json();assert.equal(pairReply.partial,false);
  assert.match(pairReply.reply,/synthetic Llama reply/);assert.match(pairReply.reply,/synthetic GPT-OSS reply/);
  assert.equal(mockCalls,pairBefore+2);
- assert.equal((await json('/api/siri',{mode:'cross_check',prompt:'Synthetic invalid pair',targets:['qwen_38','gpt_oss_20b']},siriAuth)).status,400);
+ assert.equal((await json('/api/siri',{mode:'cross_check',prompt:'Synthetic invalid pair',targets:['gpt_oss_20b','gpt_oss_20b']},siriAuth)).status,400);
  assert.equal(mockCalls,pairBefore+2);
  assert.equal((await modelStatus()).gemini.ready,true);
 

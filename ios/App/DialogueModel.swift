@@ -32,7 +32,11 @@ import SwiftUI
         // Read-only synthetic history for native simulator screenshots only.
         if ProcessInfo.processInfo.environment["SOLAR_UI_TEST_FIXTURE"]=="1"{
             let now=Date()
-            let first=Turn(id:UUID(uuidString:"00000000-0000-0000-0000-000000000011")!,createdAt:now,prompt:"合成示例 · 如何整理今天的工作？",reply:"先确定三件最重要的事情，再将其他事项按紧急程度排序。留出一段不被打扰的时间完成第一项。",model:"示例模型（测试）",provider:"模拟服务商",attachmentKind:nil,state:.completed)
+            let baseReply="先确定三件最重要的事情，再将其他事项按紧急程度排序。留出一段不被打扰的时间完成第一项。"
+            // Preserve the first two original latency-test clauses; add a
+            // third natural clause only for real synthesis/grouping coverage.
+            let fixtureReply=ProcessInfo.processInfo.environment["SOLAR_UI_TEST_VOICE_SMOKE"]=="1" ? baseReply+"最后记下完成情况，并给明天留出一点调整时间。":baseReply
+            let first=Turn(id:UUID(uuidString:"00000000-0000-0000-0000-000000000011")!,createdAt:now,prompt:"合成示例 · 如何整理今天的工作？",reply:fixtureReply,model:"示例模型（测试）",provider:"模拟服务商",attachmentKind:nil,state:.completed)
             let older=Turn(id:UUID(uuidString:"00000000-0000-0000-0000-000000000012")!,createdAt:now.addingTimeInterval(-86400),prompt:"合成示例 · 图片与文件",reply:"此记录仅用于界面截图，不来自真实模型调用。",model:nil,provider:nil,attachmentKind:"image/jpeg",state:.completed)
             applySnapshot([Dialogue(id:UUID(uuidString:"00000000-0000-0000-0000-000000000001")!,createdAt:first.createdAt,updatedAt:first.createdAt,turns:[first]),Dialogue(id:UUID(uuidString:"00000000-0000-0000-0000-000000000002")!,createdAt:older.createdAt,updatedAt:older.createdAt,turns:[older])])
             return

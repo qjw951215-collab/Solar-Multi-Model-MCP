@@ -1,6 +1,6 @@
 <div align="center">
 
-# SolarOS 1.9
+# SolarOS 2.2
 
 **一个属于你的 AI 多模型调度中心**
 
@@ -74,11 +74,11 @@ SolarOS 是标准 MCP 服务，不是新的聊天模型。**下面是连接 MCP 
 | **真实额度** | **语音与媒体** |
 | 官方余额快照与本地计量分开，免费额度重置倒计时清晰可见。 | Siri 自适应问答、经授权的图片/PDF/短媒体分析。 |
 | **跨设备控制台** | **自主掌控数据** |
-| SolarOS 1.9 潮光剧场设计，适配桌面与手机，自动跟随深色/浅色；iPhone Safari 可由系统 Face ID 解锁密码自动填充。 | 自托管、独立身份验证，不记录提问、回答或明文 API Key；上游模型供应商另有数据处理政策。 |
+| SolarOS 2.2 潮光剧场设计，适配桌面与手机，自动跟随深色/浅色；iPhone Safari 可由系统 Face ID 解锁密码自动填充。 | 自托管、独立身份验证，不记录提问、回答或明文 API Key；上游模型供应商另有数据处理政策。 |
 
 基础注册表包含 **57 条固定路线**；三家聚合付费迁移方案覆盖 **43 条路线**，其中硅基流动 9、TackleKey 21、AIHubMix 13。实际可用性以账号、配置及测试结果为准；并非所有模型均免费或已启用。
 
-三家付费模式中，硅基流动和 TackleKey 为主力，只有明确拒绝才尝试另一主力，最后选择 AIHubMix；不重复发送超时或无法确认扣费的请求。点名模型不偷偷替换为其他型号。具体任务分工、媒体限制、模型停用与预算见 [模型及路由说明](docs/MODELS.md) 和 [稳定性架构](docs/STABILITY.md)。
+三家付费模式中，硅基流动和 TackleKey 为主力，只有明确拒绝才尝试另一主力，最后选择 AIHubMix；不重复发送超时或无法确认扣费的请求。点名模型不偷偷替换为其他型号。模型推理不设 Solar 自己的固定总等待时限；在所有者主动启用用量记录模式（SOLAR_LOCAL_QUOTAS=off）后，使用模型/供应商原生输出与思考能力，不再使用统一的低输出 Token 上限。实际客户端取消、上游上下文和输出容量、托管平台内存及传输边界、身份验证和计量保护仍然有效。所有硅基流动文本模型使用流式返回，断流不自动重发。具体任务分工、媒体限制、模型停用与预算见 [模型及路由说明](docs/MODELS.md) 和 [稳定性架构](docs/STABILITY.md)。
 
 ## 使用指南
 
@@ -104,8 +104,8 @@ SolarOS 是标准 MCP 服务，不是新的聊天模型。**下面是连接 MCP 
 | 核心工具 | 用途 |
 | --- | --- |
 | `models_status` | 只读查看配置、启用、健康及本地计量 |
-| `ask_model` | 使用指定的已授权模型作答 |
-| `cross_check` | 多个适当模型独立校验同一问题 |
+| `ask_model` | 使用指定已授权模型回答；支持用户明确授权的单一非敏感媒体附件 |
+| `cross_check` | 默认优先两个不同供应商；可明确选多个不同模型（包括同一 API 供应商），每条独立执行与计量 |
 
 ## 私有部署与安全
 
@@ -129,7 +129,7 @@ SolarOS 是标准 MCP 服务，不是新的聊天模型。**下面是连接 MCP 
 | [AI 辅助部署提示词](docs/AI-PROMPTS.md) | [安全政策](SECURITY.md) |
 | [Solar iOS 使用指南](docs/DIALOGUE.md) | [iOS 开发与构建](ios/README.md) |
 
-**当前源码版本 SolarOS 1.9 / 1.9.0**。升级时保留原域名、访问口令、加密密钥、数据库与 API 设置，只应用缺失迁移。[版本变更](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/commits/main/) · [MIT License](LICENSE)
+**当前源码版本 SolarOS 2.2 / 2.2.0**。控制台实时同步模型健康状态，验证恢复后自动移出「待处理」，保留调用历史；仅配置就绪及结果未知不会被误判为验证成功或新失败。升级时保留原域名、访问口令、加密密钥、数据库与 API 设置，只应用缺失迁移。[版本变更](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/commits/main/) · [MIT License](LICENSE)
 
 开发者验证：`npm ci`、`npm run build`、`npm test`、`npm run test:worker`。CI 使用模拟请求，不消耗真实模型余额；模拟通过不是线上推理可用性的保证。
 
@@ -152,7 +152,7 @@ SolarOS 的源码与核心功能始终开放。如果它为你节省了时间、
 
 ## English
 
-**SolarOS 1.9** is a self-hosted BYOK MCP gateway, with 57 model routes in its base registry and an optional 43-route paid consolidation profile. Deploy your own Cloudflare Worker or local Node/Docker instance; use your own API accounts and credentials. The dashboard supports real call telemetry, model routing, balances and optional Siri shortcuts. No shared endpoint, automatic top-ups or paid inference by default.
+**SolarOS 2.2** is a self-hosted BYOK MCP gateway, with 57 model routes in its base registry and an optional 43-route paid consolidation profile. Deploy your own Cloudflare Worker or local Node/Docker instance; use your own API accounts and credentials. The dashboard supports real call telemetry, model routing, balances and optional Siri shortcuts. No shared endpoint, automatic top-ups or paid inference by default.
 
 Deploy with Cloudflare without an AI subscription. Connecting an AI client may require separate plan permissions; protocol compatibility is not an end-to-end test result.
 

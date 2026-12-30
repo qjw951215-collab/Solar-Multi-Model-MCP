@@ -188,7 +188,7 @@ async function testAggregatorModels(env,provider,ids,fetcher){
  // Bound parallelism; callers never issue tests in a normal monitoring request.
  for(const id of ids){
   const maxTokens=provider==='tacklekey'&&id==='glm_47_flash'?1024:128;
-  const result=await a.chat({id,key,prompt:'Reply exactly OK.',maxTokens,fetcher,timeoutMs:20000});
+  const result=await a.chat({id,key,prompt:'Reply exactly OK.',maxTokens,fetcher});
   const ok=!result.error&&typeof result.answer==='string'&&(provider==='tacklekey'?/^OK[.]?$/i.test(result.answer.trim()):result.answer.trim().toUpperCase()==='OK');
   results.push({id,model:a.models[id],ok,usage:result.usage??null,httpStatus:result.httpStatus,error:ok?null:result.error??'未收到预期短答'});
   if(([401,402,429].includes(result.httpStatus)||!isClaude(id)&&result.httpStatus===403)&&provider==='tacklekey'||result.httpStatus===402)break;
@@ -227,7 +227,7 @@ export async function testAggregatorVision(env,provider,fetcher=fetch){
  const state=await loadProviderSettings(env),record=state.settings[provider];
  if(!state.editable||!a.configured(state.env)||!record?.value?.key||!state.env[a.verified]?.includes(id))return {ok:false,reason:'text_verification_required'};
  const key=state.env[a.key];
- const result=await a.chat({id,key,prompt:visionQuestion,media:imageFixture,maxTokens:1024,fetcher,timeoutMs:20000});
+ const result=await a.chat({id,key,prompt:visionQuestion,media:imageFixture,maxTokens:1024,fetcher});
  const ok=!result.error&&matchesVisionAnswer(result.answer);
  const fresh=await loadProviderSettings(env),current=fresh.settings[provider];
  if(!a.configured(fresh.env)||fresh.env[a.key]!==key||!current||!fresh.env[a.verified]?.includes(id))return {ok:false,reason:'settings_changed'};

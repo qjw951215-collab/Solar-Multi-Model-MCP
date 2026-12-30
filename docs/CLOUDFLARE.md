@@ -86,7 +86,7 @@ English: Fork the project, deploy your own Workers Free instance with the Git in
 
 登录 /monitor 后进入「余额」查看付费余额及独立的免费用量。可选 AIHubMix 与 TackleKey 实时账户余额适配器默认关闭，须由所有者按照 [官方额度说明](OFFICIAL-QUOTAS.md#optional-account-balance-synchronization) 授权、配置和核验，硅基流动仍保留每日快照。AMD 与 OpenRouter 通过只读官方额度接口定时更新；OrcaRouter 只读取公开零充值日上限，不声称知道账号剩余；点击刷新不产生模型调用。豆包展示已确认累计硬上限（真实余量需打开官方控制台），Cloudflare 是共享每日 Neurons 上限而非剩余 Token，Google、Groq 等用官方额度入口核对。硅基流动的共享人民币仅显示本地保护预算（非官网余额）；付费备用由用户另行授权，默认关闭。/api/quotas 必须具备网站所有者登录会话，OAuth MCP 令牌不授权浏览额度面板；不返回 API 密钥或供应商原始响应。
 
-默认仅启用 `MCP_ENABLED_TIERS=stable`、`MCP_LEGACY_PER_MODEL_TOOLS=false`；`models_status({include_disabled:true})` 查看完整 57 条基础路由。选择 `ask_model` 的 route_id 或使用 `cross_check`（2–3 家 stable 提供商）。兼容旧客户端才开启旧工具；不得将分级启用误认为已确认免费。升级 Worker 前应用所有缺失 D1 迁移；不运行真实冒烟，除非用户明确授权。
+默认仅启用 `MCP_ENABLED_TIERS=stable`、`MCP_LEGACY_PER_MODEL_TOOLS=false`；`models_status({include_disabled:true})` 查看完整 57 条基础路由。选择 `ask_model` 的 route_id 或使用 `cross_check`（默认两个不同供应商，可明确指定多个不同已启用模型）。兼容旧客户端才开启旧工具；不得将分级启用误认为已确认免费。升级 Worker 前应用所有缺失 D1 迁移；不运行真实冒烟，除非用户明确授权。
 
 ### 可选：独立 Solar Dialogue App
 

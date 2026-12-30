@@ -1,7 +1,7 @@
 // Pure dashboard state helpers. The live poll is metadata-only; it never
 // fabricates an event or writes a model answer or prompt.
 const compareNewest=(a,b)=>b.started_at-a.started_at||String(b.id).localeCompare(String(a.id));
-const rank=e=>["success","error","blocked","interrupted"].includes(e.state)?2:e.state==="running"?1:0;
+const rank=e=>["success","error","blocked","interrupted","unknown"].includes(e.state)?2:e.state==="running"?1:0;
 const newer=(a,b)=>!b||a.updated_at>b.updated_at||a.updated_at===b.updated_at&&rank(a)>=rank(b);
 const matching=(event,models)=>models.some(m=>m.tool+"_ask"===event.tool&&m.model===event.model&&m.provider===event.provider);
 const identical=(a,b)=>a===b||!!a&&!!b&&Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(k=>a[k]===b[k]);
@@ -34,8 +34,8 @@ export function mergeMonitorSnapshot(previous,next){
  const historyBase=partial?previous.events:stale?previous.events:next.events;
  const events=stableEventList(previous?.events,mergeEvents(historyBase,partial?next.events:stale?next.events:[],history?160:40));
  const latest=stableEventList(previous?.latest,mergeLatest(partial||stale?previous?.latest??[]:[],incoming,models));
- if(partial)return {...previous,events,latest,activeEvents,recentCompleted,lastClient,serverTime:Math.max(previous.serverTime,next.serverTime)};
- return {...(stale?previous:next),historyIncluded:history,events,latest,activeEvents,recentCompleted,lastClient,serverTime:Math.max(previous?.serverTime??0,next.serverTime)};
+ if(partial)return {...previous,liveHealthRevision:stale?previous.liveHealthRevision:next.healthRevision??previous.liveHealthRevision,events,latest,activeEvents,recentCompleted,lastClient,serverTime:Math.max(previous.serverTime,next.serverTime)};
+ return {...(stale?previous:next),liveHealthRevision:stale?previous.liveHealthRevision:next.healthRevision,historyIncluded:history,events,latest,activeEvents,recentCompleted,lastClient,serverTime:Math.max(previous?.serverTime??0,next.serverTime)};
 }
 export function observedActive(snapshot){
  if(!snapshot)return [];
@@ -51,7 +51,8 @@ export function modelDisplayState(model,event){
  // The dispatcher-ready flag isn't liveness. Expose uncertainty explicitly.
  const eventCurrent=event&&(event.updated_at??0)>=(model.health?.updated_at??0);
  if(eventCurrent&&event.state==="success"&&event.dispatched===1)return "已验证可用";
- if(eventCurrent&&["error","blocked","interrupted"].includes(event.state))return "上次失败/拦截 · 待验证";
+ if(eventCurrent&&["error","blocked"].includes(event.state))return "上次失败/拦截 · 待验证";
+ if(eventCurrent&&["interrupted","unknown"].includes(event.state)&&model.health?.last_status!=="ok")return "上次结果未知 · 待核对";
  if(model.health?.last_status==="ok")return "已验证可用";
  if(model.health?.last_status||model.health?.consecutive_failures>0)return "上次失败 · 待验证";
  return "已就绪 · 未实测";
@@ -61,8 +62,12 @@ export const liveInterval=hot=>hot?1800:4000;
 
 // Fast tab switches reuse the in-memory snapshot; history remains a separate full
 // fetch. Live tabs still observe short real calls at the established cadence.
+// A live observation can invalidate the cached authoritative model state.
+export function monitorNeedsSummary(snapshot){
+ return typeof snapshot?.healthRevision==="string"&&typeof snapshot.liveHealthRevision==="string"&&snapshot.healthRevision!==snapshot.liveHealthRevision;
+}
 export function pollMode(snapshot,view,age,liveTab){
- if(!snapshot||age>=summaryInterval||view==="history"&&snapshot.historyIncluded!==true)return "summary";
+ if(!snapshot||monitorNeedsSummary(snapshot)||age>=summaryInterval||view==="history"&&snapshot.historyIncluded!==true)return "summary";
  return liveTab?"live":"idle";
 }
 export const QUOTA_INTERVAL=120000;

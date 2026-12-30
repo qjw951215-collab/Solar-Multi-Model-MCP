@@ -27,7 +27,7 @@ test("package and lockfile version agree",()=>{
  assert.equal(lock.version,p.version);assert.equal(lock.packages[""].version,p.version);
 });
 
-test("SolarOS 1.9 public docs expose only the current native client; old deployment client stays removed",()=>{
+test("SolarOS 2.2 public docs expose only the current native client; old deployment client stays removed",()=>{
  const paths=["README.md","SECURITY.md",...readdirSync(new URL("../docs/",import.meta.url),{recursive:true}).filter(x=>x.endsWith(".md")).map(x=>"docs/"+x)];
  for(const path of paths){const text=read(path);assert.doesNotMatch(text,/IOS-USER-GUIDE|ios-appearance-preview|ios-auto-deploy|ios-v2\.2-development|Solar iOS App|Solar iPhone App|iOS Developer Preview/i,path);}
  for(const path of ["docs/IOS-USER-GUIDE.md","docs/ios-appearance-preview.jpg"]){assert.equal(existsSync(new URL("../"+path,import.meta.url)),false,path);}
@@ -35,8 +35,10 @@ test("SolarOS 1.9 public docs expose only the current native client; old deploym
  assert.match(read("README.md"),/releases\/tag\/solar-ios-v1\.5\.1/);
  assert.match(read("docs/DIALOGUE.md"),/YOUR-WORKER\.workers\.dev\/api\/dialogue/);
  const version=JSON.parse(read("package.json")).version;
- assert.equal(version,"1.9.0");assert.match(read("lib/gemini-mcp.mjs"),/name:"SolarOS",version:"1\.9\.0"/);
- for(const path of ["README.md","web/index.html","lib/web-login.mjs","web/solar.tsx"])assert.match(read(path),/SolarOS 1\.9/,path);
+ assert.equal(version,"2.2.0");assert.match(read("lib/gemini-mcp.mjs"),/name:"SolarOS",version:"2\.2\.0"/);
+ for(const path of ["README.md","web/index.html","lib/web-login.mjs"])assert.match(read(path),/SolarOS 2\.2/,path);
+ assert.match(read("web/solar.tsx"),/import \{version as releaseVersion\} from "\.\.\/package\.json"/);
+ assert.match(read("web/solar.tsx"),/<small>\{displayVersion\}<\/small>/);
  assert.match(read("README.md"),/iPhone Safari/);assert.match(read("README.md"),/Face ID/);assert.match(read("README.md"),/docs\/SIRI\.md/);
 });
 

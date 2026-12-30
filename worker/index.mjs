@@ -47,16 +47,13 @@ const apiHandler={async fetch(req,env,ctx){
  const method=req.method;
  if(method!=='POST')return respond('POST required',405,{Allow:'POST'});
  if(!req.headers.get('Content-Type')?.startsWith('application/json'))return respond('JSON required',415);
- // Bound payload before cloned JSON parsing in the monitor.
- if(Number(req.headers.get('Content-Length')||'0')>65000)return respond('Too large',413);
- const reader=req.body?.getReader();if(!reader)return respond('Missing body',400);let total=0;const chunks=[];for(;;){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>65000){await reader.cancel();return respond('Too large',413)}chunks.push(value)}
- const bytes=new Uint8Array(total);let off=0;for(const c of chunks){bytes.set(c,off);off+=c.byteLength}
+ // Authenticated requests are bounded and parsed exactly once by monitoredMcp.
  const state=await loadProviderSettings(env);
  // OAuth registration name is cosmetic, never an identity/security claim.
  let family="other";
  try{const registered=await env.OAUTH_PROVIDER.lookupClient(ctx.auth.clientId);family=clientFamily(registered?.clientName)}catch{}
  if(family==="other")family=clientFamily(req.headers.get("User-Agent"));
- return monitoredMcp(withOwner(new Request(req.url,{method:'POST',body:bytes,headers:req.headers})),state.env,fetch,undefined,family,p=>ctx.waitUntil(p));
+ return monitoredMcp(withOwner(req),state.env,fetch,undefined,family,p=>ctx.waitUntil(p));
 }};
 async function siri(req,env,ctx,dialogue=false){
  const result=await siriApi(req,env,{dialogue,load:async e=>(await loadProviderSettings(e)).env,defer:p=>ctx.waitUntil(p)});
@@ -123,7 +120,7 @@ const defaultHandler={async fetch(req,env,ctx){
   try{
    const reader=req.body?.getReader();if(!reader)return respond('Missing body',400);
    let total=0,text='';const decoder=new TextDecoder();
-   for(;;){const {value,done}=await reader.read();if(done)break;total+=value.byteLength;if(total>(['/api/official-quotas','/api/app-release'].includes(path)?8192:2048)){await reader.cancel();return respond('Too large',413)}text+=decoder.decode(value,{stream:true})}
+   for(;;){const {value,done}=await reader.read();if(done)break;total+=value.byteLength;if(total>(['/api/official-quotas','/api/app-release','/api/siri-settings'].includes(path)?8192:2048)){await reader.cancel();return respond('Too large',413)}text+=decoder.decode(value,{stream:true})}
    const payload=JSON.parse(text+decoder.decode());
    const result=path==="/api/failure-reset"?await resetMonitorFailures(withOwner(new Request(req.url)),env,payload):await (path==="/api/routes"?updateRoutePreference:path==="/api/budgets"?updateRouteBudget:path==="/api/siri-settings"?updateSiriPreference:path==="/api/dialogue-settings"?updateDialoguePreference:path==="/api/app-release"?updateAppRelease:path==="/api/sf-balance"?recordSFBalance:path==="/api/official-quotas"?recordOfficialQuotaSnapshot:updatePanelPreference)(["/api/siri-settings","/api/dialogue-settings"].includes(path)?(await loadProviderSettings(env)).env:env,payload);
    return respond(JSON.stringify(result),result.ok?200:result.reason==='storage_unavailable'?503:400,{'Content-Type':'application/json'});
@@ -136,7 +133,8 @@ const defaultHandler={async fetch(req,env,ctx){
    const tackle=path==='/setup/tackle-test',label=tackle?'TackleKey':'AIHubMix';
    const mode=f.get('test_mode')??'text';
    if(!['text','vision'].includes(mode)||mode==='vision'&&(f.get('consent')!=='yes'||ids.length!==1||ids[0]!=='claude_sonnet_56'))return respond('Invalid vision test or missing explicit consent',400);
-   const result=mode==='vision'?await testAggregatorVision(env,tackle?'tacklekey':'aihubmix'):await (tackle?testTackleModels:testHubModels)(env,ids);
+   const requestFetch=(url,init={})=>fetch(url,{...init,signal:init.signal?AbortSignal.any([req.signal,init.signal]):req.signal});
+   const result=mode==='vision'?await testAggregatorVision(env,tackle?'tacklekey':'aihubmix',requestFetch):await (tackle?testTackleModels:testHubModels)(env,ids,requestFetch);
    const rows=(result.results??[]).map(x=>'<li>'+escape(x.model)+'：'+(x.ok?(mode==='vision'?'图片内容验证通过':'短答验证通过'):escape(x.error))+'；输入 '+escape(x.usage?.inputTokens??'未知')+'、输出 '+escape(x.usage?.outputTokens??'未知')+'</li>').join('');
    return html(label+' 测试','<h1>'+label+' 同型号验证</h1><p>'+escape(result.ok?'本次通过 '+(result.results??[]).filter(x=>x.ok).length+' / '+(result.results??[]).length+(mode==='vision'?'。图片能力单独验证；不发送用户文件。':'。Claude 优先使用 TackleKey，AIHubMix 为备用。'):result.reason)+'</p><ul>'+rows+'</ul><a href="/setup">返回配置</a>',result.ok?200:400);
   }catch{return respond('Invalid or unavailable test',400)}
@@ -148,7 +146,7 @@ const defaultHandler={async fetch(req,env,ctx){
   const cap=mode==='normal'?128:8,prompt=mode==='normal'?'Explain in two short sentences why the sky looks blue.':'Reply only OK';
   if((env.SOLAR_PAID_ONLY==="true"||!Object.hasOwn(freeSF,model))&&!Object.hasOwn(paidSF,model))return respond('Invalid model',400);
   const state=await loadProviderSettings(env);
-  const internal=withOwner(new Request(new URL('/mcp',req.url),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'ask_model',arguments:{model,prompt}}})}));
+  const internal=withOwner(new Request(new URL('/mcp',req.url),{method:'POST',signal:req.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'ask_model',arguments:{model,prompt}}})}));
   const result=await (await monitoredMcp(internal,{...state.env,INTERNAL_SMOKE_MAX_TOKENS:cap,[INTERNAL_PAID_DISPATCH]:Object.hasOwn(paidSF,model)},fetch,undefined,'solar',p=>ctx.waitUntil(p))).json();
   const ok=!result.error&&result.result&&!result.result.isError;
   return html('硅基流动测试','<h1>'+model+'</h1><p>'+(ok?'已收到有效模型响应':sfTestMessage(result))+'</p><a href="/setup">返回配置</a>');

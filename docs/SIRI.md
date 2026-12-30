@@ -27,7 +27,7 @@
 
 **不会自动读取相册、屏幕、录音或文件。** 只有你选择文件、明确同意传给指定提供商才发送，输入必须不含个人、机密信息。Gemini 免费层可能使用内容改善产品，见 [官方条款](https://aistudio.google.com/docs/terms)。本项目仅保存调用元数据，不存媒体、问题或回答；供应商数据政策另行适用。
 
-在快捷指令编辑器启用「在共享表单中显示」，输入类型选择图像、PDF 或媒体。也可另加选择照片 / 选择文件动作。图片使用「调整图像大小」（最长边建议 1024 像素）及「转换图像」为 JPEG，调整质量至文件小于 512 KiB；其他文件应提前裁剪到同一限制。用「Base64 编码」动作，关闭换行；再用「听写文本」或者「询问输入」收集问题。
+在快捷指令编辑器启用「在共享表单中显示」，输入类型选择图像、PDF 或媒体。也可另加选择照片 / 选择文件动作。图片可使用原始 JPEG 或 PNG；仅超过实际传输限制时按系统/模型提示调整大小或压缩，不默认缩小图片。用「Base64 编码」动作，关闭换行；再用「听写文本」或者「询问输入」收集问题。
 复用现有语音接口 URL、POST、Authorization 和 Content-Type，JSON 字典字段：
 
 ```json
@@ -43,9 +43,9 @@
 }
 ```
 
-- 图片：JPEG 或 PNG，最长边不超过 2048 像素，使用 `model: "auto"` 或省略 model，发送前按健康、已验证媒体能力和预算选一个模型。付费模式优先 TackleKey 的已验证 Sonnet 5.6、Nemotron Super VL，再考虑 AIHubMix 的已验证 Sonnet、Gemini、Llama；独立免费部署保留 Llama Scout 与 Gemini。明确点名时不会自动切换不同模型。
+- 图片：JPEG 或 PNG，默认最长边不超过 4096 像素、总像素不超过 16,777,216，使用 `model: "auto"` 或省略 model，发送前按健康、已验证媒体能力和预算选一个模型。付费模式优先 TackleKey 的已验证 Sonnet 5.6、Nemotron Super VL，再考虑 AIHubMix 的已验证 Sonnet、Gemini、Llama；独立免费部署保留 Llama Scout 与 Gemini。明确点名时不会自动切换不同模型。
 - PDF：`model: "gemini"`、`mime_type: "application/pdf"`，选择 PDF 文件后 Base64 编码；默认分析完整可传输的小 PDF，不把 PDF 假装成文本。
-- 短音频：`audio/mpeg`、`audio/mp4` 或 `audio/wav`；短视频：`video/mp4`；都用 `gemini`。媒体最多一个 512 KiB 文件，仅内联数据，不接受远程链接或持久化上传。较大 PDF 可先拆分、图片可先压缩；长媒体应另行设计分段流程。
+- 短音频：`audio/mpeg`、`audio/mp4` 或 `audio/wav`；短视频：`video/mp4`；都用 `gemini`。媒体目前单个文件默认最大 8 MiB（部署者可调整至 12 MiB），只接受内联数据，不接受远程链接或持久化上传。整个 JSON 请求还受共同 20 MiB 内存安全边界及上游真实媒体限制约束；超过这些边界应明确提示，而非静默截断。较大的文件可先裁剪或另行设计分段流程。
 - `consent: true` 必须由用户实际选择同意后设置。不得在共享快捷指令硬编码私人口令。后续同样读取 reply 并朗读。
 - 独立免费 Gemini 先用官方免费 [countTokens](https://aistudio.google.com/docs/tokens) 预估输入（非推理），预留余量、再原子检查本地预算；失败不发推理。Cloudflare 图片使用保守预留；付费媒体使用本地保守预留，不额外发送文件到 Token 预检接口；所有媒体请求共享既有路线预算/冷却，已授权的付费调用可能扣费且绝不自动换供应商。官方模型支持情况：[Gemini Flash-Lite](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite)、[Llama 4 Scout](https://developers.cloudflare.com/workers-ai/models/llama-4-scout-17b-16e-instruct/)。
 
@@ -56,3 +56,7 @@
 [Anthropic 官方](https://platform.claude.com/docs/en/models/sonnet-5-6/overview)说明模型可输入文字和图片；[AIHubMix 的发布说明](https://aihubmix.com/blog/claude-sonnet-5-6-is-live-what-changed-and-who-should-upgrade)提供其平台能力资料。模型声明不证明当前账户的精确代理线路已通过图片测试。
 
 只有已有同款文字验证、且该提供商独立图片测试成功后，才启用 Sonnet 图片输入。登录私有设置页 `/setup`，展开对应平台的「同型号测试与迁移」，点按「同意付费 · 测试 Sonnet 图片」；管理端沿用已登录的同源 POST（`/setup/tackle-test` 或 `/setup/aihub-test`，表单字段 `models=claude_sonnet_56&test_mode=vision&consent=yes`）。每次需所有者明确同意，固定合成双色图片、一次请求、1024 输出 Token 上限，可能扣费；不发送用户文件、不记录回答、没有自动重试。正确识别图片内容和精确型号后，在加密供应商配置中保存该能力；更换密钥或图片复测失败会撤销。环境变量自部署方案仅在自行真实验证之后设置 `TACKLEKEY_SONNET_VISION_VERIFIED=true` 或 `AIHUBMIX_SONNET_VISION_VERIFIED=true`，同时保留该模型文字验证 ID。不应将密钥或真实图片贴到公开 issue、README 或聊天中。
+
+### 传输与多模型输出
+Siri 和支持协议 2 的 App 不再将完整正文截为 1,800/3,600 字。新版 App 请求头 `X-Solar-Dialogue-Protocol: 2`，通过已认证 status 获取真实传输能力 `capabilities`；旧版 App 请求未声明协议 2 时，如果答复超过其 3,600 字兼容范围，会明确标记 `transport_truncated: true` 并展示更新提示，不假称部分正文为完整回答。默认允许纯文本最多 2,000,000 字符，同时受 8 MiB 文本 JSON 字节限制；部署者可配置至 4,000,000 字符 / 16 MiB。这是服务器有限内存与传输安全边界，不是每日或每次推理 Token 配额；上游模型和客户端仍可有各自上下文限制。图片像素、文件总量也可按环境调整。非法格式、超出字节或像素限制将明确拒绝。默认快速语音仍建议简短回答；指定深度与完整内容不受旧字数截断。
+`mode: "cross_check"` 可显式提供 2–64 个不同已授权模型 route_id，默认自动仍保持少量调用。相同 API 供应商的不同模型可分别分析，但不能将其宣传为不同供应商的独立验证。显式目标中不允许重复型号或不可用线路；有界并发不静默减少所选模型。每条已派发的付费请求可能消耗余额，不自动重发不确定结果。

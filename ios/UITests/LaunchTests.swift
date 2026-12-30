@@ -163,6 +163,8 @@ final class LaunchTests:XCTestCase {
         let read=app.buttons["solar.reply.read.00000000-0000-0000-0000-000000000011"]
         let replyValue=waitPCM(read,pack:"taiwan")
         XCTAssertTrue(replyValue.contains(" · 连贯 "), "Arbitrary reply must play as one waveform.")
+        let paired=replyValue.components(separatedBy:" · 分组 ").last?.components(separatedBy:" · ").first.flatMap(Int.init) ?? -1
+        XCTAssertGreaterThan(paired,0,"Real grouped-tail synthesis must return both nonempty fragments on the target Release simulator.")
         print("VOICE_FAST_ARBITRARY",replyValue)
         if let field=replyValue.components(separatedBy:"首段 ").last,let seconds=Double(field.replacingOccurrences(of:"s",with:"").replacingOccurrences(of:",",with:".")){
             XCTAssertLessThan(seconds,15.0,"A different real reply's first segment must meet the 15-second simulator target.")

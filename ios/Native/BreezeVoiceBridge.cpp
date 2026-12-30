@@ -290,17 +290,23 @@ std::vector<std::vector<float>> synthMany(const std::string&dir,const std::vecto
         Half empty;
         const int64_t emptyShape[4]={1,16,0,64};
         for(int i=0;i<LAYERS*2;++i)past.emplace_back(Ort::Value::CreateTensor<Half>(rt.mem,&empty,0,emptyShape,4));
+        // KV tensors grow each token. Keep their ownership isolated, but
+        // reuse the C++ wrapper vector and float logits scratch.
+        std::vector<Ort::Value> feed;feed.reserve(1+LAYERS*2);
+        std::vector<float> logp(EOS+1);
         auto run=[&](std::vector<Half>&x){
-            cancel.check();std::vector<Ort::Value> feed;feed.reserve(1+LAYERS*2);
+            cancel.check();feed.clear();
             feed.emplace_back(rt.tensor(x,{1,static_cast<int64_t>(x.size()/D),D}));
             for(auto& p:past)feed.emplace_back(std::move(p));
             auto r=rt.run(llm,inputs,feed,outputs);
             past.clear();for(size_t i=1;i<r.size();++i)past.emplace_back(std::move(r[i]));
             auto count=r[0].GetTensorTypeAndShapeInfo().GetElementCount();
             if(count!=EOS+1)fail(kRuntime);
-            const auto* h=r[0].GetTensorData<Half>();std::vector<float> probs(count);for(size_t i=0;i<count;++i)probs[i]=h[i].ToFloat();return probs;
+            const auto* h=r[0].GetTensorData<Half>();for(size_t i=0;i<count;++i)logp[i]=h[i].ToFloat();
+            // Release moved-in KV states immediately after Run.
+            feed.clear();
         };
-        auto logp=run(prefix);
+        run(prefix);
         size_t maxTokens=std::min(kMaxSpeechTokens,target.size()*30);
         bool ended=false;
         // Reuse small sampling and token buffers instead of allocating them
@@ -319,7 +325,7 @@ std::vector<std::vector<float>> synthMany(const std::string&dir,const std::vecto
             int64_t token=static_cast<int64_t>(ids[choose(gen)]);
             if(token==EOS){ended=true;break;}
             speech.push_back(token);std::copy_n(emb.begin()+token*D,D,row.begin());
-            logp=run(row);
+            run(row);
         }
         if(!ended||speech.empty())fail(kRuntime);
             textEmb.clear();textEmb.shrink_to_fit();
@@ -357,16 +363,29 @@ std::vector<std::vector<float>> synthMany(const std::string&dir,const std::vecto
             x.resize(MEL*T);std::vector<float> xx(2*MEL*T);
             for(auto&v:x)v=gaussian(gen);
         const int steps=flowSteps == 5 ? 5 : 10;constexpr float pi=3.1415926535897932f;
+        // The pinned flow graph's six input shapes and dphi output
+        // [2,80,T] are identical for every integration step. Keep buffer
+        // addresses stable, update only x/t, and preallocate the output.
+        // This does not change any arithmetic, random draw, weights or steps.
+        std::vector<float> tv(2),dphi(xx.size());
+        std::vector<Ort::Value> in;in.reserve(6);
+        in.emplace_back(rt.tensor(xx,{2,MEL,T}));in.emplace_back(rt.tensor(mask,{2,1,T}));in.emplace_back(rt.tensor(mu,{2,MEL,T}));
+        in.emplace_back(rt.tensor(tv,{2}));in.emplace_back(rt.tensor(spks,{2,MEL}));in.emplace_back(rt.tensor(cond,{2,MEL,T}));
+        auto out=rt.tensor(dphi,{2,MEL,T});
+        constexpr std::array<const char*,6> inNames={"x","mask","mu","t","spks","cond"};
+        constexpr std::array<const char*,1> outNames={"dphi"};
         for(int i=0;i<steps;++i){
             cancel.check();float t=1-std::cos((static_cast<float>(i)/steps)*(pi/2));
             float dt=1-std::cos((static_cast<float>(i+1)/steps)*(pi/2))-t;
             std::copy(x.begin(),x.end(),xx.begin());std::copy(x.begin(),x.end(),xx.begin()+x.size());
-            std::vector<float> tv(2,t);
-            std::vector<Ort::Value> in;
-            in.emplace_back(rt.tensor(xx,{2,MEL,T}));in.emplace_back(rt.tensor(mask,{2,1,T}));in.emplace_back(rt.tensor(mu,{2,MEL,T}));in.emplace_back(rt.tensor(tv,{2}));in.emplace_back(rt.tensor(spks,{2,MEL}));in.emplace_back(rt.tensor(cond,{2,MEL,T}));
-            auto out=rt.run(model,{"x","mask","mu","t","spks","cond"},in,{"dphi"});
-            auto n=out[0].GetTensorTypeAndShapeInfo().GetElementCount();if(n!=xx.size())fail(kRuntime);
-            auto* d=out[0].GetTensorData<float>();
+            tv[0]=t;tv[1]=t;
+            {
+                ProfileSpan runTimer(i==0?"flow_estimator_first_run":"flow_estimator_step");
+                model.Run(Ort::RunOptions{nullptr},inNames.data(),in.data(),in.size(),outNames.data(),&out,1);
+            }
+            if(out.GetTensorTypeAndShapeInfo().GetElementCount()!=dphi.size())fail(kRuntime);
+            const auto* d=out.GetTensorData<float>();
+            if(d!=dphi.data())fail(kRuntime); // a CPU prebound output must preserve storage
             for(size_t j=0;j<x.size();++j)x[j]+=dt*(1.7f*d[j]-.7f*d[x.size()+j]);
             finite(x);
         }
