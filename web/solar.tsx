@@ -656,7 +656,7 @@ export default function Solar(){
    <img className="tide-ribbon" src={tideRibbonPath} alt="" aria-hidden="true" decoding="async" width={520} height={128}/>
    <h1><span className="brand-text">SolarOS<small>{displayVersion}</small></span></h1>
   </div>
-  {hubConfigured&&<a className="hub-switch" href="/hub" aria-label="返回 MCP Hub 总控台" title="MCP Hub 总控台" referrerPolicy="no-referrer"><Icon id="hub"/><span>Hub</span></a>}
+  {hubConfigured&&<a className="hub-switch" href="/hub" aria-label="返回总控制台" title="返回总控制台" referrerPolicy="no-referrer"><Icon id="hub"/><span>总控制台</span></a>}
   <div className="controls">
    <button className="signal" aria-label={paused?"继续自动刷新":"暂停自动刷新"} title={paused?"继续自动刷新":"暂停自动刷新"} onClick={()=>setPaused(v=>!v)}>
     <i className={online&&!paused?"green":""}/>{online&&!paused?"在线":connText}<Icon id={paused?"play":"pause"}/>

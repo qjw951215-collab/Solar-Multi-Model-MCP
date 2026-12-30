@@ -38,7 +38,7 @@ try{
  const cookies=result.headers.getSetCookie();assert.equal(cookies.length,2);
  const session=cookies.find(c=>c.startsWith("__Host-solar_hub_session="));assert.ok(session);assert.match(session,/HttpOnly; Secure; SameSite=Lax/);
  const headers={cookie:session.split(";")[0]};
- assert.equal((await r("/monitor",{headers})).status,200);
+ assert.equal((await r("/monitor",{headers})).status,200);const setupPage=await(await r("/setup",{headers})).text();assert.equal((setupPage.match(/href="\/hub"/g)||[]).length,1);assert.match(setupPage,/admin-hub-link.*总控制台/);assert.match(setupPage,/admin-monitor-link/);
  assert.deepEqual(await(await r("/api/hub-link",{headers})).json(),{configured:true});
  assert.equal((await r("/mcp",{method:"POST",headers:{...headers,"content-type":"application/json"},body:"{}"})).status,401);
  assert.equal((await r("/api/routes",{method:"POST",headers:{...headers,origin:"https://evil.invalid","content-type":"application/json"},body:"{}"})).status,403);

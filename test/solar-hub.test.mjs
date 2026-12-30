@@ -74,6 +74,7 @@ test("real Node browser routes: Hub primary login, state/host/auth/audience/one-
  const cookies=accepted.headers.getSetCookie();assert.equal(cookies.length,2);const local=cookies.find(c=>c.startsWith("__Host-solar_hub_session="));assert.match(local,/HttpOnly; Secure; SameSite=Lax/);
  const auth={...headers,cookie:local.split(";")[0]};
  assert.deepEqual(await(await request(base+"/api/hub-link",{headers:auth})).json(),{configured:true});
+ const setupPage=await(await request(base+"/setup",{headers:auth})).text();assert.equal((setupPage.match(/href="\/hub"/g)||[]).length,1);assert.match(setupPage,/admin-hub-link.*总控制台/);assert.match(setupPage,/admin-monitor-link/);
  const jump=await request(base+"/hub?next=https://evil.invalid",{headers:auth,redirect:"manual"});assert.equal(jump.status,303);assert.equal(jump.headers.get("location"),issuer+"/");assert.equal(jump.headers.get("referrer-policy"),"no-referrer");
  assert.equal((await request(base+"/mcp",{method:"POST",headers:{...auth,"content-type":"application/json"},body:"{}"})).status,401);
  assert.equal((await request(base+"/api/routes",{method:"POST",headers:{...auth,origin:"https://evil.invalid","content-type":"application/json"},body:"{}"})).status,403);

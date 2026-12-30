@@ -81,7 +81,7 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
   for(let j=0;j<35&&!one('.hub-switch');j++)await wait();
   const head=one('.hero-head').getBoundingClientRect(),title=one('.hero-head h1').getBoundingClientRect(),logo=ribbon.getBoundingClientRect(),hub=one('.hub-switch')?.getBoundingClientRect();
   const center=r=>(r.left+r.right)/2;
-  if(Math.abs(center(head)-center(title))>2||Math.abs(center(head)-center(logo))>2||!hub||hub.right<head.right-3||hub.width<44||hub.height<44||one('.hub-switch').getAttribute('href')!=='/hub'||one('.hub-switch').getAttribute('referrerpolicy')!=='no-referrer')throw Error('centered Tide header / configured Hub link '+w);
+  if(Math.abs(center(head)-center(title))>2||Math.abs(center(head)-center(logo))>2||!hub||Math.abs(hub.left-head.left)>3||one(".hub-switch span")?.textContent!=="总控制台"||!one(".hub-switch span").offsetHeight||one(".hub-switch span").getBoundingClientRect().top<one(".hub-switch svg").getBoundingClientRect().bottom||hub.width<44||hub.height<44||one('.hub-switch').getAttribute('href')!=='/hub'||one('.hub-switch').getAttribute('referrerpolicy')!=='no-referrer')throw Error('centered Tide header / configured Hub link '+w);
   if(!one('.ds-page-heading')||!one('.focus-metrics')||one('.ds-failure-reset')||one('.ds-overview-balance')||all('nav button').length!==5)throw Error('SolarOS shared overview');
   if(w===390){
     const win=el.contentWindow;win.holdLive=true;
