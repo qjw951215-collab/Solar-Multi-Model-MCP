@@ -6,6 +6,7 @@ import {tackleActive,tackleModels,tackleConfigured,validTackleKey,tackleChat} fr
 import {migratedProvider,migratedActive,aggregatorId} from '../lib/verified-providers.mjs';
 const aggregation={aihubmix:{models:hubModels,configured:hubConfigured,validKey:validHubKey,chat:hubChat,key:'AIHUBMIX_API_KEY',verified:'AIHUBMIX_VERIFIED_IDS'},tacklekey:{models:tackleModels,configured:tackleConfigured,validKey:validTackleKey,chat:tackleChat,key:'TACKLEKEY_API_KEY',verified:'TACKLEKEY_VERIFIED_IDS'}};
 import {recordRouteOutcome} from '../lib/route-health.mjs';
+import {aggregatorOutputTokens,nativeOutput} from '../lib/output-policy.mjs';
 import {isDuplicate} from "../lib/selection.mjs";
 /**
  * Independent Worker only. Provider credentials in D1 are encrypted using AES-GCM;
@@ -183,14 +184,21 @@ export async function testTackleModels(env,ids,fetcher=fetch){return testAggrega
 async function testAggregatorModels(env,provider,ids,fetcher){
  const a=aggregation[provider],state=await loadProviderSettings(env),record=state.settings[provider];
  if(!state.editable||!a.configured(state.env)||!record?.value?.key||!Array.isArray(ids)||ids.length<1||ids.length>4||new Set(ids).size!==ids.length||ids.some(id=>!Object.hasOwn(a.models,id)||env.SOLAR_PAID_ONLY==="true"&&provider==="aihubmix"&&!hubPaid(id)))return {ok:false,reason:'invalid_test'};
- const key=state.env[a.key];
+ const key=state.env[a.key],native=nativeOutput(state.env);
  const results=[];
- // Bound parallelism; callers never issue tests in a normal monitoring request.
+ // Explicit owner tests are still one exact short question per model. Quota-off
+ // uses the same documented output policy as normal inference; public defaults
+ // retain their protective probe caps. A truncated or unknown reply is not proof
+ // of successful verification (nor an invented route-health failure).
  for(const id of ids){
-  const maxTokens=provider==='tacklekey'&&id==='glm_47_flash'?1024:128;
-  const result=await a.chat({id,key,prompt:'Reply exactly OK.',maxTokens,fetcher});
-  const ok=!result.error&&typeof result.answer==='string'&&(provider==='tacklekey'?/^OK[.]?$/i.test(result.answer.trim()):result.answer.trim().toUpperCase()==='OK');
-  results.push({id,model:a.models[id],ok,usage:result.usage??null,httpStatus:result.httpStatus,error:ok?null:result.error??'未收到预期短答'});
+  const legacy=provider==='tacklekey'&&id==='glm_47_flash'?1024:128;
+  const maxTokens=aggregatorOutputTokens(state.env,id,legacy);
+  const result=await a.chat({id,key,prompt:'Reply exactly OK.',maxTokens,native,completionMetadata:true,stream:native&&isClaude(id),fetcher});
+  const incomplete=!!result.truncated||/SOLAR_DIAGNOSTIC=(?:OUTPUT_LIMIT|OUTPUT_TRUNCATED)$/.test(result.error??'');
+  const unknown=/SOLAR_DIAGNOSTIC=(?:NETWORK|TIMEOUT|STREAM_INCOMPLETE|STREAM_SIZE_LIMIT)$/.test(result.error??'');
+  const ok=!incomplete&&!unknown&&!result.error&&typeof result.answer==='string'&&(provider==='tacklekey'?/^OK[.]?$/i.test(result.answer.trim()):result.answer.trim().toUpperCase()==='OK');
+  const outcome=ok?'verified':incomplete?'truncated':unknown?'unknown':'failed';
+  results.push({id,model:a.models[id],ok,outcome,usage:result.usage??null,httpStatus:result.httpStatus,error:ok?null:unknown?'本次结果未知，不能确认已验证；未自动重试。':incomplete?'本次输出被截断，不能确认已验证；未自动重试。':result.error??'未收到预期短答'});
   if(([401,402,429].includes(result.httpStatus)||!isClaude(id)&&result.httpStatus===403)&&provider==='tacklekey'||result.httpStatus===402)break;
  }
  const fresh=await loadProviderSettings(env),current=fresh.settings[provider];
@@ -208,7 +216,7 @@ async function testAggregatorModels(env,provider,ids,fetcher){
  // Record the active provider's verified health, never overwrite another provider
  // (for example the Claude primary when its same-model backup fails).
  for(const row of results){
-  if(migratedProvider(fresh.env,row.id)!==provider)continue;
+  if(migratedProvider(fresh.env,row.id)!==provider||row.outcome==='unknown'||row.outcome==='truncated')continue;
   if(row.ok){
    if(previously.has(row.id))await recordRouteOutcome(env.DB,row.id,200,true).catch(()=>{});
   }else{
