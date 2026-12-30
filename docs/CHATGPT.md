@@ -62,3 +62,7 @@ SolarOS 2.2 全供应商、全部模型文本与媒体推理不再设置 Solar �
 - `cross_check` 仍默认优先两个不同 API 供应商。如果使用者明确授权多路推理，可用 `targets` 指定多个不同已启用 model route（同一供应商的不同模型也可用），或设置 `max_models` 申请更多，执行以有界并发分批进行。重复模型及未启用线路不发起调用。
 - 支持媒体的客户端可提交 `ask_model({model:"...",prompt:"...",media:{mime_type:"image/png",data:"<BASE64>"},allow_media:true})`。仅发送使用者明确授权的非敏感附件；支持格式以模型状态所示能力及上游实际返回为准。旧客户端如缓存旧工具参数，需要刷新工具列表；现有文本调用无需更改。硅基流动官方文档确认的图片路线可显式选择、不会自动选中；账号实际能力仍需验证。详见 [硅基流动媒体能力](SILICONFLOW_MEDIA.md)。
 - 媒体默认解码 8 MiB，图像最大边长 4096 像素且总像素不超过约 16M；可配置的安全传输边界仍受 Cloudflare Workers 128 MiB 内存及提供商更小限制约束，文本和媒体合并请求最大 20 MiB。不能承诺所有模型均能处理大文件，不发送个人、秘密或 API 密钥。
+
+### 显式指定实际供应商与未完整回答
+不填 provider 时，旧版逻辑 route_id 可以按已验证的同款模型迁移或自动选用。显式填写 provider 即为**实际供应商固定要求**：如果旧路由已迁移至另一供应商，不发送请求，使用 `models_status` 返回的 provider_id 重新选择。可以明确固定已授权、已验证的同型号 AIHubMix 付费备用线路，不会在该固定请求中自动切换供应商。不同型号、未授权线路、身份矛盾均禁止替代。
+模型真实结束于输出长度上限时，存在正文则标记 `truncated: true` 和可见警告；无正文、明确过滤或未完成时不假称成功。可核实的实际 Token 用量保留，即使请求未完整成功；未知费用保留未知，不自动补发。Google Gemini 官方 GenerateContent finishReason / modelVersion、火山方舟 Responses status / incomplete_details 以及 OpenAI-compatible finish_reason 分别按供应商响应协议解释，旧兼容响应未提供该字段时不捏造信息。
