@@ -5,7 +5,7 @@ import {createSolarHubSession,validSolarHubSession,clearSolarHubSession} from ".
 import {createHubRp,exactOrigin} from "./lib/hub-rp.mjs";
 import {hubDestination,solarHubConfig,localWebPassword} from "./lib/hub-link.mjs";
 import {renderLoginPage} from "./lib/web-login.mjs";
-import {tideBrandHead} from "./lib/web-brand.mjs";
+import {tideBrandHead,tideAdminHeader} from "./lib/web-brand.mjs";
 import {fingerprintedAsset,assetContentType,immutableAssetCache,dashboardPolicy} from "./lib/web-assets.mjs";
 import {recordOfficialQuotaSnapshot} from "./lib/official-quota-snapshots.mjs";
 import {recordSFBalance} from "./lib/sf-balance.mjs";
@@ -28,7 +28,7 @@ const localFile=(path)=>fileURLToPath(new URL(path,import.meta.url));
 function same(a,b){const x=Buffer.from(a||''),y=Buffer.from(b||'');return x.length===y.length&&timingSafeEqual(x,y)}
 const headers={"Cache-Control":"no-store, private","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","X-Frame-Options":"DENY","Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"};
 function html(title,body){return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+title+'</title>'+tideBrandHead+'<link rel="stylesheet" href="/design-tokens.css"><style>*{box-sizing:border-box}body{font:15px/1.55 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;background-color:var(--bg);background-image:var(--canvas);background-attachment:fixed;color:var(--text);max-width:520px;margin:32px auto;padding:var(--space-4)}h1{font-size:var(--page-title);letter-spacing:-.035em}a{color:var(--blue)}input,button,select{font:inherit;padding:12px;border-radius:var(--control-radius);border:1px solid var(--line-hi);min-height:var(--tap)}input:not([type=checkbox]){width:100%;box-sizing:border-box;background:var(--panel);color:var(--text);margin:12px 0}label{display:block;margin-bottom:12px}input[type=checkbox]{accent-color:var(--blue);min-height:auto}button{background:var(--blue);color:var(--button-ink);margin-right:8px;cursor:pointer;border:0;font-weight:650}p{line-height:1.6}small{color:var(--muted)}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);padding:16px;border:1px solid var(--line);border-radius:var(--radius)}</style>'+body}
-const setup=html('模型配置','<h1>Solar MCP · 模型配置</h1><p><a href="/monitor">返回太阳系监控</a></p><p>在你自己的服务器 .env 或 Secret 管理器中设置 API Key。网页不会显示、接收或存储模型密钥。</p><pre>GEMINI_API_KEY / GEMINI_FREE_TIER_CONFIRMED\nARK_API_KEY / ARK_FREE_ONLY_CONFIRMED\nOPENROUTER_API_KEY / OPENROUTER_EXPANDED_FREE_CONFIRMED\nAMD_API_KEY / AMD_FREE_TIER_CONFIRMED\nNVIDIA_TRIAL_TERMS_CONFIRMED\nNVIDIA_API_KEY / NVIDIA_DIRECT_FREE_CONFIRMED\nZAI_API_KEY / ZAI_FREE_TIER_CONFIRMED\nGROQ_API_KEY / GROQ_FREE_TIER_CONFIRMED\nCLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN / CLOUDFLARE_FREE_TIER_CONFIRMED</pre><p>确认各提供商免费额度后再启用；重启服务。OpenRouter 必须使用 0 美元限额。调用 models_status 查看配置，默认只启用 stable 路由；设置 MCP_ENABLED_TIERS=all 才允许所有分级。</p><form method="post" action="/logout"><button>退出登录</button></form>');
+const setup=(hubConfigured=false)=>html('模型配置',tideAdminHeader('模型配置',{hubConfigured})+'<p>在你自己的服务器 .env 或 Secret 管理器中设置 API Key。网页不会显示、接收或存储模型密钥。</p><pre>GEMINI_API_KEY / GEMINI_FREE_TIER_CONFIRMED\nARK_API_KEY / ARK_FREE_ONLY_CONFIRMED\nOPENROUTER_API_KEY / OPENROUTER_EXPANDED_FREE_CONFIRMED\nAMD_API_KEY / AMD_FREE_TIER_CONFIRMED\nNVIDIA_TRIAL_TERMS_CONFIRMED\nNVIDIA_API_KEY / NVIDIA_DIRECT_FREE_CONFIRMED\nZAI_API_KEY / ZAI_FREE_TIER_CONFIRMED\nGROQ_API_KEY / GROQ_FREE_TIER_CONFIRMED\nCLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN / CLOUDFLARE_FREE_TIER_CONFIRMED</pre><p>确认各提供商免费额度后再启用；重启服务。OpenRouter 必须使用 0 美元限额。调用 models_status 查看配置，默认只启用 stable 路由；设置 MCP_ENABLED_TIERS=all 才允许所有分级。</p><form method="post" action="/logout"><button>退出登录</button></form>');
 const assets={'/app.js':['dist/app.js','text/javascript; charset=utf-8'],'/app.css':['dist/app.css','text/css; charset=utf-8']};
 async function bodyOf(req,limit=65536){
  if(Number(req.headers["content-length"]||0)>limit){req.resume();throw new RequestBodyError("BODY_TOO_LARGE")}
@@ -36,7 +36,7 @@ async function bodyOf(req,limit=65536){
  for await(const c of req.iterator({destroyOnReturn:false})){size+=c.length;if(size>limit){req.resume();throw new RequestBodyError("BODY_TOO_LARGE")}chunks.push(c)}
  return Buffer.concat(chunks,size)
 }
-const paidSetup=html('付费模型配置','<h1>Solar MCP · 付费接口</h1><p>仅使用硅基流动、TackleKey 和 AIHubMix。密钥在本地环境或密钥管理器中配置。使用逗号分隔已验证的路由编号，不要填写密钥到网页。</p><pre>SILICONFLOW_API_KEY / SILICONFLOW_PAID_CONFIRMED / SILICONFLOW_FREE_CONFIRMED（兼容开关）<br>TACKLEKEY_API_KEY / TACKLEKEY_CONFIRMED / TACKLEKEY_VERIFIED_IDS<br>AIHUBMIX_API_KEY / AIHUBMIX_CONFIRMED / AIHUBMIX_VERIFIED_IDS</pre><a href="/monitor">返回监控</a>');
+const paidSetup=(hubConfigured=false)=>html('付费模型配置',tideAdminHeader('付费模型配置',{hubConfigured})+'<p>仅使用硅基流动、TackleKey 和 AIHubMix。密钥在本地环境或密钥管理器中配置。使用逗号分隔已验证的路由编号，不要填写密钥到网页。</p><pre>SILICONFLOW_API_KEY / SILICONFLOW_PAID_CONFIRMED / SILICONFLOW_FREE_CONFIRMED（兼容开关）<br>TACKLEKEY_API_KEY / TACKLEKEY_CONFIRMED / TACKLEKEY_VERIFIED_IDS<br>AIHUBMIX_API_KEY / AIHUBMIX_CONFIRMED / AIHUBMIX_VERIFIED_IDS</pre>');
 export function makeServer(config=process.env,{fetcher=fetch,DB:providedDB}={}){
  const token=config.MCP_ACCESS_TOKEN?.trim();
  if(!validAccessToken(config))throw Error('Set your own MCP_ACCESS_TOKEN (at least 32 random characters).');
@@ -157,7 +157,7 @@ export function makeServer(config=process.env,{fetcher=fetch,DB:providedDB}={}){
    if(method!=='GET')return respond(405,'GET required');
    if(path==='/'||path==='/monitor'||path==='/setup'){
      if(!browserAuth)return respond(200,localLogin(),{'Content-Type':'text/html; charset=utf-8'});
-     return respond(200,path==='/setup'?(env.SOLAR_PAID_ONLY==='true'?paidSetup:setup):await readFile(localFile('dist/index.html')),{'Content-Type':'text/html; charset=utf-8',...(path==='/setup'?{}:{'Content-Security-Policy':dashboardPolicy(headers['Content-Security-Policy'])})});
+     return respond(200,path==='/setup'?(env.SOLAR_PAID_ONLY==='true'?paidSetup(!!hubDestination(env)):setup(!!hubDestination(env))):await readFile(localFile('dist/index.html')),{'Content-Type':'text/html; charset=utf-8',...(path==='/setup'?{}:{'Content-Security-Policy':dashboardPolicy(headers['Content-Security-Policy'])})});
    }
    if(fingerprintedAsset(path)&&browserAuth){try{return respond(200,await readFile(localFile('dist'+path)),{'Content-Type':assetContentType(path),'Cache-Control':immutableAssetCache})}catch{return respond(404,'Not found')}}
    if(Object.hasOwn(assets,path)&&browserAuth){const [file,type]=assets[path];return respond(200,await readFile(localFile(file)),{'Content-Type':type})}

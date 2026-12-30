@@ -1,3 +1,4 @@
+import {tideAdminHeader} from "../lib/web-brand.mjs";
 import releasePackage from '../package.json' with {type:'json'};
 import {claudeIds,isClaude} from '../lib/claude.mjs';
 import {hubModels,hubPaid} from '../lib/aihubmix.mjs';
@@ -80,7 +81,7 @@ export function settingsBody(providers,state,message=''){
  .success,.alert{border:1px solid var(--line);background:var(--panel);border-radius:var(--control-radius);padding:12px;color:var(--green)}.alert{color:var(--red)}
  @media(max-width:370px){body{padding-inline:12px}header h1{font-size:24px}summary{padding:10px;gap:7px}.badge{padding:4px;font-size:11px}.row strong{font-size:22px}}
  </style>
- <header><div><small>SolarOS ${esc(displayVersion)} · 私人管理</small><h1>API 密钥管理</h1></div><a class="topnav" href="/monitor">返回监控</a></header>
+ ${tideAdminHeader("API 密钥管理",{hubConfigured:state.hubConfigured===true,version:displayVersion})}
  ${message?'<p class="'+(message==='saved'?'success':'alert')+'">'+esc(message==='saved'?'操作已保存。模型配置已更新。':reasons[message]||'操作未完成，请重试。')+'</p>':''}
  ${state.error==='storage_unavailable'?'<p class="alert">加密存储异常，所有模型已安全停用。请检查 Worker 密钥和数据库。</p>':state.error==='provider_corrupt'?'<p class="alert">部分提供商加密配置损坏，已隔离该提供商；其他已验证配置仍可使用。请为损坏提供商重新录入密钥。</p>':''}
  <section class="hero"><div class="row"><div><strong>${visible.length}</strong><small>当前提供商</small></div><div><strong>${active}/${visible.length}</strong><small>已启用</small></div><div><strong>${models}/${providers.reduce((n,p)=>n+p.models.length,0)}</strong><small>已确认配置</small></div></div><p>每家提供商共享一套 API Key。单个模型启停请返回监控「模型」页。密钥只写不读，网页不会回显；新密钥在服务器端加密保存。每次修改都需要你的访问口令。${state.env?.SOLAR_PAID_ONLY==='true'?'仅使用付费接口，不回退到免费模型。':'免费条件需由所有者核实；未勾选付费授权时不会启用付费模型。'}</p></section>
