@@ -298,7 +298,7 @@ test('verified APP release metadata only, owner session writes and private App s
  assert.equal((await post('/api/app-release',{action:'clear',confirmed:true},owner)).status,200);assert.equal(await getStatus(),null);assert.equal(calls,0);
 });
 
-test('MCP Claude TackleKey text uses one stream; Siri keeps short transport and timeout never replays to backup',async t=>{
+test('MCP Claude TackleKey text uses one stream; Siri uses native capacity and timeout never replays to backup',async t=>{
  const siri='f'.repeat(64),model='anthropic/claude-sonnet-5.6',id='claude_sonnet_56',posts=[];
  let mode='ok';
  const deadlines=[];const timeout=AbortSignal.timeout;
@@ -312,10 +312,10 @@ test('MCP Claude TackleKey text uses one stream; Siri keeps short transport and 
   return new Response(chunks.map(c=>'data: '+JSON.stringify(c)+'\n\n').join('')+'data: [DONE]\n\n',{headers:{'Content-Type':'text/event-stream'}});
  });
  const ask=(provider)=>rpc(base,'tools/call',{name:'ask_model',arguments:{model:id,...(provider?{provider}:{}),prompt:'Synthetic longer code request'}});
- const result=await(await ask('tacklekey')).json();assert.equal(JSON.parse(result.result.content[0].text).answer,'synthetic completed answer');assert.equal(posts.length,1);assert.equal(posts[0].body.stream,true);assert.equal(posts[0].body.max_tokens,8192);assert.equal(posts[0].body.stream_options.include_usage,true);
+ const result=await(await ask('tacklekey')).json();assert.equal(JSON.parse(result.result.content[0].text).answer,'synthetic completed answer');assert.equal(posts.length,1);assert.equal(posts[0].body.stream,true);assert.equal(posts[0].body.max_tokens,128000);assert.equal(posts[0].body.stream_options.include_usage,true);
  mode='siri';
  const s=await fetch(base+'/api/siri',{method:'POST',headers:{authorization:'Bearer '+siri,'content-type':'application/json'},body:JSON.stringify({mode:'ask',model:id,prompt:'short synthetic Siri question'})});
- assert.equal((await s.json()).reply,'synthetic Siri answer');assert.equal(posts.length,2);assert.equal(posts[1].body.stream,false);
+ assert.equal((await s.json()).reply,'synthetic Siri answer');assert.equal(posts.length,2);assert.equal(posts[1].body.stream,true);
  mode='timeout';
  const failed=await(await ask()).json();assert.equal(failed.result.isError,true);assert.match(failed.result.content[0].text,/SOLAR_DIAGNOSTIC=TIMEOUT$/);assert.equal(posts.length,3);
  assert.ok(posts.every(p=>p.url==='https://api.tacklekey.com/v1/chat/completions'));
@@ -330,7 +330,7 @@ test('TackleKey operator can disable streaming without touching other settings',
  const r=await(await rpc(base,'tools/call',{name:'ask_model',arguments:{model:id,prompt:'Synthetic text'}})).json();assert.equal(JSON.parse(r.result.content[0].text).answer,'synthetic compatible');assert.equal(calls,1);
 });
 
-test('configured normal Claude cap, completed length usage and partial marker in real Node HTTP entry',async t=>{
+test('native Claude capacity supersedes historical cap and records actual partial usage in real Node HTTP entry',async t=>{
  const siri='f'.repeat(64),model='anthropic/claude-sonnet-5.6',id='claude_sonnet_56',posts=[];
  let mode='empty';
  const base=await fixture(t,{SIRI_ACCESS_TOKEN:siri,SOLAR_PAID_ONLY:'true',SOLAR_LOCAL_QUOTAS:'off',MCP_ENABLED_TIERS:'all',TACKLEKEY_API_KEY:'sk-synthetic-tackle-key',TACKLEKEY_CONFIRMED:'true',TACKLEKEY_VERIFIED_IDS:[id],TACKLEKEY_CLAUDE_SONNET_56_MAX_TOKENS:'16384',AIHUBMIX_API_KEY:'sk-synthetic-hub-key',AIHUBMIX_CONFIRMED:'true',AIHUBMIX_VERIFIED_IDS:[id]},async (url,init)=>{
@@ -343,7 +343,7 @@ test('configured normal Claude cap, completed length usage and partial marker in
  });
  const ask=provider=>rpc(base,'tools/call',{name:'ask_model',arguments:{model:id,...(provider?{provider}:{}),prompt:'Synthetic longer code request'}});
  const error=await(await ask()).json();assert.equal(error.result.isError,true);assert.match(error.result.content[0].text,/SOLAR_DIAGNOSTIC=OUTPUT_LIMIT$/);
- assert.equal(posts.length,1);assert.equal(posts[0].body.max_tokens,16384);
+ assert.equal(posts.length,1);assert.equal(posts[0].body.max_tokens,128000);
  mode='partial';
  const partial=await(await ask('tacklekey')).json(),val=JSON.parse(partial.result.content[0].text);assert.equal(val.truncated,true);assert.match(val.warning,/不完整/);assert.equal(val.answer,'synthetic partial answer');
  assert.equal(posts.length,2);
@@ -352,5 +352,29 @@ test('configured normal Claude cap, completed length usage and partial marker in
  assert.ok(!JSON.stringify(history).includes('private hidden stream'));assert.ok(!JSON.stringify(history).includes('synthetic partial answer'));
  mode='siri';
  const answer=await fetch(base+'/api/siri',{method:'POST',headers:{authorization:'Bearer '+siri,'content-type':'application/json'},body:JSON.stringify({mode:'ask',model:id,prompt:'short synthetic Siri question'})});
- assert.equal((await answer.json()).ok,true);assert.equal(posts.length,3);assert.equal(posts[2].body.max_tokens,8192);assert.equal(posts[2].body.stream,false);
+ assert.equal((await answer.json()).ok,true);assert.equal(posts.length,3);assert.equal(posts[2].body.max_tokens,128000);assert.equal(posts[2].body.stream,true);
+});
+
+test('APP and Siri long prompt and complete answer are not silently truncated',async t=>{
+ const app='e'.repeat(64),siri='f'.repeat(64),prompt='synthetic '.repeat(700),answer='complete response. '.repeat(350);
+ let calls=0;
+ const base=await fixture(t,{SOLAR_DIALOGUE_TOKEN:app,SIRI_ACCESS_TOKEN:siri,GEMINI_API_KEY:'synthetic-google-key-only-test',GEMINI_FREE_TIER_CONFIRMED:'true'},async(url,init)=>{
+  calls++;assert.equal(JSON.parse(init.body).contents[0].parts[0].text,prompt);
+  return Response.json({candidates:[{content:{parts:[{text:answer}]}}],usageMetadata:{promptTokenCount:123,candidatesTokenCount:456}});
+ });
+ for(const [path,key] of [['/api/dialogue',app],['/api/siri',siri]]){
+  const rsp=await fetch(base+path,{method:'POST',headers:{authorization:'Bearer '+key,'content-type':'application/json',...(path==='/api/dialogue'?{'X-Solar-Dialogue-Protocol':'2'}:{})},body:JSON.stringify({mode:'ask',model:'gemini',prompt})});
+  assert.equal(rsp.status,200);assert.equal((await rsp.json()).reply,answer);
+ }
+ const legacy=await fetch(base+'/api/dialogue',{method:'POST',headers:{authorization:'Bearer '+app,'content-type':'application/json'},body:JSON.stringify({mode:'ask',model:'gemini',prompt})});
+ const old=await legacy.json();assert.equal(old.ok,true);assert.equal(old.transport_truncated,true);assert.equal(old.truncated,true);assert.ok(old.reply.length<=3600);assert.match(old.reply,/旧版 APP/);
+ const status=await fetch(base+'/api/dialogue',{method:'POST',headers:{authorization:'Bearer '+app,'content-type':'application/json','X-Solar-Dialogue-Protocol':'2'},body:JSON.stringify({mode:'status'})});
+ const info=await status.json();assert.equal(info.capabilities.active_protocol,2);assert.equal(info.capabilities.max_text_chars,2000000);assert.equal(info.capabilities.max_media_bytes,8388608);
+ assert.equal(calls,3);
+ const logs=await(await fetch(base+'/api/monitor',{headers:auth})).json();assert.ok(!JSON.stringify(logs).includes(answer));assert.ok(!JSON.stringify(logs).includes(prompt));
+});
+test('oversize Node MCP request yields 413 before any inference',async t=>{
+ const base=await fixture(t,{SOLAR_TEXT_BODY_MAX_BYTES:'1024',SOLAR_MEDIA_MAX_BYTES:'1024'});
+ const r=await fetch(base+'/mcp',{method:'POST',headers:auth,body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'ask_model',arguments:{model:'gemini',prompt:'x'.repeat(10000)}}})});
+ assert.equal(r.status,413);
 });
