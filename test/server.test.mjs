@@ -5,6 +5,10 @@ import {makeServer} from '../server.mjs';
 import {createDB} from '../lib/sqlite.mjs';
 import {spawn} from 'node:child_process';
 import {createHmac} from 'node:crypto';
+import {mkdtempSync,rmSync,readFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
 const token='test-token-only-not-a-real-secret-000000000000';
 const auth={authorization:'Bearer '+token,'content-type':'application/json'};
 async function fixture(t,vars={},fetcher=()=>{throw Error('unexpected external call')}){
@@ -200,4 +204,20 @@ test('Dialogue configuration missing, malformed or colliding with existing token
    assert.equal((await post('/api/dialogue',setting??siri)).status,503);
    assert.equal((await post('/api/siri',siri)).status,200);
  }
+});
+
+test('SQLite migration preserves original client families and is idempotent on restart',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'solar-dialogue-fixture-')),path=join(dir,'db.sqlite');
+ t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ const old=new DatabaseSync(path);
+ old.exec(readFileSync(new URL('../drizzle/0005_client_display.sql',import.meta.url),'utf8'));
+ old.prepare("INSERT INTO mcp_client_display(scope,event_id,family,updated_at) VALUES('scope','last','solar',?)").run(Date.now());
+ old.close();
+ const fresh=createDB(path);
+ assert.equal((await fresh.DB.prepare("SELECT family FROM mcp_client_display WHERE event_id='last'").bind().all()).results[0].family,'solar');
+ await fresh.DB.prepare("INSERT INTO mcp_client_display(scope,event_id,family,updated_at) VALUES('scope','app','dialogue',?)").bind(Date.now()).run();
+ fresh.close();
+ const reopened=createDB(path);
+ assert.equal((await reopened.DB.prepare("SELECT family FROM mcp_client_display WHERE event_id='app'").bind().all()).results[0].family,'dialogue');
+ reopened.close();
 });

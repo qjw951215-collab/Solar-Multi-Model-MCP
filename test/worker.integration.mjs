@@ -30,6 +30,11 @@ try{
  await db.prepare("INSERT INTO miniapp_read_sessions VALUES ('retired-pair','pair',1,9999999999999),('retired-session','session',1,9999999999999)").run();
  await db.prepare(await readFile('drizzle/0011_remove_miniapp_read_sessions.sql','utf8')).run();
  await db.prepare((await readFile('drizzle/0012_official_balance_sync.sql','utf8')).replace(/^--[^\n]*\n/, '')).run();
+ // Upgrade from the old family constraint while preserving prior client rows.
+ await db.prepare("INSERT INTO mcp_client_display(scope,event_id,family,updated_at) VALUES('migration-test','old-client','solar',?)").bind(Date.now()).run();
+ for(const stmt of (await readFile('drizzle/0013_dialogue_client_display.sql','utf8')).replace(/^--[^\n]*\n/,'').split(';'))if(stmt.trim())await db.prepare(stmt).run();
+ assert.equal((await db.prepare("SELECT family FROM mcp_client_display WHERE scope='migration-test'").first()).family,'solar');
+ await db.prepare("DELETE FROM mcp_client_display WHERE scope='migration-test'").run();
  assert.equal(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='miniapp_read_sessions'").first(),null);
  assert.equal((await r('/health')).status,200);
  assert.equal(await(await r('/ready',{headers:readyHeaders})).text(),'READY');assert.equal(mockCalls,0);
@@ -366,6 +371,7 @@ const paidJson=(path,data,headers={})=>paidR(path,{method:'POST',headers:{'Conte
 try{
  const db=await paidMF.getD1Database('DB');
  for(const f of (await readdir('drizzle')).filter(f=>f.endsWith('.sql')).sort())for(const stmt of (await readFile('drizzle/'+f,'utf8')).replaceAll('--> statement-breakpoint','').replace(/^--[^\n]*\n/gm,'').split(';'))if(stmt.trim())await db.prepare(stmt).run();
+ assert.equal((await paidJson('/api/dialogue',{mode:'status'},{Authorization:'Bearer '+siriToken})).status,503);
  const login=await paidPost('/login',{token:owner},{Origin:origin}),cookie=login.headers.get('set-cookie').split(';')[0],auth={cookie,Origin:origin};
  const save=await paidPost('/setup/save',{provider:'tacklekey',action:'save',confirmed:'yes',key:'sk-synthetic-vision-worker-key',token:owner },auth);
  assert.match(save.headers.get('location'),/saved/);

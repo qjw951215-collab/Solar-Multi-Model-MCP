@@ -90,4 +90,4 @@ English: Fork the project, deploy your own Workers Free instance with the Git in
 
 ### 可选：独立 Solar Dialogue App
 
-使用 [Solar 对话独立连接](DIALOGUE.md) 中的专用 `SOLAR_DIALOGUE_TOKEN`，在自己的 Worker Secrets 设置，不能复用现有 Siri 或管理员口令。独立接口 `POST /api/dialogue`。该功能不需要新数据库、域名或模型 API Key；已有 Siri 配置不变。
+使用 [Solar 对话独立连接](DIALOGUE.md) 中的专用 `SOLAR_DIALOGUE_TOKEN`，在自己的 Worker Secrets 设置，不能复用现有 Siri 或管理员口令。独立接口 `POST /api/dialogue`。升级前应用 `drizzle/0013_dialogue_client_display.sql`（迁移保留原客户端历史）；该功能不需要新数据库、域名或模型 API Key；已有 Siri 配置不变。
