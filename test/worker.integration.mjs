@@ -3,7 +3,7 @@ import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
 import {readFile,readdir} from 'node:fs/promises';
 import {createHash,randomBytes} from 'node:crypto';
 const origin='https://solar.example',owner='test-only-'+randomBytes(32).toString('hex');
-const siriToken=randomBytes(32).toString('hex');
+const siriToken=randomBytes(32).toString('hex'),dialogueToken=randomBytes(32).toString('hex');
 let mockCalls=0,mockStatus=429,orcaStatus=200;
 const mf=new Miniflare(convertV4MiniflareOptions({outboundService:async req=>{mockCalls++;const url=new URL(req.url);if(url.hostname==='api.orcarouter.ai'){
  const model='deepseek/deepseek-v4.1-flash-1214-free';
@@ -14,7 +14,7 @@ const mf=new Miniflare(convertV4MiniflareOptions({outboundService:async req=>{mo
  const model='thinkingmachines/inkling-2-small',body=await req.json();assert.equal(req.method,'POST');assert.equal(url.pathname,'/v1/chat/completions');assert.equal(body.model,model);assert.equal(body.reasoning_effort,'low');assert.equal(body.stream,true);assert.equal(req.headers.get('Authorization'),'Bearer nvapi-synthetic-key-not-real');
  const frames=[{model,choices:[{index:0,delta:{reasoning_content:'private reasoning'}}]},{model,choices:[{index:0,delta:{content:'OK'},finish_reason:'stop'}]},{model,choices:[],usage:{prompt_tokens:3,completion_tokens:2}}];
  return new Response(frames.map(f=>'data: '+JSON.stringify(f)+'\n\n').join('')+'data: [DONE]\n\n',{headers:{'Content-Type':'text/event-stream'}});
- }assert.equal(req.method,'POST');if(url.hostname==='api.cloudflare.com'){const body=await req.json();if(url.pathname.endsWith('/llama-4-scout-17b-16e-instruct')){assert.equal(body.messages[0].content[1].type,'image_url');assert.match(body.messages[0].content[1].image_url.url,/^data:image\/png;base64,/);return Response.json({success:true,result:{response:'synthetic image reply',usage:{prompt_tokens:50,completion_tokens:3}}})}return Response.json({success:true,result:{response:'synthetic Llama reply'}});}if(url.hostname==='api.groq.com'){const body=await req.json();assert.ok(['openai/gpt-oss-20b','qwen/qwen3.8-27b'].includes(body.model));return Response.json({choices:[{message:{content:'synthetic GPT-OSS reply'}}]})}assert.equal(url.hostname,'generativelanguage.googleapis.com');if(url.pathname.endsWith(':countTokens')){const b=await req.json();assert.ok(['image/png','application/pdf'].includes(b.contents[0].parts[1].inlineData.mimeType));return Response.json({totalTokens:20})}return mockStatus===200?Response.json({candidates:[{content:{parts:[{text:'synthetic mock reply'}]}}]}):mockStatus===400?Response.json({error:{status:'FAILED_PRECONDITION',message:'User location is not supported for the API use.',details:[{secret:'synthetic-upstream-private'}]}},{status:400}):new Response('synthetic upstream response',{status:mockStatus})},modules:true,scriptPath:'.worker-build/index.js',compatibilityDate:'2026-12-24',compatibilityFlags:['nodejs_compat'],kvNamespaces:['OAUTH_KV'],d1Databases:['DB'],bindings:{MCP_ACCESS_TOKEN:owner,SIRI_ACCESS_TOKEN:siriToken,SIRI_CROSS_CHECK_TARGETS:"cf_llama_33,gpt_oss_20b",MCP_SETTINGS_ENCRYPTION_KEY:randomBytes(32).toString('hex')},serviceBindings:{ASSETS:async req=>{const path=new URL(req.url).pathname;return new Response(await readFile('dist'+(path==='/'?'/index.html':path)),{headers:{'Content-Type':path.endsWith('.html')?'text/html':'text/plain'}})}}}));
+ }assert.equal(req.method,'POST');if(url.hostname==='api.cloudflare.com'){const body=await req.json();if(url.pathname.endsWith('/llama-4-scout-17b-16e-instruct')){assert.equal(body.messages[0].content[1].type,'image_url');assert.match(body.messages[0].content[1].image_url.url,/^data:image\/png;base64,/);return Response.json({success:true,result:{response:'synthetic image reply',usage:{prompt_tokens:50,completion_tokens:3}}})}return Response.json({success:true,result:{response:'synthetic Llama reply'}});}if(url.hostname==='api.groq.com'){const body=await req.json();assert.ok(['openai/gpt-oss-20b','qwen/qwen3.8-27b'].includes(body.model));return Response.json({choices:[{message:{content:'synthetic GPT-OSS reply'}}]})}assert.equal(url.hostname,'generativelanguage.googleapis.com');if(url.pathname.endsWith(':countTokens')){const b=await req.json();assert.ok(['image/png','application/pdf'].includes(b.contents[0].parts[1].inlineData.mimeType));return Response.json({totalTokens:20})}return mockStatus===200?Response.json({candidates:[{content:{parts:[{text:'synthetic mock reply'}]}}]}):mockStatus===400?Response.json({error:{status:'FAILED_PRECONDITION',message:'User location is not supported for the API use.',details:[{secret:'synthetic-upstream-private'}]}},{status:400}):new Response('synthetic upstream response',{status:mockStatus})},modules:true,scriptPath:'.worker-build/index.js',compatibilityDate:'2026-12-24',compatibilityFlags:['nodejs_compat'],kvNamespaces:['OAUTH_KV'],d1Databases:['DB'],bindings:{MCP_ACCESS_TOKEN:owner,SIRI_ACCESS_TOKEN:siriToken,SOLAR_DIALOGUE_TOKEN:dialogueToken,SIRI_CROSS_CHECK_TARGETS:"cf_llama_33,gpt_oss_20b",MCP_SETTINGS_ENCRYPTION_KEY:randomBytes(32).toString('hex')},serviceBindings:{ASSETS:async req=>{const path=new URL(req.url).pathname;return new Response(await readFile('dist'+(path==='/'?'/index.html':path)),{headers:{'Content-Type':path.endsWith('.html')?'text/html':'text/plain'}})}}}));
 const r=(path,opts={})=>mf.dispatchFetch(origin+path,{redirect:'manual',...opts});
 const post=(path,data,headers={})=>r(path,{method:'POST',body:new URLSearchParams(data),headers});
 const json=(path,data,headers={})=>r(path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(data)});
@@ -30,6 +30,11 @@ try{
  await db.prepare("INSERT INTO miniapp_read_sessions VALUES ('retired-pair','pair',1,9999999999999),('retired-session','session',1,9999999999999)").run();
  await db.prepare(await readFile('drizzle/0011_remove_miniapp_read_sessions.sql','utf8')).run();
  await db.prepare((await readFile('drizzle/0012_official_balance_sync.sql','utf8')).replace(/^--[^\n]*\n/, '')).run();
+ // Upgrade from the old family constraint while preserving prior client rows.
+ await db.prepare("INSERT INTO mcp_client_display(scope,event_id,family,updated_at) VALUES('migration-test','old-client','solar',?)").bind(Date.now()).run();
+ for(const stmt of (await readFile('drizzle/0013_dialogue_client_display.sql','utf8')).replace(/^--[^\n]*\n/,'').split(';'))if(stmt.trim())await db.prepare(stmt).run();
+ assert.equal((await db.prepare("SELECT family FROM mcp_client_display WHERE scope='migration-test'").first()).family,'solar');
+ await db.prepare("DELETE FROM mcp_client_display WHERE scope='migration-test'").run();
  assert.equal(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='miniapp_read_sessions'").first(),null);
  assert.equal((await r('/health')).status,200);
  assert.equal(await(await r('/ready',{headers:readyHeaders})).text(),'READY');assert.equal(mockCalls,0);
@@ -321,6 +326,28 @@ try{
  assert.equal(mockCalls,beforeSF);
  const sfLedger=await db.prepare("SELECT COUNT(*) n FROM solar_sf_cost WHERE route='sf_glm'").first();
  assert.equal(sfLedger.n,0);
+
+ // Dedicated app endpoint with an independent bearer and metadata label.
+ const dialogueAuth={Authorization:'Bearer '+dialogueToken},beforeDialogue=mockCalls;
+ for(const h of [{},siriAuth,{Authorization:'Bearer '+owner}])assert.equal((await json('/api/dialogue',{mode:'status'},h)).status,401);
+ assert.equal((await json('/api/siri',{mode:'status'},dialogueAuth)).status,401);
+ assert.equal((await json('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'},dialogueAuth)).status,401);
+ assert.equal((await r('/api/monitor',{headers:dialogueAuth})).status,401);
+ assert.equal((await json('/api/routes',{route_id:'gemini',enabled:false},dialogueAuth)).status,401);
+ assert.equal((await json('/api/dialogue',{mode:'voice',prompt:'synthetic forbidden mode'},dialogueAuth)).status,400);
+ assert.equal((await json('/api/dialogue',{mode:'cross_check',prompt:'synthetic forbidden mode'},dialogueAuth)).status,400);
+ assert.equal((await json('/api/dialogue',{mode:'status'},{...dialogueAuth,Origin:'https://bad.example'})).status,403);
+ const statusBefore=await db.prepare('SELECT COUNT(*) n FROM mcp_invocations').first(),clientBefore=await db.prepare("SELECT family,updated_at FROM mcp_client_display WHERE event_id='last'").all();
+ const dialogueState=await(await json('/api/dialogue',{mode:'status'},dialogueAuth)).json();assert.equal(dialogueState.ok,true);assert.equal(dialogueState.client,'Solar Dialogue');assert.equal(typeof dialogueState.reply,'string');assert.equal(mockCalls,beforeDialogue);
+ assert.deepEqual(await db.prepare('SELECT COUNT(*) n FROM mcp_invocations').first(),statusBefore);
+ assert.deepEqual((await db.prepare("SELECT family,updated_at FROM mcp_client_display WHERE event_id='last'").all()).results,clientBefore.results);
+ mockStatus=200;
+ const dialogueText=await json('/api/dialogue',{mode:'ask',model:'gemini',prompt:'private dialogue test question'},dialogueAuth);assert.equal(dialogueText.status,200,await dialogueText.clone().text());const dialogueReply=await dialogueText.json();assert.equal(dialogueReply.client,'Solar Dialogue');assert.equal(dialogueReply.reply,'synthetic mock reply');assert.equal(mockCalls,beforeDialogue+1);
+ assert.equal((await updateRoute('cf_llama4',true,true)).status,200);
+ assert.equal((await json('/api/dialogue',{...mediaReq,model:'cf_llama4',consent:false},dialogueAuth)).status,400);assert.equal(mockCalls,beforeDialogue+1);
+ const dialogueMedia=await json('/api/dialogue',{...mediaReq,model:'cf_llama4',prompt:'private dialogue test media'},dialogueAuth);assert.equal(dialogueMedia.status,200,await dialogueMedia.clone().text());assert.equal((await dialogueMedia.json()).client,'Solar Dialogue');assert.equal(mockCalls,beforeDialogue+2);
+ const dialogueLogs=await(await r('/api/monitor',{headers:{cookie:sess}})).json();assert.equal(dialogueLogs.events.filter(e=>e.client_family==='dialogue'&&e.state==='success').length,2);
+ for(const item of [dialogueToken,'private dialogue test question','private dialogue test media',image,'synthetic image reply'])assert.ok(!JSON.stringify(dialogueLogs).includes(item));
  console.log('Worker integration passed: owner login, D1, OAuth DCR/PKCE, CSRF, MCP, provider settings, Siri quick/deep and private image/PDF mock, no external model calls.');
 }finally{await mf.dispose()}
 
@@ -344,6 +371,7 @@ const paidJson=(path,data,headers={})=>paidR(path,{method:'POST',headers:{'Conte
 try{
  const db=await paidMF.getD1Database('DB');
  for(const f of (await readdir('drizzle')).filter(f=>f.endsWith('.sql')).sort())for(const stmt of (await readFile('drizzle/'+f,'utf8')).replaceAll('--> statement-breakpoint','').replace(/^--[^\n]*\n/gm,'').split(';'))if(stmt.trim())await db.prepare(stmt).run();
+ assert.equal((await paidJson('/api/dialogue',{mode:'status'},{Authorization:'Bearer '+siriToken})).status,503);
  const login=await paidPost('/login',{token:owner},{Origin:origin}),cookie=login.headers.get('set-cookie').split(';')[0],auth={cookie,Origin:origin};
  const save=await paidPost('/setup/save',{provider:'tacklekey',action:'save',confirmed:'yes',key:'sk-synthetic-vision-worker-key',token:owner },auth);
  assert.match(save.headers.get('location'),/saved/);

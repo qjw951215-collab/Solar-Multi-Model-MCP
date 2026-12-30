@@ -1,6 +1,6 @@
 {
   "name": "solar-multi-model-mcp",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "private": true,
   "type": "module",
   "description": "Bring-your-own-key free-tier multi-model MCP server and real-time solar dashboard",

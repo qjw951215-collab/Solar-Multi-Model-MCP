@@ -56,8 +56,8 @@ const apiHandler={async fetch(req,env,ctx){
  if(family==="other")family=clientFamily(req.headers.get("User-Agent"));
  return monitoredMcp(withOwner(new Request(req.url,{method:'POST',body:bytes,headers:req.headers})),state.env,fetch,undefined,family,p=>ctx.waitUntil(p));
 }};
-async function siri(req,env,ctx){
- const result=await siriApi(req,env,{load:async e=>(await loadProviderSettings(e)).env,defer:p=>ctx.waitUntil(p)});
+async function siri(req,env,ctx,dialogue=false){
+ const result=await siriApi(req,env,{dialogue,load:async e=>(await loadProviderSettings(e)).env,defer:p=>ctx.waitUntil(p)});
  return new Response(result.body,{status:result.status,headers:secure(result.headers)});
 }
 const defaultHandler={async fetch(req,env,ctx){
@@ -81,6 +81,7 @@ const defaultHandler={async fetch(req,env,ctx){
   }catch{return unavailable()}
  }
  if(path==='/api/siri')return siri(req,env,ctx);
+ if(path==='/api/dialogue')return siri(req,env,ctx,true);
  // Never honor a supplied identity header; the public route is independently authorized.
  if(!validToken(env))return html('尚未配置','<h1>Solar MCP 已部署</h1><p>管理员需要在 Worker Secrets 中设置访问口令后才能登录。</p>',503);
  if(path==='/authorize'){

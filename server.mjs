@@ -13,7 +13,7 @@ import {monitoredMcp,monitorSnapshot,quotaSnapshot,resetMonitorFailures} from '.
 import {updateRouteBudget} from "./lib/route-budgets.mjs";
 import {updateRoutePreference,updatePanelPreference} from './lib/route-preferences.mjs';
 import {validAccessToken} from './lib/config-schema.mjs';
-import {siriApi,siriAuthorized} from './lib/siri-api.mjs';
+import {siriApi,siriAuthorized,dialogueConfigured,dialogueAuthorized} from './lib/siri-api.mjs';
 import {MAX_SIRI_BODY} from './lib/siri-media.mjs';
 import {createDB} from './lib/sqlite.mjs';
 const localFile=(path)=>fileURLToPath(new URL(path,import.meta.url));
@@ -71,13 +71,16 @@ export function makeServer(config=process.env,{fetcher=fetch,DB:providedDB}={}){
      if(!sameOrigin())return respond(403,'Forbidden');
      return respond(303,'',{Location:'/','Set-Cookie':'solar_session=; '+flags+'; Max-Age=0'});
    }
-   if(path==='/api/siri'){
-     const toRequest=(bytes)=>new Request('http://localhost/api/siri',{method:method,headers:{'content-type':String(req.headers['content-type']||''),authorization:String(req.headers.authorization||'')},...(bytes?{body:bytes}:{})});
-     if(!sameOrigin())return respond(403,'Forbidden');
-     if(method!=='POST')return respond(405,'POST required',{Allow:'POST'});
-     if(!await siriAuthorized(toRequest(),env))return respond(401,JSON.stringify({ok:false,reply:'Jarvis 访问口令无效。'}),{'Content-Type':'application/json'});
-     let bytes;try{bytes=await bodyOf(req,MAX_SIRI_BODY)}catch{return respond(413,JSON.stringify({ok:false,reply:'请求过长。'}),{'Content-Type':'application/json'})}
-     const result=await siriApi(toRequest(bytes),env,{fetcher,owner:'local-owner',defer:p=>void p.catch(()=>{})});
+   if(path==='/api/siri'||path==='/api/dialogue'){
+     const dialogue=path==='/api/dialogue';
+     const failed=(status,reply)=>respond(status,JSON.stringify({ok:false,reply,...(dialogue?{client:'Solar Dialogue'}:{})}),{'Content-Type':'application/json'});
+     const toRequest=(bytes)=>new Request('http://localhost'+path,{method:method,headers:{'content-type':String(req.headers['content-type']||''),authorization:String(req.headers.authorization||'')},...(bytes?{body:bytes}:{})});
+     if(!sameOrigin())return dialogue?failed(403,'请求来源不允许。'):respond(403,'Forbidden');
+     if(method!=='POST')return dialogue?failed(405,'请使用 POST。'):respond(405,'POST required',{Allow:'POST'});
+     if(dialogue&&!await dialogueConfigured(env))return failed(503,'Solar 对话尚未启用。');
+     if(!await (dialogue?dialogueAuthorized:siriAuthorized)(toRequest(),env))return failed(401,dialogue?'Solar 对话访问口令无效。':'Jarvis 访问口令无效。');
+     let bytes;try{bytes=await bodyOf(req,MAX_SIRI_BODY)}catch{return failed(413,'请求过长。')}
+     const result=await siriApi(toRequest(bytes),env,{dialogue,fetcher,owner:'local-owner',defer:p=>void p.catch(()=>{})});
      return respond(result.status,Buffer.from(await result.arrayBuffer()),{'Content-Type':'application/json'});
    }
    if(path==='/mcp'){
