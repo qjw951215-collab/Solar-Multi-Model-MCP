@@ -10,6 +10,7 @@ Self-hosted Model Context Protocol gateway · 57 model routes in the base regist
 
 [![CI](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/actions/workflows/ci.yml/badge.svg)](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/qjw951215-collab/solar-multi-model-mcp)
 
 [AI 一键安装](#ai-一键安装) · [直接部署](#三步自助部署) · [支持的 AI 客户端](#支持的-ai-客户端) · [模型目录](docs/MODELS.md) · [使用指南](#使用指南) · [English](#english)
 
@@ -36,7 +37,7 @@ Self-hosted Model Context Protocol gateway · 57 model routes in the base regist
 
 仅当我明确选择连接 ChatGPT 且有自定义 MCP 权限，按 docs/CHATGPT.md 用 OAuth 添加；若为 Codex CLI/IDE/桌面，按 docs/CLIENTS.md 的官方方式添加 Streamable HTTP、DCR 或本地 stdio。
 
-可选 XT 1.6.1 原生 iOS 客户端：仅我明确要求时，按 docs/DIALOGUE.md 配置独立 SOLAR_DIALOGUE_TOKEN，下载官方公开 IPA 并由我自行合法签名；不自动安装，不复用后台或 Siri 口令。后台加密作业预览默认关闭，不代替我开启。
+可选 XT 1.6.2 原生 iOS 客户端：仅我明确要求时，按 docs/DIALOGUE.md 配置独立 SOLAR_DIALOGUE_TOKEN，下载官方公开 IPA 并由我自行合法签名；不自动安装，不复用后台或 Siri 口令。后台加密作业预览默认关闭，不代替我开启。
 
 如果当前客户端不支持 MCP 或账户没有连接权限，请先完成服务器安装并交付可访问的控制台，说明未能连接的真实原因和可用替代客户端，不假装已连接。最终交付我自己的 HTTPS /monitor、/setup、/mcp 地址、已验证的部署/授权状态及仍需我处理的最少步骤；不展示任何密钥，不把模拟测试当实际推理成功。
 ```
@@ -56,7 +57,7 @@ Self-hosted Model Context Protocol gateway · 57 model routes in the base regist
 
 若当前 Claude 有自定义远程连接器，使用 OAuth 自动注册 DCR；Claude Code 参照 docs/CLIENTS.md 的官方 HTTP OAuth 或本地 stdio 方式。
 
-可选 XT 1.6.1 原生 iOS 客户端：仅我明确要求时，按 docs/DIALOGUE.md 配置独立 SOLAR_DIALOGUE_TOKEN，下载官方公开 IPA 并由我自行合法签名；不自动安装，不复用后台或 Siri 口令。后台加密作业预览默认关闭，不代替我开启。
+可选 XT 1.6.2 原生 iOS 客户端：仅我明确要求时，按 docs/DIALOGUE.md 配置独立 SOLAR_DIALOGUE_TOKEN，下载官方公开 IPA 并由我自行合法签名；不自动安装，不复用后台或 Siri 口令。后台加密作业预览默认关闭，不代替我开启。
 
 如果当前客户端不支持 MCP 或账户没有连接权限，请先完成服务器安装并交付可访问的控制台，说明未能连接的真实原因和可用替代客户端，不假装已连接。最终交付我自己的 HTTPS /monitor、/setup、/mcp 地址、已验证的部署/授权状态及仍需我处理的最少步骤；不展示任何密钥，不把模拟测试当实际推理成功。
 ```
@@ -76,7 +77,7 @@ Self-hosted Model Context Protocol gateway · 57 model routes in the base regist
 
 只有在 Gemini CLI 等实际支持 MCP 的环境，才按 docs/CLIENTS.md 使用 httpUrl 与 OAuth 或本地 stdio；普通 Gemini 网页/App 的自定义 MCP 接入尚未确认。
 
-可选 XT 1.6.1 原生 iOS 客户端：仅我明确要求时，按 docs/DIALOGUE.md 配置独立 SOLAR_DIALOGUE_TOKEN，下载官方公开 IPA 并由我自行合法签名；不自动安装，不复用后台或 Siri 口令。后台加密作业预览默认关闭，不代替我开启。
+可选 XT 1.6.2 原生 iOS 客户端：仅我明确要求时，按 docs/DIALOGUE.md 配置独立 SOLAR_DIALOGUE_TOKEN，下载官方公开 IPA 并由我自行合法签名；不自动安装，不复用后台或 Siri 口令。后台加密作业预览默认关闭，不代替我开启。
 
 如果当前客户端不支持 MCP 或账户没有连接权限，请先完成服务器安装并交付可访问的控制台，说明未能连接的真实原因和可用替代客户端，不假装已连接。最终交付我自己的 HTTPS /monitor、/setup、/mcp 地址、已验证的部署/授权状态及仍需我处理的最少步骤；不展示任何密钥，不把模拟测试当实际推理成功。
 ```
@@ -96,7 +97,7 @@ Self-hosted Model Context Protocol gateway · 57 model routes in the base regist
 
 普通豆包自定义 MCP 接入尚未确认；若是支持该功能的豆包工作电脑版，按 docs/DOUBAO-DESKTOP.md 添加 OAuth/DCR 私人连接器或个人插件，不发布商店。
 
-可选 XT 1.6.1 原生 iOS 客户端：仅我明确要求时，按 docs/DIALOGUE.md 配置独立 SOLAR_DIALOGUE_TOKEN，下载官方公开 IPA 并由我自行合法签名；不自动安装，不复用后台或 Siri 口令。后台加密作业预览默认关闭，不代替我开启。
+可选 XT 1.6.2 原生 iOS 客户端：仅我明确要求时，按 docs/DIALOGUE.md 配置独立 SOLAR_DIALOGUE_TOKEN，下载官方公开 IPA 并由我自行合法签名；不自动安装，不复用后台或 Siri 口令。后台加密作业预览默认关闭，不代替我开启。
 
 如果当前客户端不支持 MCP 或账户没有连接权限，请先完成服务器安装并交付可访问的控制台，说明未能连接的真实原因和可用替代客户端，不假装已连接。最终交付我自己的 HTTPS /monitor、/setup、/mcp 地址、已验证的部署/授权状态及仍需我处理的最少步骤；不展示任何密钥，不把模拟测试当实际推理成功。
 ```
@@ -116,7 +117,7 @@ Self-hosted Model Context Protocol gateway · 57 model routes in the base regist
 
 普通 DeepSeek 网页或 App 的自定义 MCP 接入尚未确认；部署后如有需要，按 docs/CLIENTS.md 选择我已有且支持 MCP 的客户端。
 
-可选 XT 1.6.1 原生 iOS 客户端：仅我明确要求时，按 docs/DIALOGUE.md 配置独立 SOLAR_DIALOGUE_TOKEN，下载官方公开 IPA 并由我自行合法签名；不自动安装，不复用后台或 Siri 口令。后台加密作业预览默认关闭，不代替我开启。
+可选 XT 1.6.2 原生 iOS 客户端：仅我明确要求时，按 docs/DIALOGUE.md 配置独立 SOLAR_DIALOGUE_TOKEN，下载官方公开 IPA 并由我自行合法签名；不自动安装，不复用后台或 Siri 口令。后台加密作业预览默认关闭，不代替我开启。
 
 如果当前客户端不支持 MCP 或账户没有连接权限，请先完成服务器安装并交付可访问的控制台，说明未能连接的真实原因和可用替代客户端，不假装已连接。最终交付我自己的 HTTPS /monitor、/setup、/mcp 地址、已验证的部署/授权状态及仍需我处理的最少步骤；不展示任何密钥，不把模拟测试当实际推理成功。
 ```
@@ -136,7 +137,7 @@ Self-hosted Model Context Protocol gateway · 57 model routes in the base regist
 
 按 docs/CLIENTS.md 选择当前客户端支持的 OAuth 或本地 stdio；Cursor/Grok Build 优先 stdio，不绕过不兼容的 OAuth 回调。
 
-可选 XT 1.6.1 原生 iOS 客户端：仅我明确要求时，按 docs/DIALOGUE.md 配置独立 SOLAR_DIALOGUE_TOKEN，下载官方公开 IPA 并由我自行合法签名；不自动安装，不复用后台或 Siri 口令。后台加密作业预览默认关闭，不代替我开启。
+可选 XT 1.6.2 原生 iOS 客户端：仅我明确要求时，按 docs/DIALOGUE.md 配置独立 SOLAR_DIALOGUE_TOKEN，下载官方公开 IPA 并由我自行合法签名；不自动安装，不复用后台或 Siri 口令。后台加密作业预览默认关闭，不代替我开启。
 
 如果当前客户端不支持 MCP 或账户没有连接权限，请先完成服务器安装并交付可访问的控制台，说明未能连接的真实原因和可用替代客户端，不假装已连接。最终交付我自己的 HTTPS /monitor、/setup、/mcp 地址、已验证的部署/授权状态及仍需我处理的最少步骤；不展示任何密钥，不把模拟测试当实际推理成功。
 ```
@@ -156,7 +157,7 @@ Self-hosted Model Context Protocol gateway · 57 model routes in the base regist
 
 Cherry Studio 推荐本地 stdio 或本地 HTTP Bearer；其他 AI 按 docs/CLIENTS.md 与该客户端官方文档选择支持的协议，不凭空承诺直接接入。
 
-可选 XT 1.6.1 原生 iOS 客户端：仅我明确要求时，按 docs/DIALOGUE.md 配置独立 SOLAR_DIALOGUE_TOKEN，下载官方公开 IPA 并由我自行合法签名；不自动安装，不复用后台或 Siri 口令。后台加密作业预览默认关闭，不代替我开启。
+可选 XT 1.6.2 原生 iOS 客户端：仅我明确要求时，按 docs/DIALOGUE.md 配置独立 SOLAR_DIALOGUE_TOKEN，下载官方公开 IPA 并由我自行合法签名；不自动安装，不复用后台或 Siri 口令。后台加密作业预览默认关闭，不代替我开启。
 
 如果当前客户端不支持 MCP 或账户没有连接权限，请先完成服务器安装并交付可访问的控制台，说明未能连接的真实原因和可用替代客户端，不假装已连接。最终交付我自己的 HTTPS /monitor、/setup、/mcp 地址、已验证的部署/授权状态及仍需我处理的最少步骤；不展示任何密钥，不把模拟测试当实际推理成功。
 ```
@@ -204,11 +205,11 @@ SolarOS 是标准 MCP 服务，不是新的聊天模型。**下面是连接 MCP 
 
 ## XT 原生 iOS 客户端
 
-**XT 1.6.1（构建 9，原名 Solar）** 是 SolarOS 的原生 SwiftUI 客户端，支持 iOS 17 及以上版本。可在 App 内进行多模型对话、管理本机历史、分析图片和文件。系统朗读会跳过表情，聊天页保留原文。
+**XT 1.6.2（构建 10，原名 Solar）** 是 SolarOS 的原生 SwiftUI 客户端，支持 iOS 17 及以上版本。可在 App 内进行多模型对话、管理本机历史、分析图片和文件。系统朗读会跳过表情，聊天页保留原文。
 
 验证连接后，对 Siri 说「启用 XT」。听完回答后，在 Siri 等待输入时可直接追问，说「结束」即可退出。无需手动创建快捷指令。系统可能要求解锁，语音识别、朗读与等待时长受设备和语言设置影响。
 
-[下载 XT 1.6.1 安装包（未签名 IPA）](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/tag/solar-ios-v1.6.1) · [连接教程](docs/DIALOGUE.md) · [完整 iOS 源码与构建说明](ios/README.md)
+[下载 XT 1.6.2 安装包（未签名 IPA）](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/tag/solar-ios-v1.6.2) · [连接教程](docs/DIALOGUE.md) · [完整 iOS 源码与构建说明](ios/README.md)
 
 1. 先按上方教程部署自己的 SolarOS 服务并配置自己的模型 API。
 2. 用合法的自有签名方式安装 IPA，或在 Mac 上使用 Xcode 从源码构建。升级时使用原团队/证书及 Bundle ID，覆盖安装，避免卸载导致数据丢失。
@@ -257,6 +258,7 @@ SolarOS 是标准 MCP 服务，不是新的聊天模型。**下面是连接 MCP 
 | `models_status` | 只读查看配置、启用、健康及本地计量 |
 | `ask_model` | 使用指定已授权模型回答；支持用户明确授权的单一非敏感媒体附件 |
 | `cross_check` | 默认优先两个不同供应商；可明确选多个不同模型（包括同一 API 供应商），每条独立执行与计量 |
+| `generate_image`（可选） | [图片直传与生成/编辑](docs/IMAGE-INPUT.md)：硅基流动指定模型，部署者已确认付费授权才启用；默认不增加免费部署费用。 |
 | `model_workflow` | [多模型协同工作流](docs/MODEL_WORKFLOW.md)：免费规划，明确批准后精确线路分工、核对、综合；不自动重发 |
 
 ### 2.3 更新内容
@@ -315,7 +317,7 @@ Deploy with Cloudflare without an AI subscription. Connecting an AI client may r
 
 [Deployment](docs/CLOUDFLARE.md) · [Compatible AI clients](docs/CLIENTS.md) · [Models](docs/MODELS.md) · [Security](SECURITY.md) · [MIT](LICENSE)
 
-**XT 1.6.1 for iOS** (formerly Solar) runs on iOS 17 and later. After setup, say “Hey Siri, activate XT” and ask follow-up questions while Siri is listening. No manual shortcut setup is needed. [Unsigned IPA](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/tag/solar-ios-v1.6.1) · [Source and build guide](ios/README.md) · [Self-hosted connection](docs/DIALOGUE.md). Self-sign with your own legitimate credentials and configure your own server/API accounts and separate app credential. Speech uses installed iPhone system voices. AI inference may incur provider charges.
+**XT 1.6.2 for iOS** (formerly Solar) runs on iOS 17 and later. After setup, say “Hey Siri, activate XT” and ask follow-up questions while Siri is listening. No manual shortcut setup is needed. [Unsigned IPA](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/tag/solar-ios-v1.6.2) · [Source and build guide](ios/README.md) · [Self-hosted connection](docs/DIALOGUE.md). Self-sign with your own legitimate credentials and configure your own server/API accounts and separate app credential. Speech uses installed iPhone system voices. AI inference may incur provider charges.
 
 ### 可选后台长任务（开发者预览）
 
