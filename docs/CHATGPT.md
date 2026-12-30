@@ -16,7 +16,7 @@
 2. 名称填 `Solar 多模型助手`，描述可写「私人多模型 MCP，按授权调用本人免费 API」。
 3. 填自己的 HTTPS MCP 地址：`https://<你的-worker-domain>/mcp`，认证方式选 OAuth。不要选无认证，也不要把口令放在 URL。
 4. 阅读风险提示，创建插件，启动授权；核对客户端和回调域，输入自己的 MCP 访问口令，同意后点击页面「返回客户端」。授权持久化使用 OAuth 的 refresh token，不需将口令交给聊天内容。
-5. 检查发现的工具默认为 4 个核心工具（ask_model、cross_check、models_status、solar_version_status）。创建、安装或连接后开启新对话，以 @ 选取自己的 Solar 插件；先运行状态检查。
+5. 检查发现的工具默认为 3 个核心工具（ask_model、cross_check、models_status）。创建、安装或连接后开启新对话，以 @ 选取自己的 Solar 插件；先运行状态检查。
 
 官方文档指出完整自定义 MCP 接入适用于符合条件的 Business/Enterprise/Edu 网页端及相关授权角色。个人账户可能有不同阶段的插件创建能力；以实际界面为准。移动端不能直接新建自定义 MCP；已有插件能否在移动端调用取决于账号/客户端支持。没有相关权限时不要绕过限制，可用兼容 OAuth/HTTP/stdio 的其他 MCP 客户端。不要将个人服务发布到公共插件目录或向其他人开放私有 API。
 
@@ -44,5 +44,3 @@ Node/Docker 仅提供 HTTP Bearer 与 stdio（见 README）；Cloudflare Worker 
 English: Deploy your own Cloudflare Worker and configure your own keys at /setup. In an eligible ChatGPT web account, open Plugins, add a custom MCP server with your own HTTPS /mcp endpoint and OAuth, complete owner authorization and discover the tools. Test models_status first. Do not share your private endpoint or credentials. Account eligibility and client support vary; use a compatible client if custom MCP is unavailable.
 
 [Cloudflare 教程](CLOUDFLARE.md) · [AI 一键部署](AI-DEPLOY.md) · [返回首页](../README.md)
-
-版本检查：`solar_version_status` 可查询当前运行版本及工具契约；仅当 `check_latest:true` 时，读取公开 main 源码的版本元数据，不调用模型。工具契约变化时请到 [ChatGPT 插件页](https://chatgpt.com/plugins) 打开自己的插件并手动 Refresh。服务端无法查询客户端安装版本或替用户刷新插件。Cloudflare Git 自动部署取决于部署者的配置与实际构建成功；检查更新不会触发部署。

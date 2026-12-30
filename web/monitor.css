@@ -546,15 +546,13 @@ body{background-color:var(--bg);background-image:var(--canvas);background-attach
 .dialogue-panel .primary-button{width:100%;min-height:44px}
 .dialogue-panel>small,.dialogue-panel p{margin:0;line-height:1.5}
 
-.version-panel{display:grid;gap:10px;min-width:0}
-.version-main,.version-source{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
-.version-main b,.version-source b{display:block;font-size:var(--row-title);margin-top:3px}
-.version-main span,.version-source span{min-width:0;overflow-wrap:anywhere}
-.version-source{border-top:1px solid var(--line);padding-top:10px}
-.version-source .primary-button{width:auto;min-height:44px;flex-shrink:0;padding-inline:14px}
-.version-panel>small{margin:0;line-height:1.5;overflow-wrap:anywhere}
-.version-panel .version-build{font-size:11px;overflow-wrap:anywhere}
-.version-panel .action-link{min-height:44px;display:flex;align-items:center}
+/* Owner-only APP release metadata; no host-client update controls. */
+.app-release-panel{display:grid;gap:10px;min-width:0}
+.app-release-summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0;border-top:1px solid var(--line);padding-top:10px}
+.app-release-summary b{display:block;font-size:var(--row-title);margin-top:3px}
+.app-release-summary span{min-width:0;overflow-wrap:anywhere}
+.app-release-panel>small{margin:0;line-height:1.5;overflow-wrap:anywhere}
+.app-release-panel .action-link{min-height:44px;display:flex;align-items:center}
 .app-release-details{border-top:1px solid var(--line);padding-top:6px}
 .app-release-details>summary{min-height:44px;display:flex;align-items:center;justify-content:space-between;cursor:pointer}
 .app-release-fields{display:grid;gap:10px;min-width:0}
@@ -562,4 +560,4 @@ body{background-color:var(--bg);background-image:var(--canvas);background-attach
 .app-release-fields input:not([type=checkbox]),.app-release-fields textarea{width:100%;min-width:0;padding:10px;border:1px solid var(--line);border-radius:var(--control-radius);background:var(--panel);color:var(--text);font:inherit;min-height:44px}
 .app-release-fields .release-confirm{display:flex;align-items:center;gap:10px;min-height:44px}
 .app-release-fields .release-confirm input{width:22px;height:22px;flex-shrink:0;accent-color:var(--blue)}
-.version-panel .version-notice{margin:0;overflow-wrap:anywhere}
+.app-release-panel .release-notice{margin:0;overflow-wrap:anywhere}

@@ -3,12 +3,11 @@ import {tideBrandHead} from "../lib/web-brand.mjs";
 import {fingerprintedAsset,assetContentType,immutableAssetCache,dashboardPolicy} from "../lib/web-assets.mjs";
 import {recordOfficialQuotaSnapshot} from "../lib/official-quota-snapshots.mjs";
 import {recordSFBalance} from "../lib/sf-balance.mjs";
-import {versionStatus} from "../lib/version-status.mjs";
 import {appReleaseRepository,readAppUpdate,updateAppRelease} from "../lib/app-release.mjs";
 import {updateDialoguePreference} from "../lib/dialogue-preferences.mjs";
 import {updateSiriPreference} from "../lib/siri-preferences.mjs";
 import {sfTestMessage,freeSF,paidSF} from "../lib/siliconflow.mjs";
-import {INTERNAL_PAID_DISPATCH,serverInfo} from "../lib/gemini-mcp.mjs";
+import {INTERNAL_PAID_DISPATCH} from "../lib/gemini-mcp.mjs";
 import {siriApi} from "../lib/siri-api.mjs";
 import {clientFamily} from '../lib/client-display.mjs';
 import {OAuthProvider,AuthorizationError} from '@cloudflare/workers-oauth-provider';
@@ -111,10 +110,9 @@ const defaultHandler={async fetch(req,env,ctx){
   try{const f=await form(req);if(!await same(f.get('token'),env.MCP_ACCESS_TOKEN))return loginPage(f.get('next'),true,f.get('remember')==='yes');return respond(null,303,{Location:f.get('next')==='/setup'?'/setup':'/monitor','Set-Cookie':await setSession(env,f.get('remember')==='yes')})}catch{return respond('Invalid request',400)}
  }
  if(path==='/logout'&&m==='POST'&&sameOrigin(req))return respond(null,303,{Location:'/','Set-Cookie':sessionCookie+'=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0'});
- if(path==='/api/version'&&m==='GET'){
+ if(path==='/api/app-release'&&m==='GET'){
   if(!await session(req,env)||!sameOrigin(req))return respond('Unauthorized',401);
-  const status=await versionStatus(env,serverInfo.version,{checkLatest:url.searchParams.get('check')==='1',fetcher:fetch});
-  return respond(JSON.stringify({...status,app_release_configured:!!appReleaseRepository(env),app_update:await readAppUpdate(env)}),200,{'Content-Type':'application/json'});
+  return respond(JSON.stringify({app_release_configured:!!appReleaseRepository(env),app_update:await readAppUpdate(env)}),200,{'Content-Type':'application/json'});
  }
  if(path==='/api/monitor'&&m==='GET'){if(!await session(req,env))return respond('Unauthorized',401);if(url.searchParams.get('view')==='live')return monitorSnapshot(withOwner(req),env);const state=await loadProviderSettings(env);return monitorSnapshot(withOwner(req),state.env)}
  if(path==='/api/quotas'&&m==='GET'){if(!await session(req,env)||!sameOrigin(req))return respond('Unauthorized',401);const state=await loadProviderSettings(env);return quotaSnapshot(withOwner(req),state.env)}

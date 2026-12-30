@@ -30,6 +30,6 @@
 
 ## APP 更新检查（不自动安装）
 
-在自己的 Worker Secret 或私有 Node 环境变量内配置 `SOLAR_APP_RELEASE_REPOSITORY=owner/repo`，且仅使用自己授权的 GitHub 仓库。升级服务先应用 `drizzle/0015_app_release_manifest.sql`。在控制台「设置 → 版本与更新」中，确认自己的构建 CI 完成、实际已发布的 IPA 文件、SHA-256 和字节数，然后保存版本号、正整数构建号、指定仓库的 HTTPS 发行包下载地址及纯文本更新说明。未核实不得填写；默认没有可下载版本。服务只保存经管理员确认的元数据，不下载或执行发行包、不保存 GitHub 凭据。撤下更新信息不删除 GitHub 发行包。
+在自己的 Worker Secret 或私有 Node 环境变量内配置 `SOLAR_APP_RELEASE_REPOSITORY=owner/repo`，且仅使用自己授权的 GitHub 仓库。升级服务先应用 `drizzle/0015_app_release_manifest.sql`。在控制台「设置 → APP 更新」中，确认自己的构建 CI 完成、实际已发布的 IPA 文件、SHA-256 和字节数，然后保存版本号、正整数构建号、指定仓库的 HTTPS 发行包下载地址及纯文本更新说明。未核实不得填写；默认没有可下载版本。服务只保存经管理员确认的元数据，不下载或执行发行包、不保存 GitHub 凭据。撤下更新信息不删除 GitHub 发行包。
 
 APP 的独立认证状态查询可选返回 `app_update`，包括 `version`、`build`、`download_url`、`sha256`、`size_bytes`、`release_notes`；未设置时为 null。旧版 APP 可忽略新增字段。APP 只读，不可修改发布信息。下载需使用本人授权的 GitHub 登录（私有仓库需有访问权限）、核验 SHA-256，并依法自行签名安装；服务不会绕过设备签名或静默安装。不要贴出私人下载链接或访问口令。

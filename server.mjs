@@ -3,8 +3,6 @@ import {tideBrandHead} from "./lib/web-brand.mjs";
 import {fingerprintedAsset,assetContentType,immutableAssetCache,dashboardPolicy} from "./lib/web-assets.mjs";
 import {recordOfficialQuotaSnapshot} from "./lib/official-quota-snapshots.mjs";
 import {recordSFBalance} from "./lib/sf-balance.mjs";
-import {versionStatus} from "./lib/version-status.mjs";
-import {serverInfo} from "./lib/gemini-mcp.mjs";
 import {appReleaseRepository,readAppUpdate,updateAppRelease} from "./lib/app-release.mjs";
 import {updateDialoguePreference} from "./lib/dialogue-preferences.mjs";
 import {updateSiriPreference} from "./lib/siri-preferences.mjs";
@@ -108,10 +106,9 @@ export function makeServer(config=process.env,{fetcher=fetch,DB:providedDB}={}){
      const result=path==="/api/failure-reset"?await resetMonitorFailures(new Request("http://localhost/api/failure-reset",{headers:{"x-solar-verified-owner":"local-owner"}}),env,payload):await (path==="/api/routes"?updateRoutePreference:path==="/api/budgets"?updateRouteBudget:path==="/api/siri-settings"?updateSiriPreference:path==="/api/dialogue-settings"?updateDialoguePreference:path==="/api/app-release"?updateAppRelease:path==="/api/sf-balance"?recordSFBalance:path==="/api/official-quotas"?recordOfficialQuotaSnapshot:updatePanelPreference)(env,payload);
      return respond(result.ok?200:result.reason==='storage_unavailable'?503:400,JSON.stringify(result),{'Content-Type':'application/json'});
    }
-   if(path==='/api/version'&&method==='GET'){
+   if(path==='/api/app-release'&&method==='GET'){
      if(!browserAuth||!sameOrigin())return respond(401,'Unauthorized');
-     const status=await versionStatus(env,serverInfo.version,{checkLatest:url.searchParams.get('check')==='1',fetcher});
-     return respond(200,JSON.stringify({...status,app_release_configured:!!appReleaseRepository(env),app_update:await readAppUpdate(env)}),{'Content-Type':'application/json'});
+     return respond(200,JSON.stringify({app_release_configured:!!appReleaseRepository(env),app_update:await readAppUpdate(env)}),{'Content-Type':'application/json'});
    }
    if(path==='/api/monitor'||path==='/api/quotas'){
      if(!browserAuth&&!bearerAuth)return respond(401,'Unauthorized');

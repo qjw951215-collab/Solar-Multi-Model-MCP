@@ -387,19 +387,12 @@ function TaskRoutes({tasks,models}:{tasks:Snapshot["tasks"];models:Model[]}){
  </Surface><p className="page-note">未启用、冷却、目录未验证及有失败记录的线路不参与此自动分工。点名模型保持独立。</p></>;
 }
 type AppUpdate={version:string;build:number;download_url:string;sha256:string;size_bytes:number;release_notes:string};
-type VersionStatus={server_version:string;server_build:string|null;build_source:string|null;tool_contract_revision:string;source_version:string|null;source_check:"not_checked"|"verified"|"unavailable";update_available:boolean|null;app_release_configured:boolean;app_update:AppUpdate|null};
-function VersionPanel(){
- const [status,setStatus]=useState<VersionStatus|null>(null),[pending,setPending]=useState(true),[checkNotice,setCheckNotice]=useState(""),[notice,setNotice]=useState(""),[confirmed,setConfirmed]=useState(false);
+type AppReleaseStatus={app_release_configured:boolean;app_update:AppUpdate|null};
+function AppReleasePanel(){
+ const [status,setStatus]=useState<AppReleaseStatus|null>(null),[pending,setPending]=useState(true),[notice,setNotice]=useState(""),[confirmed,setConfirmed]=useState(false);
  const [draft,setDraft]=useState({version:"",build:"",download_url:"",sha256:"",size_bytes:"",release_notes:""});
  const fill=(m:AppUpdate|null)=>setDraft(m?{...m,build:String(m.build),size_bytes:String(m.size_bytes)}:{version:"",build:"",download_url:"",sha256:"",size_bytes:"",release_notes:""});
- useEffect(()=>{const c=new AbortController();fetch("/api/version",{cache:"no-store",credentials:"same-origin",signal:c.signal}).then(r=>{if(!r.ok)throw Error();return r.json()}).then((v:VersionStatus)=>{setStatus(v);fill(v.app_update)}).catch(()=>{if(!c.signal.aborted)setCheckNotice("暂时无法读取版本信息，请重试。")}).finally(()=>{if(!c.signal.aborted)setPending(false)});return ()=>c.abort()},[]);
- const check=async()=>{
-  setPending(true);setCheckNotice("");
-  try{
-   const r=await fetch("/api/version?check=1",{cache:"no-store",credentials:"same-origin"});if(!r.ok)throw Error();
-   const v:VersionStatus=await r.json();if(!status)fill(v.app_update);setStatus(v);setCheckNotice(v.source_check==="verified"?(v.update_available?"公开源码有较新版本；等待部署后运行版本才会变更。":"未检测到比运行版本更新的公开源码。"):"公开源码版本无法核验，请稍后再试。");
-  }catch{setCheckNotice("版本检查未完成，请稍后再试。")}finally{setPending(false)}
- };
+ useEffect(()=>{const c=new AbortController();fetch("/api/app-release",{cache:"no-store",credentials:"same-origin",signal:c.signal}).then(r=>{if(!r.ok)throw Error();return r.json()}).then((v:AppReleaseStatus)=>{setStatus(v);fill(v.app_update)}).catch(()=>{if(!c.signal.aborted)setNotice("暂时无法读取 APP 更新信息，请刷新页面。")}).finally(()=>{if(!c.signal.aborted)setPending(false)});return ()=>c.abort()},[]);
  const save=async(action:"save"|"clear")=>{
   if(!confirmed||pending)return;setPending(true);setNotice("");
   try{
@@ -410,19 +403,10 @@ function VersionPanel(){
   }catch(e){setNotice(e instanceof Error?e.message:"保存未完成。")}finally{setPending(false)}
  };
  const update=(k:keyof typeof draft,value:string)=>setDraft(v=>({...v,[k]:value}));
- return <><div className="settings-section-title"><SectionHeading title="版本与更新"/></div>
- <Surface className="settings-card version-panel">
- <div className="version-main"><span><small>当前运行版本</small><b>{status?"SolarOS "+status.server_version:"待读取"}</b></span><Status tone={status?"success":"neutral"}>{status?"运行中":"待核验"}</Status></div>
- <small>工具契约：{status?.tool_contract_revision??"—"}</small>
- {status?.server_build&&<small className="version-build">Worker 构建：{status.server_build}</small>}
- <div className="version-source"><span><small>公开源码版本</small><b>{status?.source_version??"未检查"}</b></span><button type="button" className="primary-button" disabled={pending} onClick={()=>void check()}>{pending?"检查中…":"检查更新"}</button></div>
- <small>已启用 Cloudflare Git 自动构建的部署，合并后自动发布；本检查不部署、不调用模型。源码版本不代表已上线。</small>
- <a className="action-link" href="https://chatgpt.com/plugins" target="_blank" rel="noopener noreferrer">打开 ChatGPT 插件页 ›</a>
- <small>工具契约变化后手动 Refresh；服务无法自动更新 ChatGPT 安装。</small>{checkNotice&&<p role="status" className="version-notice">{checkNotice}</p>}
- </Surface>
- <Surface className="settings-card version-panel">
+ return <><div className="settings-section-title"><SectionHeading title="APP 更新"/></div>
+ <Surface className="settings-card app-release-panel">
  <h3>Solar 对话 APP 更新</h3>
- <div className="version-source"><span><small>已确认的发行版本</small><b>{status?.app_update?status.app_update.version+" ("+status.app_update.build+")":"暂无"}</b></span>{status?.app_update&&<a className="action-link" href={status.app_update.download_url} target="_blank" rel="noopener noreferrer">下载 ›</a>}</div>
+ <div className="app-release-summary"><span><small>已确认的发行版本</small><b>{status?.app_update?status.app_update.version+" ("+status.app_update.build+")":status?"暂无":"待读取"}</b></span>{status?.app_update&&<a className="action-link" href={status.app_update.download_url} target="_blank" rel="noopener noreferrer">下载 ›</a>}</div>
  <small>仅提供已审核的发行包地址，仍需自行合法签名安装。不会静默安装或发送 GitHub 凭据。</small>
  <details className="app-release-details"><summary>管理发行版本 <span className="chevron">›</span></summary>
  {!status?.app_release_configured?<p>先在自己的服务私有配置中设置 SOLAR_APP_RELEASE_REPOSITORY（owner/repo），不可复用别人的仓库或口令。</p>:<div className="app-release-fields">
@@ -437,7 +421,7 @@ function VersionPanel(){
  {status.app_update&&<button disabled={!confirmed||pending} onClick={()=>void save("clear")}>撤下更新信息</button>}
  </div>}
  </details>
- {notice&&<p role="status" className="version-notice">{notice}</p>}
+ {notice&&<p role="status" className="release-notice">{notice}</p>}
  </Surface></>;
 }
 function DialogueWorkspace({config,models,onSaved}:{config:DialogueSettings|null;models:Model[];onSaved:()=>Promise<unknown>}){
@@ -736,12 +720,12 @@ export default function Solar(){
   {toggleError&&<p className="alert" role="alert">{toggleError}</p>}
  </Details>}
  {tab==="settings"&&<section className="page-panel settings-grid">
- <PageHeading title="设置" description="连接、供应商与账户安全 · SolarOS 1.7"/><VersionPanel/><div className="settings-section-title"><SectionHeading title="连接"/></div>
+ <PageHeading title="设置" description="连接、供应商与账户安全 · SolarOS 1.7"/><AppReleasePanel/><div className="settings-section-title"><SectionHeading title="连接"/></div>
  <div className="surface settings-card"><h3>MCP 连接地址</h3><p>复制到支持 MCP 的客户端。</p><code>{location.origin}/mcp</code><button onClick={()=>void copyEndpoint()}>{copyState||"复制地址"}</button></div>
  <div className="settings-section-title"><SectionHeading title="API 供应商" action={<a href="/setup">管理 ›</a>}/></div><Surface className="provider-list">{providers.map(p=>{const rows=models.filter(m=>m.provider===p);return <a className="provider-row" href="/setup" key={p}><BrandBadge provider={p}/><div><b>{p}</b><small>{rows.length} 款模型 · {rows.filter(m=>m.ownerEnabled).length} 款已启用</small></div><Status tone={rows.some(m=>m.keyConfigured)?"success":"neutral"}>{rows.some(m=>m.keyConfigured)?"已配置":"待配置"}</Status><span className="chevron">›</span></a>})}<p><a href="/setup">打开 API 密钥管理 ›</a></p></Surface><div className="settings-section-title"><SectionHeading title="外观"/></div>
  <div className="surface settings-card"><h3>界面外观</h3><p>自动跟随 iPhone 或电脑的系统浅色 / 深色模式，无需手动刷新。</p><span className="status-label">跟随系统</span></div>
  <div className="surface settings-card"><h3>星系中心</h3><p>只改变本机星系图的显示名称。</p><label>中心显示 <select className="search" aria-label="中心显示" value={centerMode} onChange={e=>selectCenter(e.target.value)}><option value="auto">自动识别（推荐）</option>{Object.entries(clientLabels).filter(([id])=>!["other","multi"].includes(id)).map(([id,label])=><option value={id} key={id}>{label}</option>)}</select></label><small>客户端名称由连接元数据报告，并非其内部模型版本或身份认证。</small></div>
- <div className="settings-section-title"><SectionHeading title="安全与兼容"/></div><div className="surface settings-card"><h3>客户端兼容</h3><div className="settings-row"><div><b>旧版独立模型工具</b><small>默认仅 4 个核心工具（含版本检查）。开启后，旧客户端可使用当前已启用模型的 *_ask 入口。</small></div>{data?.settings&&<button className={"model-switch "+(data.settings.legacyTools?"on":"")} role="switch" aria-checked={data.settings.legacyTools} aria-label="旧版独立模型工具" disabled={settingsPending} onClick={()=>void toggleLegacy()}><span/></button>}</div>{settingsError&&<p role="alert" className="alert">{settingsError}</p>}<p>修改兼容设置或模型开关后，客户端可能需要刷新工具列表。不会改变模型的启用或计费设置。</p></div>
+ <div className="settings-section-title"><SectionHeading title="安全与兼容"/></div><div className="surface settings-card"><h3>客户端兼容</h3><div className="settings-row"><div><b>旧版独立模型工具</b><small>默认仅 3 个核心工具。开启后，旧客户端可使用当前已启用模型的 *_ask 入口。</small></div>{data?.settings&&<button className={"model-switch "+(data.settings.legacyTools?"on":"")} role="switch" aria-checked={data.settings.legacyTools} aria-label="旧版独立模型工具" disabled={settingsPending} onClick={()=>void toggleLegacy()}><span/></button>}</div>{settingsError&&<p role="alert" className="alert">{settingsError}</p>}<p>修改兼容设置或模型开关后，客户端可能需要刷新工具列表。不会改变模型的启用或计费设置。</p></div>
  <div className="surface settings-card"><h3>安全与会话</h3><p>仅监控此 MCP；提示词、回答及明文 API 密钥不会写入调用日志。关闭模型不会清除密钥、记录或冷却状态。</p><form method="post" action="/logout"><button type="submit">退出登录</button></form></div>
  </section>}
 
