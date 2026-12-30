@@ -56,9 +56,9 @@ SolarOS 是标准 MCP 服务，不是新的聊天模型。**下面是连接 MCP 
 
 ## Solar 原生 iOS 客户端
 
-**Solar 1.5.0** 是配套的原生 SwiftUI iPhone App（iOS 17+），支持独立多模型对话、本机历史、图片及短文件分析、可选自然离线朗读，不依赖 Siri 快捷指令。已由项目维护者在实体 iPhone 测试使用。
+**Solar 1.5.1** 是配套的原生 SwiftUI iPhone App（iOS 17+），支持独立多模型对话、本机历史、图片及短文件分析、可选自然离线朗读，不依赖 Siri 快捷指令。1.5.0 基础版已由维护者在实体 iPhone 测试；1.5.1 优化离线推理，真机速度因设备而异。
 
-[下载 Solar 1.5.0 安装包（未签名 IPA）](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/tag/solar-ios-v1.5.0) · [连接教程](docs/DIALOGUE.md) · [完整 iOS 源码与构建说明](ios/README.md)
+[下载 Solar 1.5.1 安装包（未签名 IPA）](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/tag/solar-ios-v1.5.1) · [连接教程](docs/DIALOGUE.md) · [完整 iOS 源码与构建说明](ios/README.md)
 
 1. 先按上方教程部署自己的 SolarOS 服务并配置自己的模型 API。
 2. 用合法的自有签名方式安装 IPA，或在 Mac 上使用 Xcode 从源码构建。升级时使用原团队/证书及 Bundle ID，覆盖安装，避免卸载导致数据丢失。
@@ -156,6 +156,6 @@ SolarOS 的源码与核心功能始终开放。如果它为你节省了时间、
 
 Deploy with Cloudflare without an AI subscription. Connecting an AI client may require separate plan permissions; protocol compatibility is not an end-to-end test result.
 
-**Solar iOS 1.5.0** is a native SwiftUI companion (iOS 17+), independent of Siri Shortcuts. [Unsigned IPA](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/tag/solar-ios-v1.5.0) · [iOS source and build guide](ios/README.md) · [Self-hosted connection](docs/DIALOGUE.md). Use your own server, API accounts, and separate app credential. Offline TTS is optional; inference may incur provider charges.
+**Solar iOS 1.5.1** is a native SwiftUI companion (iOS 17+), independent of Siri Shortcuts. [Unsigned IPA](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/tag/solar-ios-v1.5.1) · [iOS source and build guide](ios/README.md) · [Self-hosted connection](docs/DIALOGUE.md). Use your own server, API accounts, and separate app credential. Offline TTS is optional; inference may incur provider charges.
 
 [Deployment](docs/CLOUDFLARE.md) · [Compatible AI clients](docs/CLIENTS.md) · [Models](docs/MODELS.md) · [Security](SECURITY.md) · [MIT](LICENSE)

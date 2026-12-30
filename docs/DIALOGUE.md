@@ -1,6 +1,6 @@
 # Solar 原生 iOS App 接入
 
-[下载 Solar 1.5.0 未签名 IPA](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/tag/solar-ios-v1.5.0) · [iOS 源码、功能及构建说明](../ios/README.md)
+[下载 Solar 1.5.1 未签名 IPA](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/tag/solar-ios-v1.5.1) · [iOS 源码、功能及构建说明](../ios/README.md)
 
 首次安装需使用自己的合法签名方式；升级请保留同一团队/签名及 Bundle ID `org.solar.dialogue` 覆盖安装，不要卸载原 App。
 

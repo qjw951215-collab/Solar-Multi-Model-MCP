@@ -16,10 +16,7 @@ struct OfflineAudioBuffer:Sendable{
 enum OfflineSynthesis{
  static func preferredThreads()->Int32{
   let info=ProcessInfo.processInfo
-  // Give capable, cool devices the measured 4-thread speedup. Never
-  // intensify CPU work when power saving, thermally constrained, or RAM low.
-  if info.isLowPowerModeEnabled || info.thermalState == .serious || info.thermalState == .critical || info.activeProcessorCount<4 || info.physicalMemory<6_000_000_000{return 2}
-  return 4
+  return VoicePackPolicy.inferenceThreads(activeCores:info.activeProcessorCount,memoryBytes:info.physicalMemory,constrained:info.isLowPowerModeEnabled || info.thermalState == .serious || info.thermalState == .critical)
  }
  static func buffer(pack:OfflineVoicePack,directory:URL,text:String,kokoro:KokoroVoiceEngine?,threads:Int32,fast:Bool)->Task<OfflineAudioBuffer,Error>{
   Task.detached(priority:.userInitiated){

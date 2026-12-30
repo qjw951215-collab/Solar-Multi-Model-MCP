@@ -1,8 +1,8 @@
-# Solar · iOS 原生客户端 1.5.0
+# Solar · iOS 原生客户端 1.5.1
 
-独立 SwiftUI 原生 iPhone 客户端。不嵌入网页，独立于 Siri 快捷指令，连接你自己部署的 SolarOS。源码在本仓库 `ios/` 目录，服务端见[仓库首页](../README.md)。iOS 17+，iOS 26+ 使用系统 Liquid Glass，其他版本采用系统材质；深浅色随系统。1.5.0（构建号 6，显示名称 Solar）保留已确认的「潮线 Tide Script」原生图标与聊天界面，采用 App 内连接设置，不再依赖快捷指令或记录 Siri 对话。此源代码不包含账号、私有域名、口令、会话或任何服务端密钥。
+独立 SwiftUI 原生 iPhone 客户端。不嵌入网页，独立于 Siri 快捷指令，连接你自己部署的 SolarOS。源码在本仓库 `ios/` 目录，服务端见[仓库首页](../README.md)。iOS 17+，iOS 26+ 使用系统 Liquid Glass，其他版本采用系统材质；深浅色随系统。1.5.1（构建号 7，显示名称 Solar）保留已确认的「潮线 Tide Script」原生图标与聊天界面，采用 App 内连接设置，不再依赖快捷指令或记录 Siri 对话。此源代码不包含账号、私有域名、口令、会话或任何服务端密钥。
 
-[公开发行版 1.5.0（未签名 IPA）](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/tag/solar-ios-v1.5.0) · [服务器部署及连接](../docs/DIALOGUE.md) · [项目 MIT 许可](../LICENSE)。第三方语音模型和运行库仍遵循各自的许可，见 [Models.txt](App/VoiceLicenses/Models.txt)。
+[公开发行版 1.5.1（未签名 IPA）](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/tag/solar-ios-v1.5.1) · [服务器部署及连接](../docs/DIALOGUE.md) · [项目 MIT 许可](../LICENSE)。第三方语音模型和运行库仍遵循各自的许可，见 [Models.txt](App/VoiceLicenses/Models.txt)。
 
 ## 一次性连接（App 内）
 - **从 1.1 升级**：使用原来的同一开发团队、签名和 Bundle ID `org.solar.dialogue` 覆盖安装，不要卸载原 App；正常升级保留本机历史。旧版 Siri 凭据不读取、不自动迁移或删除；1.2 需使用独立 APP 密钥配置一次。签名或团队变化可能导致原本机数据或凭据不可读，请勿卸载原 App。
@@ -52,3 +52,6 @@ Apple 本机认证：[LocalAuthentication](https://developer.apple.com/documenta
 - 此版不是物理 iPhone 速度保证：动态语音推理时间随芯片/温度/文本及音频长度变化，速度模式会略改变细节，10步高质量默认保留。
 
 CI 的真实语音首段性能测试使用与正式 IPA 相同的 Release 编译优化，模拟器仅保留 DEBUG 测试标记与可访问性计时；真实生成测试的 15 秒上限、任意文本测试、模型、语音文件及设备构建均不变。不以模拟器成绩保证手机速度。
+
+### 1.5.1 性能修订
+- 在温度、内存与电量允许时，按实际可用核心选择 2/3/4 线程，三核设备不再限制为两线程；同样的低电量、高温、低内存保护保持不变。C++ Release 显式启用编译优化，以及复用推理采样缓冲区、避免重复复制 token/logits；音色、模型、5 步速度档与 10 步高质量档保持不变。无需重新下载语音包；仍不消耗 TTS API 额度。此补丁基于 1.5.0 真机确认版本，物理设备性能须据实验证，不承诺设备首段速度。

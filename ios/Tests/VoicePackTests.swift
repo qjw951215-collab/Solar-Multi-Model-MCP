@@ -46,6 +46,13 @@ final class VoicePackTests:XCTestCase{
   do{try await VoicePackDisk.install(spec,root:root,fetch:{_,_,_ in throw VoicePackError.network},progress:{_ in});XCTFail("network failure installed")}catch{}
   XCTAssertFalse(VoicePackDisk.installed(spec,root:root))
  }
+ func testVoiceCPUThreadPolicy(){
+  XCTAssertEqual(VoicePackPolicy.inferenceThreads(activeCores:3,memoryBytes:7_500_000_000,constrained:false),3)
+  XCTAssertEqual(VoicePackPolicy.inferenceThreads(activeCores:6,memoryBytes:8_000_000_000,constrained:false),4)
+  XCTAssertEqual(VoicePackPolicy.inferenceThreads(activeCores:2,memoryBytes:8_000_000_000,constrained:false),2)
+  XCTAssertEqual(VoicePackPolicy.inferenceThreads(activeCores:6,memoryBytes:4_000_000_000,constrained:false),2)
+  XCTAssertEqual(VoicePackPolicy.inferenceThreads(activeCores:6,memoryBytes:8_000_000_000,constrained:true),2)
+ }
  func testChunkAndFallbackPolicy(){
   let text=String(repeating:"你好，我們來聊聊今天的新發現。",count:30)
   let parts=VoicePackPolicy.chunks(text)

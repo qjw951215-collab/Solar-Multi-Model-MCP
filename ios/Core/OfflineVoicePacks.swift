@@ -52,6 +52,13 @@ enum VoicePackError:LocalizedError{
  }
 }
 enum VoicePackPolicy{
+ // Use available CPU cores without oversubscribing, up to four threads.
+ // Keep the existing conservative two-thread ceiling for hot, low-power,
+ // or low-memory devices. Three-core systems should not be forced to two.
+ static func inferenceThreads(activeCores:Int,memoryBytes:UInt64,constrained:Bool)->Int32{
+  if constrained || memoryBytes<6_000_000_000{return 2}
+  return Int32(max(2,min(4,activeCores)))
+ }
  static func allowsDownloadURL(_ url:URL?)->Bool{
   guard let url,url.scheme=="https",url.user==nil,url.password==nil,(url.port==nil || url.port==443),let host=url.host?.lowercased() else{return false}
   return host=="huggingface.co" || host.hasSuffix(".huggingface.co") || host=="hf.co" || host.hasSuffix(".hf.co")

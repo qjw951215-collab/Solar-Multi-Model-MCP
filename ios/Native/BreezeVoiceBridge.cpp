@@ -165,7 +165,7 @@ struct Runtime {
     Ort::SessionOptions options;
     Ort::MemoryInfo mem=Ort::MemoryInfo::CreateCpu(OrtArenaAllocator,OrtMemTypeDefault);
     explicit Runtime(int32_t threads){
-        options.SetIntraOpNumThreads(threads == 4 ? 4 : 2);
+        options.SetIntraOpNumThreads(std::clamp<int32_t>(threads,2,4));
         options.SetInterOpNumThreads(1);
         options.SetExecutionMode(ORT_SEQUENTIAL);
         options.SetGraphOptimizationLevel(ORT_ENABLE_ALL);
@@ -190,7 +190,7 @@ struct Runtime {
         if(info.GetElementCount()!=expected)fail(kRuntime);
         const T* a=v.GetTensorData<T>();return {a,a+expected};
     }
-    std::vector<Ort::Value> run(Ort::Session& s,std::vector<const char*> names,std::vector<Ort::Value>& input,std::vector<const char*> outputs){
+    std::vector<Ort::Value> run(Ort::Session& s,const std::vector<const char*>& names,std::vector<Ort::Value>& input,const std::vector<const char*>& outputs){
         return s.Run(Ort::RunOptions{nullptr},names.data(),input.data(),input.size(),outputs.data(),outputs.size());
     }
 };
@@ -239,34 +239,39 @@ std::vector<float> synth(const std::string&dir,const std::string&text,Cancel can
         addHalf(prefix,sos.data(),D);addHalf(prefix,spk.data(),D);addHalf(prefix,textEmb.data(),textEmb.size());
         addHalf(prefix,sos.data()+D,D);
         for(auto t:prompt)prefix.insert(prefix.end(),emb.begin()+t*D,emb.begin()+(t+1)*D);
-        std::vector<Ort::Value> past;
+        std::vector<Ort::Value> past;past.reserve(LAYERS*2);
         Half empty;
         const int64_t emptyShape[4]={1,16,0,64};
         for(int i=0;i<LAYERS*2;++i)past.emplace_back(Ort::Value::CreateTensor<Half>(rt.mem,&empty,0,emptyShape,4));
         auto run=[&](std::vector<Half>&x){
-            cancel.check();std::vector<Ort::Value> feed;
+            cancel.check();std::vector<Ort::Value> feed;feed.reserve(1+LAYERS*2);
             feed.emplace_back(rt.tensor(x,{1,static_cast<int64_t>(x.size()/D),D}));
             for(auto& p:past)feed.emplace_back(std::move(p));
             auto r=rt.run(llm,inputs,feed,outputs);
             past.clear();for(size_t i=1;i<r.size();++i)past.emplace_back(std::move(r[i]));
             auto count=r[0].GetTensorTypeAndShapeInfo().GetElementCount();
             if(count!=EOS+1)fail(kRuntime);
-            auto h=rt.result<Half>(r[0],count);std::vector<float> probs;for(auto z:h)probs.push_back(z.ToFloat());return probs;
+            const auto* h=r[0].GetTensorData<Half>();std::vector<float> probs(count);for(size_t i=0;i<count;++i)probs[i]=h[i].ToFloat();return probs;
         };
         auto logp=run(prefix);
         size_t maxTokens=std::min(kMaxSpeechTokens,target.size()*30);
         bool ended=false;
+        // Reuse small sampling and token buffers instead of allocating them
+        // on every autoregressive step. The sampling probabilities are unchanged.
+        std::vector<size_t> ids;ids.reserve(EOS+1);
+        std::vector<double> weights;weights.reserve(25);
+        std::vector<Half> row(D);
         for(size_t step=0;step<maxTokens;++step){
-            cancel.check();std::vector<size_t> ids;
+            cancel.check();ids.clear();
             for(size_t i=0;i<logp.size();++i){if(std::isnan(logp[i])||logp[i]==std::numeric_limits<float>::infinity())fail(kRuntime);if(std::isfinite(logp[i])&&(i!=EOS||step>=target.size()*3))ids.push_back(i);}
             if(ids.empty())fail(kRuntime);
             size_t k=std::min<size_t>(25,ids.size());
             std::partial_sort(ids.begin(),ids.begin()+k,ids.end(),[&](auto a,auto b){return logp[a]>logp[b];});
-            ids.resize(k);std::vector<double> weights;for(auto id:ids)weights.push_back(std::exp(logp[id]-logp[ids[0]]));
+            ids.resize(k);weights.clear();for(auto id:ids)weights.push_back(std::exp(logp[id]-logp[ids[0]]));
             std::discrete_distribution<size_t> choose(weights.begin(),weights.end());
             int64_t token=static_cast<int64_t>(ids[choose(gen)]);
             if(token==EOS){ended=true;break;}
-            speech.push_back(token);std::vector<Half> row(emb.begin()+token*D,emb.begin()+(token+1)*D);
+            speech.push_back(token);std::copy_n(emb.begin()+token*D,D,row.begin());
             logp=run(row);
         }
         if(!ended||speech.empty())fail(kRuntime);

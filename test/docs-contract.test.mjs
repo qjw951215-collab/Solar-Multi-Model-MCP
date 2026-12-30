@@ -32,7 +32,7 @@ test("SolarOS 1.9 public docs expose only the current native client; old deploym
  for(const path of paths){const text=read(path);assert.doesNotMatch(text,/IOS-USER-GUIDE|ios-appearance-preview|ios-auto-deploy|ios-v2\.2-development|Solar iOS App|Solar iPhone App|iOS Developer Preview/i,path);}
  for(const path of ["docs/IOS-USER-GUIDE.md","docs/ios-appearance-preview.jpg"]){assert.equal(existsSync(new URL("../"+path,import.meta.url)),false,path);}
  for(const path of ["ios/README.md","ios/SolarDialogue.xcodeproj/project.pbxproj",".github/workflows/ios.yml"]) assert.ok(existsSync(new URL("../"+path,import.meta.url)),path);
- assert.match(read("README.md"),/releases\/tag\/solar-ios-v1\.5\.0/);
+ assert.match(read("README.md"),/releases\/tag\/solar-ios-v1\.5\.1/);
  assert.match(read("docs/DIALOGUE.md"),/YOUR-WORKER\.workers\.dev\/api\/dialogue/);
  const version=JSON.parse(read("package.json")).version;
  assert.equal(version,"1.9.0");assert.match(read("lib/gemini-mcp.mjs"),/name:"SolarOS",version:"1\.9\.0"/);
