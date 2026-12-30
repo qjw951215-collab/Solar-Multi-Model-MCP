@@ -105,14 +105,14 @@ export function makeServer(config=process.env,{fetcher=fetch,DB:providedDB}={}){
    if(path==='/api/siri'||path==='/api/dialogue'){
      const dialogue=path==='/api/dialogue';
      const failed=(status,reply)=>respond(status,JSON.stringify({ok:false,reply,...(dialogue?{client:'Solar Dialogue'}:{})}),{'Content-Type':'application/json'});
-     const toRequest=(bytes)=>new Request('http://localhost'+path,{method:method,signal:client.signal,headers:{'content-type':String(req.headers['content-type']||''),authorization:String(req.headers.authorization||''),...(typeof req.headers['x-solar-dialogue-protocol']==='string'?{'x-solar-dialogue-protocol':req.headers['x-solar-dialogue-protocol']}:{})},...(bytes?{body:bytes}:{})});
+     const toRequest=(bytes)=>new Request('http://localhost'+path,{method:method,signal:client.signal,headers:{'content-type':String(req.headers['content-type']||''),authorization:String(req.headers.authorization||''),...(typeof req.headers['x-solar-dialogue-protocol']==='string'?{'x-solar-dialogue-protocol':req.headers['x-solar-dialogue-protocol']}:{}),...(typeof req.headers['x-xt-client-hint']==='string'?{'x-xt-client-hint':req.headers['x-xt-client-hint']}:{})},...(bytes?{body:bytes}:{})});
      if(!sameOrigin())return dialogue?failed(403,'请求来源不允许。'):respond(403,'Forbidden');
      if(method!=='POST')return dialogue?failed(405,'请使用 POST。'):respond(405,'POST required',{Allow:'POST'});
      if(dialogue&&!await dialogueConfigured(env))return failed(503,'Solar 对话尚未启用。');
      if(!await (dialogue?dialogueAuthorized:siriAuthorized)(toRequest(),env))return failed(401,dialogue?'Solar 对话访问口令无效。':'Jarvis 访问口令无效。');
      let bytes;try{bytes=await bodyOf(req,maxSiriBody(env))}catch{return failed(413,'请求过长。')}
      const result=await siriApi(toRequest(bytes),env,{dialogue,fetcher,owner:'local-owner',defer:p=>void p.catch(()=>{})});
-     return respond(result.status,Buffer.from(await result.arrayBuffer()),{'Content-Type':'application/json'});
+     return respond(result.status,Buffer.from(await result.arrayBuffer()),{'Content-Type':'application/json',...(result.headers.get('Server-Timing')?{'Server-Timing':result.headers.get('Server-Timing')}:{})});
    }
    if(path==='/mcp'){
      // MCP uses bearer only; a website cookie cannot dispatch models, and cross-origin browser origins are rejected.
