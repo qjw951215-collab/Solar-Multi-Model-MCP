@@ -24,7 +24,7 @@ test('MCP Bearer authentication and forged identity rejection; 3 tools listed',a
  const base=await fixture(t);
  assert.equal((await rpc(base,'tools/list',{}, {'content-type':'application/json','x-solar-verified-owner':'local-owner'})).status,401);
  assert.equal((await rpc(base,'tools/list',{}, {...auth,origin:'https://evil.invalid'})).status,403);
- const r=await (await rpc(base,'tools/list')).json();assert.equal(r.result.tools.length,3);
+ const r=await (await rpc(base,'tools/list')).json();assert.equal(r.result.tools.length,4);
  assert.equal((await rpc(base,'initialize',{protocolVersion:'2025-11-25'})).status,200);
  assert.equal((await fetch(base+'/api/monitor')).status,401);
  const snap=await(await fetch(base+'/api/monitor',{headers:auth})).json();assert.equal(snap.models.length,53);assert.equal(snap.events.length,0);
@@ -52,7 +52,7 @@ test('stdio forwards client list to same server',async t=>{
  const child=spawn(process.execPath,['stdio.mjs'],{env:{...process.env,MCP_ACCESS_TOKEN:token,MCP_URL:base+'/mcp'},stdio:['pipe','pipe','pipe']});
  let output='';child.stdout.on('data',v=>output+=v);
  child.stdin.end(JSON.stringify({jsonrpc:'2.0',id:18,method:'tools/list'})+'\n');
- const [code]=await once(child,'exit');assert.equal(code,0);assert.equal(JSON.parse(output).result.tools.length,3);
+ const [code]=await once(child,'exit');assert.equal(code,0);assert.equal(JSON.parse(output).result.tools.length,4);
 });
 
 test('quota endpoint requires owner and returns only safe allowance metadata, never inference',async t=>{
@@ -79,9 +79,9 @@ test('private web per-model preferences require authenticated same-origin writes
  assert.equal((await choose('gemini',true)).status,200);assert.equal((await status()).gemini.ready,true);
  assert.equal((await write('/api/settings',{legacy_tools:true},{cookie,origin:'https://bad.invalid'})).status,403);
  assert.equal((await write('/api/settings',{legacy_tools:true})).status,200);
- assert.equal((await(await rpc(base,'tools/list')).json()).result.tools.length,9);
+ assert.equal((await(await rpc(base,'tools/list')).json()).result.tools.length,10);
  assert.equal((await write('/api/settings',{legacy_tools:false})).status,200);
- assert.equal((await(await rpc(base,'tools/list')).json()).result.tools.length,3);
+ assert.equal((await(await rpc(base,'tools/list')).json()).result.tools.length,4);
  assert.equal(network,0);
 });
 
@@ -287,7 +287,7 @@ test('verified APP release metadata only, owner session writes and private App s
  const login=await fetch(base+'/login',{method:'POST',body:new URLSearchParams({token}),redirect:'manual'}),cookie=login.headers.get('set-cookie').split(';')[0],owner={'content-type':'application/json',cookie,origin:base};
  const local=await(await fetch(base+'/api/app-release',{headers:{cookie}})).json();assert.deepEqual(local,{app_release_configured:true,app_update:null});assert.equal(calls,0);
  const core=(await(await rpc(base,'tools/list')).json()).result.tools.map(t=>t.name);
- assert.deepEqual(core,['ask_model','cross_check','models_status']);
+ assert.deepEqual(core,['ask_model','cross_check','models_status','model_workflow']);
  const save={action:'save',confirmed:true,manifest};
  assert.equal((await post('/api/app-release',save,{...owner,origin:'https://bad.invalid'})).status,403);
  assert.equal((await post('/api/app-release',{...save,manifest:{...manifest,download_url:manifest.download_url+'?token=bad'}},owner)).status,400);

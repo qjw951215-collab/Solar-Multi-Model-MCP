@@ -7,7 +7,7 @@ import {clientLabels,displayClient} from "../lib/client-display.mjs";
 import {brandUri,brandFallbackUri,brandInitials,modelMarks,providerMark,clientMark} from "./brand-marks.mjs";
 import {routes} from "../lib/config-schema.mjs";
 import {modelGroups,orbitPrimary,orbitFleet} from "../lib/orbit-primary.mjs";
-import {mergeMonitorSnapshot,observedActive,modelDisplayState,summaryInterval,liveInterval,pollMode,monitorNeedsSummary,QUOTA_INTERVAL,QUOTA_SNAPSHOT_INTERVAL,mergeQuotaOfficialSnapshots,quotaCacheFresh,quotaClock,dashboardChanged,createMonitorClock} from "./monitor-state.mjs";
+import {mergeMonitorSnapshot,actualActiveAttempts,observedActive,modelDisplayState,summaryInterval,liveInterval,pollMode,monitorNeedsSummary,QUOTA_INTERVAL,QUOTA_SNAPSHOT_INTERVAL,mergeQuotaOfficialSnapshots,quotaCacheFresh,quotaClock,dashboardChanged,createMonitorClock} from "./monitor-state.mjs";
 import {fixedQuotaRows} from "./quota-reset.mjs";
 import {quotaPresentation,quotaOrder} from "./quota-display.mjs";
 import {modelMaker} from "../lib/model-makers.mjs";
@@ -39,7 +39,7 @@ const groups=[{id:"primary",label:"已启用",desc:"可参与调度 · 实际可
 const fmt=(n?:number|null)=>n==null?"—":n.toLocaleString("zh-CN");
 const cost=(n?:number|null)=>n==null?"未报告":n===0?"$0":"$"+n.toFixed(8).replace(/0+$/,"");
 const duration=(n?:number|null)=>n==null?"—":n<1000?n+" ms":(n/1000).toFixed(2)+" s";
-const eventClientLabel=(family?:string)=>family&&family!=="other"?(clientLabels as Record<string,string>)[family]??"未识别客户端":"未识别客户端";
+const eventClientLabel=(family?:string)=>family==="admin_probe"?"后台验证":family&&family!=="other"?(clientLabels as Record<string,string>)[family]??"未识别客户端":"未识别客户端";
 const clockFormat=new Intl.DateTimeFormat("zh-CN",{hour12:false,hour:"2-digit",minute:"2-digit",second:"2-digit"});
 const clock=(n:number)=>clockFormat.format(n);
 const stateLabel=(e?:Event)=>!e?"暂无记录":e.error_code?.startsWith("CHAT_")?(failures[e.error_code.slice(5)]??"响应异常"):e.error_code==="HTTP_429"?"暂时限流":e.error_code==="HTTP_503"?"暂不可用":e.error_code==="BUDGET_EXHAUSTED"?"预算拦截":e.error_code==="PRECHECK_BLOCKED"?"免费检查拦截":e.error_code?.startsWith("PRECHECK_HTTP_")?"上游检查失败 HTTP "+e.error_code.slice(14):e.error_code==="PRECHECK_NETWORK_ERROR"?"上游检查连接失败":labels[e.state]??e.state;
@@ -53,6 +53,7 @@ const units:Record<string,string>={requests:"次",points:"点",tokens:"Token",ne
 const qfmt=(n?:number|null,u?:string)=>n==null?"—":u==="points"?n.toLocaleString("zh-CN",{maximumFractionDigits:8}):fmt(n);
 function Icon({id}:{id:string}){
  const paths:Record<string,React.ReactNode>={
+ hub:<><path d="M12 3v18M3 12h18"/><rect x="3" y="3" width="18" height="18" rx="3"/></>,
  settings:<><path d="M3 6h10m4 0h4M3 12h4m4 0h10M3 18h10m4 0h4"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="15" cy="18" r="2"/></>,
  refresh:<path d="M20 10a8 8 0 1 0-.7 6M20 4v6h-6"/>,
  pause:<path d="M8 5v14M16 5v14" strokeWidth="3"/>,play:<path d="M6 4l13 8-13 8Z"/>,
@@ -497,6 +498,8 @@ export default function Solar(){
  const [stateSearch,setStateSearch]=useState("");
  const [modelGroup,setModelGroup]=useState<"all"|"primary"|"backup">("all");
  const [provider,setProvider]=useState(""),[availability,setAvailability]=useState(""),[pageSize,setPageSize]=useState(25);
+ const [hubConfigured,setHubConfigured]=useState(false);
+ useEffect(()=>{const c=new AbortController();void fetch("/api/hub-link",{credentials:"same-origin",cache:"no-store",signal:c.signal}).then(r=>r.ok?r.json():null).then(r=>{if(!c.signal.aborted)setHubConfigured(r?.configured===true)}).catch(()=>{});return ()=>c.abort()},[]);
  const [data,setData]=useState<Snapshot|null>(null),[online,setOnline]=useState(false),[paused,setPaused]=useState(false),[error,setError]=useState(""),[selected,setSelected]=useState(""),[tab,setTab]=useState<Tab>(()=>parseTab(location.href) as Tab),[filter,setFilter]=useState("all"),[historyModel,setHistoryModel]=useState(""),[search,setSearch]=useState(""),[billingFilter,setBillingFilter]=useState(""),[historySearch,setHistorySearch]=useState(""),[historyClient,setHistoryClient]=useState(""),[historyRange,setHistoryRange]=useState("today"),[resettingFailures,setResettingFailures]=useState(false),[resetConfirm,setResetConfirm]=useState(false),[resetNotice,setResetNotice]=useState(""),[expanded,setExpanded]=useState<Record<string,boolean>>({primary:true,backup:true}),[orbitPage,setOrbitPage]=useState(0),[pending,setPending]=useState(""),[toggleError,setToggleError]=useState(""),[copyState,setCopyState]=useState(""),[settingsPending,setSettingsPending]=useState(false),[settingsError,setSettingsError]=useState("");
  useEffect(()=>setPageSize(25),[filter,historyModel,historySearch,historyClient,historyRange,tab]);
  // Respect the operating system live, including changes while this page is open.
@@ -571,9 +574,10 @@ export default function Solar(){
  const models=data?.models??emptyModels,stats=data?.stats,todayStats=data?.todayStats,events=data?.events??emptyEvents,now=data?.serverTime??0;
  const failureStats=data?.failureStats;const failureSince=failureStats?.since??0;const todayStart=failureStats?.dayStart??Math.floor((now+28800000)/86400000)*86400000-28800000;
  const currentFailure=(e:Event)=>e.state!=="error"||e.updated_at>=failureSince;
- const latest=useMemo(()=>new Map((data?.latest??[]).filter(e=>data?.models.some(m=>m.tool+"_ask"===e.tool&&m.model===e.model&&m.provider===e.provider)).map(e=>[e.tool.replace(/_ask$/,""),e])),[data?.latest,data?.models]);
+ const latest=useMemo(()=>new Map((data?.latest??[]).filter(e=>data?.models.some(m=>m.tool+"_ask"===e.tool&&m.model===e.model&&m.provider===e.provider)).map(e=>[e.tool.replace(/_(?:ask|probe)$/,""),e])),[data?.latest,data?.models]);
  const realEvents:Event[]=useMemo(()=>observedActive(data),[data?.activeEvents,data?.latest,data?.models]);
- const activeByModel=useMemo(()=>new Map(realEvents.map(e=>[e.tool.replace(/_ask$/,""),e])),[realEvents]);
+ const actualEvents:Event[]=useMemo(()=>actualActiveAttempts(data),[data?.activeEvents,data?.latest]);
+ const activeByModel=useMemo(()=>new Map(realEvents.map(e=>[e.tool.replace(/_(?:ask|probe)$/,""),e])),[realEvents]);
  const eventFor=(id:string)=>activeByModel.get(id)??latest.get(id);
  const activeModels=models.filter(m=>active(eventFor(m.tool))),current=models.find(m=>m.tool===selected),detail=eventFor(selected);
  const primary:Model[]=useMemo(()=>orbitPrimary(models),[models]);
@@ -596,7 +600,7 @@ export default function Solar(){
  const returnHome=()=>{if(isModelStateTab(tab)&&history.state?.solarStateFromHome===true)history.back();else navigate("overview")};
  useEffect(()=>{const pop=()=>setNavigation(parseTab(location.href) as Tab,false);window.addEventListener("popstate",pop);window.addEventListener("hashchange",pop);return()=>{window.removeEventListener("popstate",pop);window.removeEventListener("hashchange",pop)}},[]);
  const showHistoryFor=(id="")=>{navigate("history");setTopologyOpen(false);setHistoryModel(id);setFilter("all");setHistorySearch("");setHistoryClient("");setHistoryRange("today");setTab("history");setSelected("");window.scrollTo({top:0,behavior:"instant"})};
- const filtered=useMemo(()=>tab!=="history"?emptyEvents:events.filter(e=>(!historyModel||e.tool===historyModel+"_ask")&&(filter==="all"||e.state===filter)&&(!historyClient||e.client_family===historyClient)&&(historyRange!=="24h"||e.started_at>=now-86400000)&&(historyRange!=="today"||(e.started_at>=todayStart&&currentFailure(e)))&&(!historySearch.trim()||[e.model,e.provider,e.tool,eventClientLabel(e.client_family),models.find(m=>m.tool+"_ask"===e.tool)?.label].join(" ").toLowerCase().includes(historySearch.trim().toLowerCase()))),[tab,events,models,historyModel,filter,historyClient,historyRange,now,todayStart,failureSince,historySearch]);
+ const filtered=useMemo(()=>tab!=="history"?emptyEvents:events.filter(e=>(!historyModel||(e.tool===historyModel+"_ask"||e.tool===historyModel+"_probe"))&&(filter==="all"||e.state===filter)&&(!historyClient||e.client_family===historyClient)&&(historyRange!=="24h"||e.started_at>=now-86400000)&&(historyRange!=="today"||(e.started_at>=todayStart&&currentFailure(e)))&&(!historySearch.trim()||[e.model,e.provider,e.tool,eventClientLabel(e.client_family),models.find(m=>m.tool+"_ask"===e.tool)?.label].join(" ").toLowerCase().includes(historySearch.trim().toLowerCase()))),[tab,events,models,historyModel,filter,historyClient,historyRange,now,todayStart,failureSince,historySearch]);
  const toggleModel=useCallback(async(m:Model)=>{
   const enabled=!m.ownerEnabled,confirmTier=enabled&&m.enabledByTier===false;
   if(confirmTier&&!window.confirm("此模型属于 "+tierOf(m)+" 分级，可能限流或试用额度有限。仅启用此模型，不扩大其他模型权限。硅基流动优先模式可能产生费用。继续？"))return;
@@ -640,15 +644,19 @@ export default function Solar(){
  const available=models.filter(m=>m.state==="ready"&&!m.catalogOnly&&!m.health?.consecutive_failures).length;
  const matches=useMemo(()=>tab!=="models"?emptyModels:models.filter(m=>matchesModel(rowVMs.get(m.tool)!,{query:search,provider,availability,billing:billingFilter})),[tab,models,rowVMs,billingFilter,provider,availability,search]);
  const grouped=useMemo(()=>modelGroups(matches),[matches]);
- const recentRows=[...realEvents,...events.filter(e=>!realEvents.some(a=>a.id===e.id)&&currentFailure(e))].slice(0,3);
+ const recentRows=[...actualEvents,...events.filter(e=>!actualEvents.some(a=>a.id===e.id)&&currentFailure(e))].slice(0,3);
  const attention=useMemo(()=>modelAttentionSummary(models,latest,now),[models,latest,now]);
  const stateRows=useMemo(()=>isModelStateTab(tab)?modelStateRows(attention,tab,stateSearch):[],[attention,tab,stateSearch]);
  const costs=data?.siliconflow;
  const paidTotal=costs?.models.reduce((total,m)=>total+m.cost,0);
  const connText=error?"连接异常":paused?"已暂停":data?"实时连接":"连接中";
  return <main className="solar">
- <header className="hero-head">
-  <h1><span className="brand-text">SolarOS<small>{displayVersion}</small></span></h1>
+ <header className="hero-head centered-tide-header">
+  <div className="centered-tide-brand">
+   <img className="tide-ribbon" src={tideRibbonPath} alt="" aria-hidden="true" decoding="async" width={520} height={128}/>
+   <h1><span className="brand-text">SolarOS<small>{displayVersion}</small></span></h1>
+  </div>
+  {hubConfigured&&<a className="hub-switch" href="/hub" aria-label="返回 MCP Hub 总控台" title="MCP Hub 总控台" referrerPolicy="no-referrer"><Icon id="hub"/><span>Hub</span></a>}
   <div className="controls">
    <button className="signal" aria-label={paused?"继续自动刷新":"暂停自动刷新"} title={paused?"继续自动刷新":"暂停自动刷新"} onClick={()=>setPaused(v=>!v)}>
     <i className={online&&!paused?"green":""}/>{online&&!paused?"在线":connText}<Icon id={paused?"play":"pause"}/>
@@ -662,7 +670,6 @@ export default function Solar(){
  <section className="focus-status" aria-label="模型服务">
  <PageHeading title="首页" description="运行状态与近期调用"/>
  <Surface className="service-state"><i className={online&&!paused?"green":""}/><div><b role="heading" aria-level={2}>{online&&!paused?"服务运行正常":connText}</b><small>{data?new Set(groupsAll.primary.map(m=>m.provider)).size+" 家供应商 · "+groupsAll.primary.length+" 款已启用":"正在读取服务状态"}</small></div><button className="text-button" onClick={()=>navigate("models")}>详情 ›</button></Surface>
- <img className="tide-ribbon" src={tideRibbonPath} alt="" aria-hidden="true" decoding="async" width={520} height={128}/>
  <SectionGroup title="模型状态" action={<button className="text-button" onClick={()=>navigate("models")}>管理模型 ›</button>}>
  <Surface className="focus-metrics">
  <button data-state-link="state-enabled" onClick={()=>navigate("state-enabled")}><strong>{data?attention.enabled:"—"}</strong><small>已启用 <span aria-hidden="true">›</span></small></button>
@@ -673,8 +680,8 @@ export default function Solar(){
  <section className="focus-stream">
  <SectionHeading title="最近调用" action={<button className="text-button" onClick={()=>showHistoryFor()}>全部历史 ›</button>}/>
  <Surface className="recent-list">
- {recentRows.map(e=><button className="call" key={e.id} onClick={()=>showHistoryFor(e.tool.replace(/_ask$/,""))}>
- <BrandBadge provider={e.provider} route={e.tool} lit={online&&!paused&&realEvents.some(v=>v.id===e.id)}/><span className="call-main"><b>{(models.find(m=>m.tool+"_ask"===e.tool)?.short??e.model).split(" · ")[0]}</b><small>{modelMaker(e.tool)??"开发者未确认"} · API {providerTitle(e.provider)}</small><small className="client-meta">{clock(e.started_at)} · 客户端 <Mark mark={clientMark(e.client_family??"")} label={eventClientLabel(e.client_family)}/>{eventClientLabel(e.client_family)}</small></span>
+ {recentRows.map(e=><button className="call" key={e.id} onClick={()=>showHistoryFor(e.tool.replace(/_(?:ask|probe)$/,""))}>
+ <BrandBadge provider={e.provider} route={e.tool} lit={online&&!paused&&actualEvents.some(v=>v.id===e.id)}/><span className="call-main"><b>{(models.find(m=>m.tool+"_ask"===e.tool)?.short??e.model).split(" · ")[0]}</b><small>{modelMaker(e.tool.replace(/_probe$/,"_ask"))??"开发者未确认"} · API {providerTitle(e.provider)}</small><small className="client-meta">{clock(e.started_at)} · 客户端 <Mark mark={clientMark(e.client_family??"")} label={eventClientLabel(e.client_family)}/>{eventClientLabel(e.client_family)}</small></span>
  <RowValue value={duration(e.duration_ms)} caption={stateLabel(e)} tone={e.state==="success"?"success":e.state==="error"||e.state==="blocked"?"warning":"neutral"}/><span className="chevron">›</span></button>)}
  {!recentRows.length&&<p className="empty">{data?"暂无调用记录":"正在同步调用记录…"}</p>}
  </Surface>
@@ -682,7 +689,7 @@ export default function Solar(){
  <details className="surface topology" open={topologyOpen} onToggle={e=>setTopologyOpen(e.currentTarget.open)}><summary><span>太阳系实时拓扑</span><small>{centerCaption} · {centerLabel}</small><span className="chevron">›</span></summary>
  {topologyOpen&&<section className="hero">
   <div className="orbit-head">
-   <div><span className="kicker">01 / LIVE NETWORK</span><h2>模型星系</h2><p>{paused?"监控已暂停":!online?connText:realEvents.length?realEvents.length+" 个请求进行中":recent&&lastModel?lastModel.short+" · "+stateLabel(lastCompleted):"暂无进行中的请求"}</p></div>
+   <div><span className="kicker">01 / LIVE NETWORK</span><h2>模型星系</h2><p>{paused?"监控已暂停":!online?connText:actualEvents.length?actualEvents.length+" 个请求进行中":recent&&lastModel?lastModel.short+" · "+stateLabel(lastCompleted):"暂无进行中的请求"}</p></div>
    <button className="ready-link" onClick={()=>navigate("models")}><span>路由就绪</span><strong>{data?available+" / "+models.length:"—"}</strong><span className="ready-arrow">↗</span></button>
   </div>
   <Orbit models={skyModels} primaryIds={primaryIds} latest={latest} activeByModel={activeByModel} online={online&&!paused} selected={selected} choose={choose} recentRoute={recent?lastModel?.tool??"":""} center={centerLabel} centerFamily={center.family}/>
@@ -751,7 +758,7 @@ export default function Solar(){
  <SearchField placeholder="搜索模型、供应商、客户端" label="搜索调用记录" value={historySearch} onChange={setHistorySearch}/>
  <div className="ds-filter-row"><select aria-label="时间范围" value={historyRange} onChange={e=>setHistoryRange(e.target.value)}><option value="today">今日（北京时间）</option><option value="24h">最近 24 小时</option><option value="all">最近 {data?.historyDays??7} 天</option></select><select aria-label="筛选客户端" value={historyClient} onChange={e=>setHistoryClient(e.target.value)}><option value="">全部客户端</option>{[...new Set(events.map(e=>e.client_family??"other"))].map(c=><option key={c} value={c}>{eventClientLabel(c)}</option>)}</select><select aria-label="筛选模型" value={historyModel} onChange={e=>setHistoryModel(e.target.value)}><option value="">全部模型</option>{models.map(m=><option key={m.tool} value={m.tool}>{m.short} · {m.provider}</option>)}</select><select aria-label="筛选状态" value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">全部状态</option>{Object.entries(labels).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></div>
  {data?.historyIncluded===false&&<p className="page-note">正在读取完整最近7天记录…</p>}
- <SectionHeading title="最新请求" action={<small>{paused?"已暂停":"实时更新"}</small>}/><div className="surface history-list">{filtered.length?filtered.slice(0,pageSize).map(e=><details key={e.id} className="history-item"><summary><BrandBadge provider={e.provider} route={e.tool} lit={online&&!paused&&realEvents.some(v=>v.id===e.id)}/><div><b>{models.find(m=>m.tool+"_ask"===e.tool)?.short??e.model}</b><small>{stamp(e.started_at)} · {eventClientLabel(e.client_family)} · API {providerTitle(e.provider)}</small><small className="history-caption">查看请求详情</small></div><RowValue value={duration(e.duration_ms)} caption={stateLabel(e)} tone={e.state==="success"?"success":e.state==="error"||e.state==="blocked"?"warning":"neutral"}/><span className="chevron">›</span></summary><div className="history-detail"><small>模型开发者：{modelMaker(e.tool)??"未确认"} · API 平台：{providerTitle(e.provider)}</small><small>耗时 {duration(e.duration_ms)} · Token {fmt(e.input_tokens)} / {fmt(e.output_tokens)} · {cost(e.cost_usd)}</small>{e.error_code&&<small>错误代码：{e.error_code}</small>}</div></details>):<p className="empty">暂无符合条件的调用记录。</p>}</div>
+ <SectionHeading title="最新请求" action={<small>{paused?"已暂停":"实时更新"}</small>}/><div className="surface history-list">{filtered.length?filtered.slice(0,pageSize).map(e=><details key={e.id} className="history-item"><summary><BrandBadge provider={e.provider} route={e.tool} lit={online&&!paused&&actualEvents.some(v=>v.id===e.id)}/><div><b>{models.find(m=>m.tool+"_ask"===e.tool)?.short??e.model}</b><small>{stamp(e.started_at)} · {eventClientLabel(e.client_family)} · API {providerTitle(e.provider)}</small><small className="history-caption">查看请求详情</small></div><RowValue value={duration(e.duration_ms)} caption={stateLabel(e)} tone={e.state==="success"?"success":e.state==="error"||e.state==="blocked"?"warning":"neutral"}/><span className="chevron">›</span></summary><div className="history-detail"><small>模型开发者：{modelMaker(e.tool.replace(/_probe$/,"_ask"))??"未确认"} · API 平台：{providerTitle(e.provider)}</small><small>耗时 {duration(e.duration_ms)} · Token {fmt(e.input_tokens)} / {fmt(e.output_tokens)} · {cost(e.cost_usd)}</small>{e.error_code&&<small>错误代码：{e.error_code}</small>}</div></details>):<p className="empty">暂无符合条件的调用记录。</p>}</div>
  {filtered.length>pageSize&&<button className="more" onClick={()=>setPageSize(n=>n+25)}>再看 {Math.min(25,filtered.length-pageSize)} 条</button>}
  </section>}
  <MonitorFooter store={footerClock}/>

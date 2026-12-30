@@ -5,7 +5,8 @@ import {hubPaid,hubModels,hubConfigured,validHubKey,hubChat} from '../lib/aihubm
 import {tackleActive,tackleModels,tackleConfigured,validTackleKey,tackleChat} from '../lib/tacklekey.mjs';
 import {migratedProvider,migratedActive,aggregatorId} from '../lib/verified-providers.mjs';
 const aggregation={aihubmix:{models:hubModels,configured:hubConfigured,validKey:validHubKey,chat:hubChat,key:'AIHUBMIX_API_KEY',verified:'AIHUBMIX_VERIFIED_IDS'},tacklekey:{models:tackleModels,configured:tackleConfigured,validKey:validTackleKey,chat:tackleChat,key:'TACKLEKEY_API_KEY',verified:'TACKLEKEY_VERIFIED_IDS'}};
-import {recordRouteOutcome} from '../lib/route-health.mjs';
+import {recordRouteOutcome,providerHealthKey} from '../lib/route-health.mjs';
+import {monitoredProviderProbe} from '../lib/mcp-monitor.mjs';
 import {aggregatorOutputTokens,nativeOutput} from '../lib/output-policy.mjs';
 import {isDuplicate} from "../lib/selection.mjs";
 /**
@@ -13,7 +14,7 @@ import {isDuplicate} from "../lib/selection.mjs";
  * neither browser reads nor MCP responses expose credentials. Worker secrets remain
  * the fallback for providers without overrides. Never allow arbitrary env assignment.
  */
-import {freeSF,paidSF,schema} from '../lib/siliconflow.mjs';
+import {freeSF,paidSF,schema,sfWait} from '../lib/siliconflow.mjs';
 import { validSiliconFlowKey, modelsStatus, extraFreeModels, validAMDKey, validNVIDIAKey } from '../lib/config-schema.mjs';
 const enc=new TextEncoder(), dec=new TextDecoder();
 const defs={
@@ -176,12 +177,18 @@ export async function applyProviderChange(env,form){
  return {ok:true};
 }
 
+function probeCompletion(result,matches){
+ if(result?.truncated||/SOLAR_DIAGNOSTIC=(?:OUTPUT_LIMIT|OUTPUT_TRUNCATED)$/.test(result?.error??''))return 'truncated';
+ if(/SOLAR_DIAGNOSTIC=(?:NETWORK|TIMEOUT|STREAM_INCOMPLETE|STREAM_SIZE_LIMIT)$/.test(result?.error??''))return 'unknown';
+ return !result?.error&&typeof result?.answer==='string'&&matches(result.answer)?'verified':'failed';
+}
+
 // Session-authenticated, owner-triggered smoke checks. Each fixed model receives
 // one short question; no keys, prompts, responses or arbitrary upstream IDs are stored.
 // Success alone migrates the logical route. A failed test leaves its old provider intact.
-export async function testHubModels(env,ids,fetcher=fetch){return testAggregatorModels(env,'aihubmix',ids,fetcher)}
-export async function testTackleModels(env,ids,fetcher=fetch){return testAggregatorModels(env,'tacklekey',ids,fetcher)}
-async function testAggregatorModels(env,provider,ids,fetcher){
+export async function testHubModels(env,ids,fetcher=fetch,probe={}){return testAggregatorModels(env,'aihubmix',ids,fetcher,probe)}
+export async function testTackleModels(env,ids,fetcher=fetch,probe={}){return testAggregatorModels(env,'tacklekey',ids,fetcher,probe)}
+async function testAggregatorModels(env,provider,ids,fetcher,probe){
  const a=aggregation[provider],state=await loadProviderSettings(env),record=state.settings[provider];
  if(!state.editable||!a.configured(state.env)||!record?.value?.key||!Array.isArray(ids)||ids.length<1||ids.length>4||new Set(ids).size!==ids.length||ids.some(id=>!Object.hasOwn(a.models,id)||env.SOLAR_PAID_ONLY==="true"&&provider==="aihubmix"&&!hubPaid(id)))return {ok:false,reason:'invalid_test'};
  const key=state.env[a.key],native=nativeOutput(state.env);
@@ -193,12 +200,10 @@ async function testAggregatorModels(env,provider,ids,fetcher){
  for(const id of ids){
   const legacy=provider==='tacklekey'&&id==='glm_47_flash'?1024:128;
   const maxTokens=aggregatorOutputTokens(state.env,id,legacy);
-  const result=await a.chat({id,key,prompt:'Reply exactly OK.',maxTokens,native,completionMetadata:true,stream:native&&isClaude(id),fetcher});
-  const incomplete=!!result.truncated||/SOLAR_DIAGNOSTIC=(?:OUTPUT_LIMIT|OUTPUT_TRUNCATED)$/.test(result.error??'');
-  const unknown=/SOLAR_DIAGNOSTIC=(?:NETWORK|TIMEOUT|STREAM_INCOMPLETE|STREAM_SIZE_LIMIT)$/.test(result.error??'');
-  const ok=!incomplete&&!unknown&&!result.error&&typeof result.answer==='string'&&(provider==='tacklekey'?/^OK[.]?$/i.test(result.answer.trim()):result.answer.trim().toUpperCase()==='OK');
-  const outcome=ok?'verified':incomplete?'truncated':unknown?'unknown':'failed';
-  results.push({id,model:a.models[id],ok,outcome,usage:result.usage??null,httpStatus:result.httpStatus,error:ok?null:unknown?'本次结果未知，不能确认已验证；未自动重试。':incomplete?'本次输出被截断，不能确认已验证；未自动重试。':result.error??'未收到预期短答'});
+  const verify=result=>probeCompletion(result,answer=>provider==='tacklekey'?/^OK[.]?$/i.test(answer.trim()):answer.trim().toUpperCase()==='OK');
+  const result=await monitoredProviderProbe(state.env,{owner:'solar-owner',...probe,provider,routeId:id,fetcher,verify,run:observed=>a.chat({id,key,prompt:'Reply exactly OK.',maxTokens,native,completionMetadata:true,stream:native&&isClaude(id),fetcher:observed})});
+  const outcome=verify(result),ok=outcome==='verified',incomplete=outcome==='truncated',unknown=outcome==='unknown';
+  results.push({id,model:a.models[id],ok,outcome,usage:result.usage??null,httpStatus:result.httpStatus,retrySeconds:result.httpStatus===429?sfWait(new Headers(result.retryAfter==null?{}:{"retry-after":String(result.retryAfter)})):0,error:ok?null:unknown?'本次结果未知，不能确认已验证；未自动重试。':incomplete?'本次输出被截断，不能确认已验证；未自动重试。':result.error??'未收到预期短答'});
   if(([401,402,429].includes(result.httpStatus)||!isClaude(id)&&result.httpStatus===403)&&provider==='tacklekey'||result.httpStatus===402)break;
  }
  const fresh=await loadProviderSettings(env),current=fresh.settings[provider];
@@ -208,20 +213,15 @@ async function testAggregatorModels(env,provider,ids,fetcher){
  const value={...current.value,verified,...(denied.has('claude_sonnet_56')?{visionVerified:false}:{})},sealed=await seal(env,provider,value);
  const saved=await env.DB.prepare('UPDATE solar_provider_settings SET iv=?,ciphertext=?,updated_at=? WHERE provider=? AND updated_at=?').bind(sealed.iv,sealed.ciphertext,Date.now(),provider,current.updatedAt).run();
  if(Number(saved.meta?.changes??saved.changes??0)!==1)return {ok:false,reason:'settings_changed',results};
- // A new backend has different health; do not inherit the retired route cooldown.
- for(const id of verified)if(!previously.has(id)&&!(provider==='aihubmix'&&isClaude(id)&&tackleActive(state.env,id))){
-  await env.DB.prepare('DELETE FROM route_health WHERE route_id=?').bind(id).run().catch(()=>{});
-  await recordRouteOutcome(env.DB,id,200,true).catch(()=>{});
- }
- // Record the active provider's verified health, never overwrite another provider
- // (for example the Claude primary when its same-model backup fails).
+ // Update exactly the tested vendor. Historic logical rows remain
+ // unattributed; never delete them or change another supplier's cooldown.
  for(const row of results){
-  if(migratedProvider(fresh.env,row.id)!==provider||row.outcome==='unknown'||row.outcome==='truncated')continue;
-  if(row.ok){
-   if(previously.has(row.id))await recordRouteOutcome(env.DB,row.id,200,true).catch(()=>{});
-  }else{
+  if(row.outcome==='unknown'||row.outcome==='truncated')continue;
+  const healthKey=providerHealthKey(row.id,provider);
+  if(row.ok)await recordRouteOutcome(env.DB,healthKey,200,true).catch(()=>{});
+  else{
    const status=row.httpStatus??(row.error?.includes('SOLAR_DIAGNOSTIC=')&&!/SOLAR_DIAGNOSTIC=(NETWORK|TIMEOUT)$/.test(row.error)?200:null);
-   await recordRouteOutcome(env.DB,row.id,status,false).catch(()=>{});
+   await recordRouteOutcome(env.DB,healthKey,status,false,Date.now(),row.retrySeconds??0).catch(()=>{});
   }
  }
  return {ok:true,results,verified};
@@ -229,18 +229,20 @@ async function testAggregatorModels(env,provider,ids,fetcher){
 
 // Separate owner-confirmed image test. One fixed synthetic file, exact model,
 // no arbitrary prompt, no retry and no response/image/key persistence.
-export async function testAggregatorVision(env,provider,fetcher=fetch){
+export async function testAggregatorVision(env,provider,fetcher=fetch,probe={}){
  const id='claude_sonnet_56',a=aggregation[provider];
  if(!a||env.SOLAR_PAID_ONLY!=='true')return {ok:false,reason:'invalid_test'};
  const state=await loadProviderSettings(env),record=state.settings[provider];
  if(!state.editable||!a.configured(state.env)||!record?.value?.key||!state.env[a.verified]?.includes(id))return {ok:false,reason:'text_verification_required'};
- const key=state.env[a.key];
- const result=await a.chat({id,key,prompt:visionQuestion,media:imageFixture,maxTokens:1024,fetcher});
- const ok=!result.error&&matchesVisionAnswer(result.answer);
+ const key=state.env[a.key],native=nativeOutput(state.env),maxTokens=aggregatorOutputTokens(state.env,id,1024);
+ const verify=result=>probeCompletion(result,matchesVisionAnswer);
+ const result=await monitoredProviderProbe(state.env,{owner:'solar-owner',...probe,provider,routeId:id,fetcher,verify,run:observed=>a.chat({id,key,prompt:visionQuestion,media:imageFixture,maxTokens,native,completionMetadata:true,fetcher:observed})});
+ const outcome=verify(result),ok=outcome==='verified';
  const fresh=await loadProviderSettings(env),current=fresh.settings[provider];
  if(!a.configured(fresh.env)||fresh.env[a.key]!==key||!current||!fresh.env[a.verified]?.includes(id))return {ok:false,reason:'settings_changed'};
- const value={...current.value,visionVerified:ok},sealed=await seal(env,provider,value);
+ const visionVerified=outcome==="unknown"||outcome==="truncated"?current.value.visionVerified===true:ok;
+ const value={...current.value,visionVerified},sealed=await seal(env,provider,value);
  const saved=await env.DB.prepare('UPDATE solar_provider_settings SET iv=?,ciphertext=?,updated_at=? WHERE provider=? AND updated_at=?').bind(sealed.iv,sealed.ciphertext,Date.now(),provider,current.updatedAt).run();
  if(Number(saved.meta?.changes??saved.changes??0)!==1)return {ok:false,reason:'settings_changed'};
- return {ok:true,visionVerified:ok,results:[{id,model:a.models[id],ok,usage:result.usage??null,httpStatus:result.httpStatus,error:ok?null:result.error??'图片内容未通过校验'}]};
+ return {ok:true,visionVerified,results:[{id,model:a.models[id],ok,outcome,usage:result.usage??null,httpStatus:result.httpStatus,error:ok?null:outcome==="unknown"?"本次结果未知，未自动重试。":outcome==="truncated"?"本次输出被截断，未自动重试。":result.error??'图片内容未通过校验'}]};
 }

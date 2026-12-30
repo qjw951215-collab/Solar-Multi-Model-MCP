@@ -37,6 +37,14 @@ export function mergeMonitorSnapshot(previous,next){
  if(partial)return {...previous,liveHealthRevision:stale?previous.liveHealthRevision:next.healthRevision??previous.liveHealthRevision,events,latest,activeEvents,recentCompleted,lastClient,serverTime:Math.max(previous.serverTime,next.serverTime)};
  return {...(stale?previous:next),liveHealthRevision:stale?previous.liveHealthRevision:next.healthRevision,historyIncluded:history,events,latest,activeEvents,recentCompleted,lastClient,serverTime:Math.max(previous?.serverTime??0,next.serverTime)};
 }
+// Real active attempts are authoritative even if the current effective route
+// points at another provider, or the attempt is an owner/admin verification.
+// Keep the current model orbit constrained by exact provider matching below.
+export function actualActiveAttempts(snapshot){
+ if(!snapshot)return [];
+ const rows=snapshot.activeEvents??snapshot.latest??[];
+ return rows.filter(e=>e.dispatched===1&&e.state==="running");
+}
 export function observedActive(snapshot){
  if(!snapshot)return [];
  const rows=snapshot.activeEvents??snapshot.latest??[];

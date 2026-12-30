@@ -128,7 +128,7 @@ test('TackleKey encrypted opt-in, strict exact model smoke test, migration and k
  }finally{sqlite.close();}
 });
 
-test('paid diagnostics allow a bounded reasoning allowance and record failures only on the active provider',async()=>{
+test('paid diagnostics allow a bounded reasoning allowance and record actual provider outcomes independently',async()=>{
  const {sqlite,env}=fixture();
  try{
   env.SOLAR_PAID_ONLY='true';
@@ -143,8 +143,9 @@ test('paid diagnostics allow a bounded reasoning allowance and record failures o
   assert.deepEqual(caps,[1024,128]);assert.deepEqual(result.results.map(r=>r.ok),[true,true]);
   await testHubModels(env,['sf_qwen3_8b','claude_haiku_55'],async()=>new Response(null,{status:400}));
   const rows=sqlite.prepare('SELECT route_id,last_status,last_error_code FROM route_health').all();
-  assert.equal(rows.find(r=>r.route_id==='sf_qwen3_8b').last_error_code,400);
-  assert.equal(rows.find(r=>r.route_id==='claude_haiku_55').last_status,'ok');
+  assert.equal(rows.find(r=>r.route_id==='sf_qwen3_8b@aihubmix').last_error_code,400);
+  assert.equal(rows.find(r=>r.route_id==='claude_haiku_55@tacklekey').last_status,'ok');
+  assert.equal(rows.find(r=>r.route_id==='claude_haiku_55@aihubmix').last_error_code,400);
  }finally{sqlite.close()}
 });
 
@@ -200,14 +201,14 @@ test('quota-off targeted model verification uses native policy, one exact reques
   assert.equal(result.results[2].ok,false);assert.match(result.results[2].error,/未知/);
   assert.doesNotMatch(JSON.stringify(result),/private raw|wrong\/private-model/);
   const rows=sqlite.prepare('SELECT route_id,last_status FROM route_health').all();
-  assert.equal(rows.find(r=>r.route_id==='glm_47_flash')?.last_status,'ok');
-  assert.equal(rows.find(r=>r.route_id==='amd_muse'),undefined);
-  assert.equal(rows.find(r=>r.route_id==='nim_inkling_mini'),undefined);
+  assert.equal(rows.find(r=>r.route_id==='glm_47_flash@tacklekey')?.last_status,'ok');
+  assert.equal(rows.find(r=>r.route_id==='amd_muse@tacklekey'),undefined);
+  assert.equal(rows.find(r=>r.route_id==='nim_inkling_mini@tacklekey'),undefined);
   const previous=await testTackleModels(env,['glm_47_flash'],async(url,init)=>{
    const body=JSON.parse(init.body);assert.equal(body.model,tackleModels.glm_47_flash);throw Object.assign(Error('private'),{name:'AbortError'});
   });
   assert.deepEqual(previous.verified,['glm_47_flash']);assert.equal(previous.results[0].outcome,'unknown');
-  assert.equal(sqlite.prepare("SELECT last_status FROM route_health WHERE route_id='glm_47_flash'").get().last_status,'ok');
+  assert.equal(sqlite.prepare("SELECT last_status FROM route_health WHERE route_id='glm_47_flash@tacklekey'").get().last_status,'ok');
   // The owner's actual three remaining AIHubMix catalog entries use the same
   // native policy. No catalog fallback, invented token cap, or second request.
   const pendingHub=['sf_qwen3_8b','sf_glm_z1','sf_hunyuan_mt'],hubSent=[];
@@ -222,8 +223,8 @@ test('quota-off targeted model verification uses native policy, one exact reques
   assert.deepEqual(checked.results.map(r=>r.outcome),['verified','truncated','unknown']);
   assert.deepEqual(checked.verified,['sf_qwen3_8b']);
   assert.deepEqual(checked.results[0].usage,{inputTokens:5,outputTokens:2,totalTokens:7,costUSD:null});
-  assert.equal(sqlite.prepare("SELECT last_status FROM route_health WHERE route_id='sf_qwen3_8b'").get().last_status,'ok');
-  for(const id of ['sf_glm_z1','sf_hunyuan_mt'])assert.equal(sqlite.prepare('SELECT last_status FROM route_health WHERE route_id=?').get(id),undefined);
+  assert.equal(sqlite.prepare("SELECT last_status FROM route_health WHERE route_id='sf_qwen3_8b@aihubmix'").get().last_status,'ok');
+  for(const id of ['sf_glm_z1','sf_hunyuan_mt'])assert.equal(sqlite.prepare('SELECT last_status FROM route_health WHERE route_id=?').get(id+'@aihubmix'),undefined);
   const {settingsBody}=await import('../worker/settings-page.mjs');
   const current=await loadProviderSettings(env);
   assert.match(settingsBody(publicProviderStatus(current),current),/使用模型官方输出策略/);
@@ -251,5 +252,61 @@ test('quota-on AIHubMix keeps 128-token probe, but an exact-looking truncated an
   });
   assert.equal(calls,1);assert.deepEqual(result.verified,[]);assert.equal(result.results[0].outcome,'truncated');assert.equal(result.results[0].ok,false);
   assert.equal(sqlite.prepare('SELECT count(*) AS n FROM route_health').get().n,0);
+ }finally{sqlite.close()}
+});
+
+test('owner setup offers exact one-model verification for every unverified catalog route and the current release banner',async()=>{
+ const {sqlite,env}=fixture();Object.assign(env,{SOLAR_PAID_ONLY:'true',SOLAR_LOCAL_QUOTAS:'off'});
+ try{
+  const {settingsBody}=await import('../worker/settings-page.mjs');
+  const {testTackleModels}=await import('../worker/provider-settings.mjs');
+  const {tackleModels}=await import('../lib/tacklekey.mjs');
+  const {hubModels}=await import('../lib/aihubmix.mjs');
+  const {default:release}=await import('../package.json',{with:{type:'json'}});
+  await applyProviderChange(env,form('tacklekey',{key:'sk-'+fake}));
+  await applyProviderChange(env,form('aihubmix',{key:'sk-'+fake}));
+  const render=async()=>{const status=await loadProviderSettings(env);return settingsBody(publicProviderStatus(status),status)};
+  const page=await render();
+  assert.ok(page.includes('SolarOS '+release.version.split('.').slice(0,2).join('.')+' · 私人管理'));
+  assert.doesNotMatch(page,/SolarOS 1\.6/);
+  const tackleForm=page.match(/<form method="post" action="\/setup\/tackle-test">([\s\S]*?)<\/form>/)?.[1];
+  const hubForm=page.match(/<form method="post" action="\/setup\/aihub-test">([\s\S]*?)<\/form>/)?.[1];
+  assert.ok(tackleForm.includes('<button name="models" value="glm_47_flash">单测 '+tackleModels.glm_47_flash+'</button>'));
+  for(const id of ['sf_qwen3_8b','sf_glm_z1','sf_hunyuan_mt'])assert.ok(hubForm.includes('<button name="models" value="'+id+'">单测 '+hubModels[id]+'</button>'));
+  assert.match(tackleForm,/每个单测按钮只调用当前型号一次/);
+  assert.match(tackleForm,/批量组，会分别调用组内所有型号/);
+  // Synthetic completion removes only its exact pending button; no siblings
+  // are dispatched and the pre-existing group controls remain explicit.
+  let calls=0;await testTackleModels(env,['glm_47_flash'],async(url,init)=>{
+   calls++;const body=JSON.parse(init.body);assert.equal(body.model,tackleModels.glm_47_flash);
+   return Response.json({model:body.model,choices:[{message:{content:'OK'},finish_reason:'stop'}]});
+  });
+  assert.equal(calls,1);
+  assert.doesNotMatch(await render(),/<button name="models" value="glm_47_flash">单测 /);
+ }finally{sqlite.close()}
+});
+
+test('native vision management test uses documented capacity once and never certifies a truncated or unknown image reply',async()=>{
+ const {sqlite,env}=fixture();Object.assign(env,{SOLAR_PAID_ONLY:'true',SOLAR_LOCAL_QUOTAS:'off'});
+ try{
+  const {testAggregatorVision,testTackleModels,testHubModels}=await import('../worker/provider-settings.mjs');
+  const {nativeClaudeMax}=await import('../lib/output-policy.mjs');
+  const {imageFixture}=await import('../worker/vision-fixture.mjs');
+  for(const provider of ['tacklekey','aihubmix']){
+   await applyProviderChange(env,form(provider,{key:'sk-'+fake+'-'+provider}));
+   const test=provider==='tacklekey'?testTackleModels:testHubModels;
+   const text=await test(env,['claude_sonnet_56'],async(url,init)=>{const b=JSON.parse(init.body);return Response.json({model:b.model,choices:[{message:{content:'OK'},finish_reason:'stop'}]})});
+   assert.ok(text.results[0].ok);
+   let calls=0;
+   const probe=mode=>testAggregatorVision(env,provider,async(url,init)=>{
+    calls++;const b=JSON.parse(init.body);assert.equal(b.max_tokens,nativeClaudeMax);assert.equal(b.messages[0].content[1].image_url.url,'data:image/png;base64,'+imageFixture.data);
+    if(mode==='unknown')throw Object.assign(Error('private disconnect'),{name:'TimeoutError'});
+    return Response.json({model:b.model,choices:[{message:{content:'RED BLUE'},finish_reason:mode==='partial'?'length':'stop'}],usage:{prompt_tokens:12,completion_tokens:3,total_tokens:15}});
+   });
+   const partial=await probe('partial');assert.equal(partial.results[0].outcome,'truncated');assert.equal(partial.visionVerified,false);assert.equal(partial.results[0].ok,false);
+   const complete=await probe('complete');assert.equal(complete.visionVerified,true);assert.equal(complete.results[0].ok,true);
+   const unknown=await probe('unknown');assert.equal(unknown.results[0].outcome,'unknown');assert.equal(unknown.results[0].ok,false);assert.equal(unknown.visionVerified,true);
+   assert.equal(calls,3);assert.doesNotMatch(JSON.stringify(unknown),/private disconnect/);
+  }
  }finally{sqlite.close()}
 });

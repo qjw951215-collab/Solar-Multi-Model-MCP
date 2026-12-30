@@ -1,3 +1,9 @@
+import {SolarModelJob,workflowScheduler,cleanupBackgroundJobs} from "./background-jobs.mjs";
+export {SolarModelJob};
+
+import {createSolarHubSession,validSolarHubSession,clearSolarHubSession} from "../lib/solar-hub-session.mjs";
+import {createHubRp} from "../lib/hub-rp.mjs";
+import {hubDestination,solarHubConfig,localWebPassword} from "../lib/hub-link.mjs";
 import {renderLoginPage} from "../lib/web-login.mjs";
 import {tideBrandHead} from "../lib/web-brand.mjs";
 import {fingerprintedAsset,assetContentType,immutableAssetCache,dashboardPolicy} from "../lib/web-assets.mjs";
@@ -7,6 +13,8 @@ import {appReleaseRepository,readAppUpdate,updateAppRelease} from "../lib/app-re
 import {updateDialoguePreference} from "../lib/dialogue-preferences.mjs";
 import {updateSiriPreference} from "../lib/siri-preferences.mjs";
 import {sfTestMessage,freeSF,paidSF} from "../lib/siliconflow.mjs";
+import {nativeOutput} from '../lib/output-policy.mjs';
+import {migratedActive} from '../lib/verified-providers.mjs';
 import {INTERNAL_PAID_DISPATCH} from "../lib/gemini-mcp.mjs";
 import {siriApi} from "../lib/siri-api.mjs";
 import {clientFamily} from '../lib/client-display.mjs';
@@ -31,9 +39,9 @@ async function same(a,b){const A=new Uint8Array(await crypto.subtle.digest('SHA-
 async function mac(secret,message){const key=await crypto.subtle.importKey('raw',enc.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign']);return hex(await crypto.subtle.sign('HMAC',key,enc.encode(message)))}
 const sessionCookie='__Host-solar_session';
 const maxSessionMs=30*86400000;
-async function session(req,env){if(!validToken(env))return false;const value=(req.headers.get('Cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(sessionCookie+'='))?.slice(sessionCookie.length+1);if(!value)return false;const [exp,sig]=value.split('.');if(!/^\d{10,13}$/.test(exp)||Number(exp)<=Date.now()||Number(exp)>Date.now()+maxSessionMs||!sig)return false;return same(sig,await mac(env.MCP_ACCESS_TOKEN,'session:'+exp))}
-async function setSession(env,remember=false){const ttl=remember?maxSessionMs:86400000;const exp=String(Date.now()+ttl);return sessionCookie+'='+exp+'.'+await mac(env.MCP_ACCESS_TOKEN,'session:'+exp)+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+Math.floor(ttl/1000)}
-const loginPage=(next='/monitor',invalid=false,remember=true)=>respond(renderLoginPage({next,invalid,remember}),invalid?401:200,{'Content-Type':'text/html; charset=utf-8'});
+async function session(req,env){if(!validToken(env))return false;const cfg=solarHubConfig(env);const enabled=createHubRp(cfg).enabled;if(await validSolarHubSession(cfg,enabled,req.headers.get('Cookie')))return true;const password=localWebPassword(env,enabled);if(!password)return false;const value=(req.headers.get('Cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(sessionCookie+'='))?.slice(sessionCookie.length+1);if(!value)return false;const [exp,sig]=value.split('.');if(!/^\d{10,13}$/.test(exp)||Number(exp)<=Date.now()||Number(exp)>Date.now()+maxSessionMs||!sig)return false;return same(sig,await mac(password,'session:'+exp))}
+async function setSession(password,remember=false){const ttl=remember?maxSessionMs:86400000;const exp=String(Date.now()+ttl);return sessionCookie+'='+exp+'.'+await mac(password,'session:'+exp)+'; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age='+Math.floor(ttl/1000)}
+const loginPage=(next='/monitor',invalid=false,remember=true,hubEnabled=false,localEnabled=true,independentPassword=false)=>respond(renderLoginPage({next,invalid,remember,hubEnabled,localEnabled,independentPassword}),invalid?401:200,{'Content-Type':'text/html; charset=utf-8'});
 // Use a validated OAuth continuation link: form-action 'self' must not be relaxed for the password form.
 function continueOAuth(redirectTo,headers){const target=new URL(redirectTo);if(target.protocol!=='https:'&&!(target.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(target.hostname)))return respond('Invalid redirect',400);const h=secure(headers);const page=html('继续 OAuth 授权','<h1>授权步骤已完成</h1><p>继续返回你发起授权的客户端：</p><p><a rel="noreferrer" href="'+escape(target.href)+'">返回客户端</a></p>',200,h);const finalHeaders=new Headers(page.headers);finalHeaders.set('Referrer-Policy','no-referrer');return new Response(page.body,{status:200,headers:finalHeaders})}
 function sameOrigin(req){const origin=req.headers.get('Origin');return !origin||origin===new URL(req.url).origin}
@@ -53,7 +61,7 @@ const apiHandler={async fetch(req,env,ctx){
  let family="other";
  try{const registered=await env.OAUTH_PROVIDER.lookupClient(ctx.auth.clientId);family=clientFamily(registered?.clientName)}catch{}
  if(family==="other")family=clientFamily(req.headers.get("User-Agent"));
- return monitoredMcp(withOwner(req),state.env,fetch,undefined,family,p=>ctx.waitUntil(p));
+ return monitoredMcp(withOwner(req),{...state.env,SOLAR_ASYNC_SCHEDULER:workflowScheduler(env)},fetch,undefined,family,p=>ctx.waitUntil(p));
 }};
 async function siri(req,env,ctx,dialogue=false){
  const result=await siriApi(req,env,{dialogue,load:async e=>(await loadProviderSettings(e)).env,defer:p=>ctx.waitUntil(p)});
@@ -83,6 +91,8 @@ const defaultHandler={async fetch(req,env,ctx){
  if(path==='/api/dialogue')return siri(req,env,ctx,true);
  // Never honor a supplied identity header; the public route is independently authorized.
  if(!validToken(env))return html('尚未配置','<h1>Solar MCP 已部署</h1><p>管理员需要在 Worker Secrets 中设置访问口令后才能登录。</p>',503);
+ const hubConfig=solarHubConfig(env),hubRp=createHubRp(hubConfig),localPassword=localWebPassword(env,hubRp.enabled);
+ if(path==='/sso/login'||path==='/sso/callback')return hubRp.handle(req,{createSession:identity=>createSolarHubSession(hubConfig,identity)});
  if(path==='/authorize'){
   const oauth=env.OAUTH_PROVIDER;
   try{
@@ -103,10 +113,18 @@ const defaultHandler={async fetch(req,env,ctx){
    return respond('Method not allowed',405);
   }catch(e){if(e instanceof AuthorizationError&&e.redirectTo)return respond(null,302,{Location:e.redirectTo});return html('授权失败','<p>授权请求无效或已过期，请重新连接。</p>',400);}
  }
- if(path==='/login'&&m==='POST'&&sameOrigin(req)){
-  try{const f=await form(req);if(!await same(f.get('token'),env.MCP_ACCESS_TOKEN))return loginPage(f.get('next'),true,f.get('remember')==='yes');return respond(null,303,{Location:f.get('next')==='/setup'?'/setup':'/monitor','Set-Cookie':await setSession(env,f.get('remember')==='yes')})}catch{return respond('Invalid request',400)}
+ if(path==='/login'&&m==='POST'&&sameOrigin(req)&&req.headers.get('Sec-Fetch-Site')!=='cross-site'){
+  try{const f=await form(req);if(!localPassword||!await same(f.get('token'),localPassword))return loginPage(f.get('next'),true,f.get('remember')==='yes',hubRp.enabled,!!localPassword,env.SOLAR_WEB_ADMIN_PASSWORD!==undefined);return respond(null,303,{Location:f.get('next')==='/setup'?'/setup':'/monitor','Set-Cookie':await setSession(localPassword,f.get('remember')==='yes')})}catch{return respond('Invalid request',400)}
  }
- if(path==='/logout'&&m==='POST'&&sameOrigin(req))return respond(null,303,{Location:'/','Set-Cookie':sessionCookie+'=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0'});
+ if(path==='/logout'&&m==='POST'&&sameOrigin(req)&&req.headers.get('Sec-Fetch-Site')!=='cross-site'){const r=respond(null,303,{Location:'/','Set-Cookie':sessionCookie+'=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0'});r.headers.append('Set-Cookie',clearSolarHubSession());return r;}
+ if(path==='/api/hub-link'&&m==='GET'){
+  if(!await session(req,env)||!sameOrigin(req))return respond('Unauthorized',401);
+  return respond(JSON.stringify({configured:!!hubDestination(env)}),200,{'Content-Type':'application/json'});
+ }
+ if(path==='/hub'&&m==='GET'){
+  if(!await session(req,env))return respond('Unauthorized',401);
+  const destination=hubDestination(env);return destination?respond(null,303,{Location:destination}):respond('Not configured',404);
+ }
  if(path==='/api/app-release'&&m==='GET'){
   if(!await session(req,env)||!sameOrigin(req))return respond('Unauthorized',401);
   return respond(JSON.stringify({app_release_configured:!!appReleaseRepository(env),app_update:await readAppUpdate(env)}),200,{'Content-Type':'application/json'});
@@ -134,29 +152,40 @@ const defaultHandler={async fetch(req,env,ctx){
    const mode=f.get('test_mode')??'text';
    if(!['text','vision'].includes(mode)||mode==='vision'&&(f.get('consent')!=='yes'||ids.length!==1||ids[0]!=='claude_sonnet_56'))return respond('Invalid vision test or missing explicit consent',400);
    const requestFetch=(url,init={})=>fetch(url,{...init,signal:init.signal?AbortSignal.any([req.signal,init.signal]):req.signal});
-   const result=mode==='vision'?await testAggregatorVision(env,tackle?'tacklekey':'aihubmix',requestFetch):await (tackle?testTackleModels:testHubModels)(env,ids,requestFetch);
-   const rows=(result.results??[]).map(x=>'<li>'+escape(x.model)+'：'+(x.ok?(mode==='vision'?'图片内容验证通过':'短答验证通过'):escape(x.error))+'；输入 '+escape(x.usage?.inputTokens??'未知')+'、输出 '+escape(x.usage?.outputTokens??'未知')+'</li>').join('');
+   const probe={owner,defer:p=>ctx.waitUntil(p),balanceFetcher:fetch,clientSignal:req.signal};
+   const result=mode==='vision'?await testAggregatorVision(env,tackle?'tacklekey':'aihubmix',requestFetch,probe):await (tackle?testTackleModels:testHubModels)(env,ids,requestFetch,probe);
+   const rows=(result.results??[]).map(x=>'<li>'+escape(x.model)+'：'+(x.ok?(mode==='vision'?'图片内容验证通过':'短答验证通过'):escape(x.error))+(Number.isInteger(x.httpStatus)?' · HTTP '+escape(x.httpStatus):'')+'；输入 '+escape(x.usage?.inputTokens??'未知')+'、输出 '+escape(x.usage?.outputTokens??'未知')+(Number.isSafeInteger(x.usage?.totalTokens)?'、总计 '+escape(x.usage.totalTokens):'')+'</li>').join('');
    return html(label+' 测试','<h1>'+label+' 同型号验证</h1><p>'+escape(result.ok?'本次通过 '+(result.results??[]).filter(x=>x.ok).length+' / '+(result.results??[]).length+(mode==='vision'?'。图片能力单独验证；不发送用户文件。':'。Claude 优先使用 TackleKey，AIHubMix 为备用。'):result.reason)+'</p><ul>'+rows+'</ul><a href="/setup">返回配置</a>',result.ok?200:400);
   }catch{return respond('Invalid or unavailable test',400)}
  }
  if(path==='/setup/sf-test'&&m==='POST'){
   if(!await session(req,env)||req.headers.get('Origin')!==url.origin)return respond('Forbidden',403);
-  const testForm=await form(req),model=testForm.get('model'),mode=testForm.get('test_mode')??'short';
-  if(!['short','normal'].includes(mode))return respond('Invalid test mode',400);
-  const cap=mode==='normal'?128:8,prompt=mode==='normal'?'Explain in two short sentences why the sky looks blue.':'Reply only OK';
+  const testForm=await form(req),model=testForm.get('model');
   if((env.SOLAR_PAID_ONLY==="true"||!Object.hasOwn(freeSF,model))&&!Object.hasOwn(paidSF,model))return respond('Invalid model',400);
-  const state=await loadProviderSettings(env);
-  const internal=withOwner(new Request(new URL('/mcp',req.url),{method:'POST',signal:req.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'ask_model',arguments:{model,prompt}}})}));
-  const result=await (await monitoredMcp(internal,{...state.env,INTERNAL_SMOKE_MAX_TOKENS:cap,[INTERNAL_PAID_DISPATCH]:Object.hasOwn(paidSF,model)},fetch,undefined,'solar',p=>ctx.waitUntil(p))).json();
-  const ok=!result.error&&result.result&&!result.result.isError;
-  return html('硅基流动测试','<h1>'+model+'</h1><p>'+(ok?'已收到有效模型响应':sfTestMessage(result))+'</p><a href="/setup">返回配置</a>');
+  const state=await loadProviderSettings(env),allowNative=nativeOutput(state.env);
+  const mode=testForm.get('test_mode')??(allowNative?'native':'short');
+  if(!['short','normal','native'].includes(mode)||mode==='native'&&!allowNative)return respond('Invalid test mode',400);
+  // A migrated free route is not a SiliconFlow test. Do not charge another
+  // provider or switch to another model from this exact owner diagnostic.
+  if(migratedActive(state.env,model))return html('硅基流动测试','<h1>'+escape(model)+'</h1><p>该型号当前已迁移至其他提供商，未调用 API。</p><a href="/setup">返回配置</a>',400);
+  const cap=mode==='native'?null:mode==='normal'?128:8,prompt=mode==='normal'?'Explain in two short sentences why the sky looks blue.':'Reply only OK';
+  const paid=Object.hasOwn(paidSF,model),pinned=mode==='native'&&paid?'paid:'+model:model;
+  const internal=withOwner(new Request(new URL('/mcp',req.url),{method:'POST',signal:req.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'ask_model',arguments:{model:pinned,provider:'siliconflow',prompt}}})}));
+  const result=await (await monitoredMcp(internal,{...state.env,...(cap===null?{}:{INTERNAL_SMOKE_MAX_TOKENS:cap}),[INTERNAL_PAID_DISPATCH]:paid},fetch,undefined,'solar',p=>ctx.waitUntil(p))).json();
+  let answer;try{if(!result.error&&!result.result?.isError)answer=JSON.parse(result.result?.content?.[0]?.text??'null')}catch{}
+  const exact=answer?.provider==='SiliconFlow'&&answer.model===(paid?paidSF[model][0]:freeSF[model]);
+  const ok=exact&&!answer.truncated&&typeof answer.answer==='string'&&!!answer.answer.trim();
+  const detail=ok?'已收到有效模型响应':exact&&answer.truncated?'输出已截断，未确认完整响应；未自动重试。':sfTestMessage(result);
+  const metered=answer?.usage?'；输入 '+escape(answer.usage.inputTokens??'未知')+'、输出 '+escape(answer.usage.outputTokens??'未知'):'';
+  return html('硅基流动测试','<h1>'+escape(model)+'</h1><p>'+escape(detail)+metered+'</p><a href="/setup">返回配置</a>');
  }
  if(path==='/setup/save'&&m==='POST'){
   if(!await session(req,env))return respond('Unauthorized',401);
   if(req.headers.get('Origin')!==url.origin)return respond('Forbidden',403);
   try{
    const f=await form(req);
-   if(!await same(f.get('token'),env.MCP_ACCESS_TOKEN))return respond(null,303,{Location:'/setup?result=reauth'});
+   if(!localPassword||!await same(f.get('token'),localPassword))return respond(null,303,{Location:'/setup?result=reauth'});
+   if(f.get('key')&&await same(String(f.get('key')),localPassword))return respond(null,303,{Location:'/setup?result=invalid_key'});
    const result=await applyProviderChange(env,f);
    return respond(null,303,{Location:'/setup?result='+encodeURIComponent(result.ok?'saved':result.reason)});
   }catch{return respond(null,303,{Location:'/setup?result=storage_unavailable'})}
@@ -164,9 +193,9 @@ const defaultHandler={async fetch(req,env,ctx){
  if(m!=='GET')return respond('Method not allowed',405);
  if(path==='/design-tokens.css'){const a=await env.ASSETS.fetch(req);return respond(a.body,a.status,{'Content-Type':'text/css; charset=utf-8'})}
  if(path==='/'||path==='/monitor'||path==='/setup'){
-  if(!await session(req,env))return loginPage(path==='/setup'?'/setup':'/monitor');
+  if(!await session(req,env))return loginPage(path==='/setup'?'/setup':'/monitor',false,true,hubRp.enabled,!!localPassword,env.SOLAR_WEB_ADMIN_PASSWORD!==undefined);
   if(path==='/setup'){
-   const state=await loadProviderSettings(env);return html('API 密钥管理',settingsBody(publicProviderStatus(state),state,url.searchParams.get('result')||''));
+   const state=await loadProviderSettings(env);return html('API 密钥管理',settingsBody(publicProviderStatus(state),{...state,editable:state.editable&&!!localPassword,localReauthEnabled:!!localPassword},url.searchParams.get('result')||''));
   }
   const a=await env.ASSETS.fetch(new Request(new URL('/index.html',url))),h=secure(a.headers);h.set("Content-Security-Policy",dashboardPolicy(security["Content-Security-Policy"]));return new Response(a.body,{status:a.status,headers:h});
  }
@@ -175,7 +204,7 @@ const defaultHandler={async fetch(req,env,ctx){
  }
  return respond('Not found',404);
 }};
-export default {fetch(req,env,ctx){
+export default {scheduled(_controller,env,ctx){ctx.waitUntil(cleanupBackgroundJobs(env))},fetch(req,env,ctx){
  const url=new URL(req.url),origin=url.origin;
  if(env.PUBLIC_ORIGIN&&env.PUBLIC_ORIGIN!==origin)return respond('Unknown host',421);
  const oauth=new OAuthProvider({apiRoute:'/mcp',apiHandler,defaultHandler,authorizeEndpoint:'/authorize',tokenEndpoint:'/oauth/token',clientRegistrationEndpoint:'/oauth/register',scopesSupported:[scope,'offline_access'],requiredScopes:[scope],resourceMetadata:{resource:origin+'/mcp',authorization_servers:[origin]},accessTokenTTL:3600,refreshTokenTTL:2592000,clientRegistrationTTL:7776000,clientIdMetadataDocumentEnabled:false});

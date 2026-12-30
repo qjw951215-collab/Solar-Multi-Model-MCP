@@ -1,3 +1,9 @@
+import {localJobScheduler} from "./lib/async-runner.mjs";
+import {clearExpiredJobs,asyncEnabled} from "./lib/async-jobs.mjs";
+
+import {createSolarHubSession,validSolarHubSession,clearSolarHubSession} from "./lib/solar-hub-session.mjs";
+import {createHubRp,exactOrigin} from "./lib/hub-rp.mjs";
+import {hubDestination,solarHubConfig,localWebPassword} from "./lib/hub-link.mjs";
 import {renderLoginPage} from "./lib/web-login.mjs";
 import {tideBrandHead} from "./lib/web-brand.mjs";
 import {fingerprintedAsset,assetContentType,immutableAssetCache,dashboardPolicy} from "./lib/web-assets.mjs";
@@ -22,7 +28,6 @@ const localFile=(path)=>fileURLToPath(new URL(path,import.meta.url));
 function same(a,b){const x=Buffer.from(a||''),y=Buffer.from(b||'');return x.length===y.length&&timingSafeEqual(x,y)}
 const headers={"Cache-Control":"no-store, private","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","X-Frame-Options":"DENY","Content-Security-Policy":"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"};
 function html(title,body){return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'+title+'</title>'+tideBrandHead+'<link rel="stylesheet" href="/design-tokens.css"><style>*{box-sizing:border-box}body{font:15px/1.55 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;background-color:var(--bg);background-image:var(--canvas);background-attachment:fixed;color:var(--text);max-width:520px;margin:32px auto;padding:var(--space-4)}h1{font-size:var(--page-title);letter-spacing:-.035em}a{color:var(--blue)}input,button,select{font:inherit;padding:12px;border-radius:var(--control-radius);border:1px solid var(--line-hi);min-height:var(--tap)}input:not([type=checkbox]){width:100%;box-sizing:border-box;background:var(--panel);color:var(--text);margin:12px 0}label{display:block;margin-bottom:12px}input[type=checkbox]{accent-color:var(--blue);min-height:auto}button{background:var(--blue);color:var(--button-ink);margin-right:8px;cursor:pointer;border:0;font-weight:650}p{line-height:1.6}small{color:var(--muted)}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);padding:16px;border:1px solid var(--line);border-radius:var(--radius)}</style>'+body}
-const login=renderLoginPage({rememberDays:1,allowRemember:false});
 const setup=html('模型配置','<h1>Solar MCP · 模型配置</h1><p><a href="/monitor">返回太阳系监控</a></p><p>在你自己的服务器 .env 或 Secret 管理器中设置 API Key。网页不会显示、接收或存储模型密钥。</p><pre>GEMINI_API_KEY / GEMINI_FREE_TIER_CONFIRMED\nARK_API_KEY / ARK_FREE_ONLY_CONFIRMED\nOPENROUTER_API_KEY / OPENROUTER_EXPANDED_FREE_CONFIRMED\nAMD_API_KEY / AMD_FREE_TIER_CONFIRMED\nNVIDIA_TRIAL_TERMS_CONFIRMED\nNVIDIA_API_KEY / NVIDIA_DIRECT_FREE_CONFIRMED\nZAI_API_KEY / ZAI_FREE_TIER_CONFIRMED\nGROQ_API_KEY / GROQ_FREE_TIER_CONFIRMED\nCLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN / CLOUDFLARE_FREE_TIER_CONFIRMED</pre><p>确认各提供商免费额度后再启用；重启服务。OpenRouter 必须使用 0 美元限额。调用 models_status 查看配置，默认只启用 stable 路由；设置 MCP_ENABLED_TIERS=all 才允许所有分级。</p><form method="post" action="/logout"><button>退出登录</button></form>');
 const assets={'/app.js':['dist/app.js','text/javascript; charset=utf-8'],'/app.css':['dist/app.css','text/css; charset=utf-8']};
 async function bodyOf(req,limit=65536){
@@ -39,10 +44,17 @@ export function makeServer(config=process.env,{fetcher=fetch,DB:providedDB}={}){
  for(const key of ['AIHUBMIX_VERIFIED_IDS','TACKLEKEY_VERIFIED_IDS']){
   if(typeof env[key]==='string')env[key]=env[key].split(',').map(id=>id.trim()).filter(Boolean);
  }
+ env.SOLAR_ASYNC_SCHEDULER=localJobScheduler(env,fetcher);
+ void clearExpiredJobs(env).catch(()=>{});
+ const cleanupTimer=setInterval(()=>clearExpiredJobs(env).catch(()=>{}),3600000);cleanupTimer.unref();
+
+ const hubConfig=solarHubConfig(env),hubRp=createHubRp(hubConfig,{fetcher}),localPassword=localWebPassword(env,hubRp.enabled);
+ const localLogin=(invalid=false)=>renderLoginPage({rememberDays:1,allowRemember:false,invalid,hubEnabled:hubRp.enabled,localEnabled:!!localPassword,independentPassword:env.SOLAR_WEB_ADMIN_PASSWORD!==undefined});
  // A browser session is signed and expires on the server, independent of Cookie Max-Age.
- const ttl=86400000, sign=exp=>createHmac('sha256',token).update('solar-mcp-web-session-v2:'+exp).digest('hex');
- const flags='Path=/; HttpOnly; SameSite=Strict'+(config.COOKIE_SECURE==='true'?'; Secure':'');
+ const ttl=86400000, sign=exp=>createHmac('sha256',localPassword).update('solar-mcp-web-session-v2:'+exp).digest('hex');
+ const flags='Path=/; HttpOnly; SameSite=Strict'+(config.COOKIE_SECURE==='true'||hubRp.enabled?'; Secure':'');
  const sessionValid=value=>{
+  if(!localPassword)return false;
   const [exp,sig,...rest]=String(value??'').split('.');
   const now=Date.now();
   return !rest.length&&/^\d{13}$/.test(exp)&&Number(exp)>now&&Number(exp)<=now+ttl&&/^[0-9a-f]{64}$/.test(sig??'')&&same(sig,sign(exp));
@@ -54,11 +66,11 @@ export function makeServer(config=process.env,{fetcher=fetch,DB:providedDB}={}){
  try {
    const url=new URL(req.url,'http://localhost'),path=url.pathname;
    const method=req.method;
-   const browserAuth=sessionValid((req.headers.cookie||'').split(';').map(v=>v.trim()).find(v=>v.startsWith('solar_session='))?.slice(14));
+   const browserAuth=sessionValid((req.headers.cookie||'').split(';').map(v=>v.trim()).find(v=>v.startsWith('solar_session='))?.slice(14))||await validSolarHubSession(hubConfig,hubRp.enabled,req.headers.cookie);
    const bearerAuth=same(req.headers.authorization,'Bearer '+token);
    const sameOrigin=()=>{
      if(!req.headers.origin)return true;
-     try{const o=new URL(req.headers.origin);return o.host===req.headers.host&&['http:','https:'].includes(o.protocol)&&(config.COOKIE_SECURE!=='true'||o.protocol==='https:')}catch{return false}
+     try{const o=new URL(req.headers.origin);return o.host===req.headers.host&&['http:','https:'].includes(o.protocol)&&(config.COOKIE_SECURE!=='true'&&!hubRp.enabled||o.protocol==='https:'||env.MCP_HUB_TEST_LOOPBACK==='true')}catch{return false}
    };
    if(path==='/design-tokens.css'&&method==='GET')return respond(200,await readFile(localFile('dist/design-tokens.css')),{'Content-Type':'text/css; charset=utf-8'});
    if(path==='/health'&&method==='GET')return respond(200,'OK',{'Content-Type':'text/plain'});
@@ -69,16 +81,26 @@ export function makeServer(config=process.env,{fetcher=fetch,DB:providedDB}={}){
        return respond(200,'READY',{'Content-Type':'text/plain'});
      }catch{return respond(503,'UNAVAILABLE',{'Content-Type':'text/plain'})}
    }
+   if(path==='/sso/login'||path==='/sso/callback'){
+     if(!hubRp.enabled)return respond(503,'Hub SSO not configured');
+     const publicOrigin=exactOrigin(env.MCP_HUB_PUBLIC_URL,env.MCP_HUB_TEST_LOOPBACK==='true');
+     if(!publicOrigin||req.headers.host!==publicOrigin.host)return respond(400,'Invalid SSO host');
+     const request=new Request(publicOrigin.origin+path+url.search,{method,headers:{cookie:String(req.headers.cookie??'')},signal:client.signal});
+     const result=await hubRp.handle(request,{createSession:identity=>createSolarHubSession(hubConfig,identity)});
+     const responseHeaders=Object.fromEntries(result.headers);delete responseHeaders['set-cookie'];
+     const cookies=result.headers.getSetCookie();if(cookies.length)responseHeaders['Set-Cookie']=cookies;
+     return respond(result.status,Buffer.from(await result.arrayBuffer()),responseHeaders);
+   }
    if(path==='/login'&&method==='POST'){
-     if(!sameOrigin())return respond(403,'Forbidden');
+     if(!sameOrigin()||req.headers['sec-fetch-site']==='cross-site')return respond(403,'Forbidden');
      const data=new URLSearchParams((await bodyOf(req,4096)).toString());
-     if(!same(data.get('token'),token))return respond(401,renderLoginPage({rememberDays:1,allowRemember:false,invalid:true}),{'Content-Type':'text/html; charset=utf-8'});
+     if(!localPassword||!same(data.get('token'),localPassword))return respond(401,localLogin(true),{'Content-Type':'text/html; charset=utf-8'});
      const exp=String(Date.now()+ttl);
      return respond(303,'',{Location:'/monitor','Set-Cookie':'solar_session='+exp+'.'+sign(exp)+'; '+flags+'; Max-Age=86400'});
    }
    if(path==='/logout'&&method==='POST'){
-     if(!sameOrigin())return respond(403,'Forbidden');
-     return respond(303,'',{Location:'/','Set-Cookie':'solar_session=; '+flags+'; Max-Age=0'});
+     if(!sameOrigin()||req.headers['sec-fetch-site']==='cross-site')return respond(403,'Forbidden');
+     return respond(303,'',{Location:'/','Set-Cookie':['solar_session=; '+flags+'; Max-Age=0',clearSolarHubSession()]});
    }
    if(path==='/api/siri'||path==='/api/dialogue'){
      const dialogue=path==='/api/dialogue';
@@ -114,6 +136,14 @@ export function makeServer(config=process.env,{fetcher=fetch,DB:providedDB}={}){
      const result=path==="/api/failure-reset"?await resetMonitorFailures(new Request("http://localhost/api/failure-reset",{headers:{"x-solar-verified-owner":"local-owner"}}),env,payload):await (path==="/api/routes"?updateRoutePreference:path==="/api/budgets"?updateRouteBudget:path==="/api/siri-settings"?updateSiriPreference:path==="/api/dialogue-settings"?updateDialoguePreference:path==="/api/app-release"?updateAppRelease:path==="/api/sf-balance"?recordSFBalance:path==="/api/official-quotas"?recordOfficialQuotaSnapshot:updatePanelPreference)(env,payload);
      return respond(result.ok?200:result.reason==='storage_unavailable'?503:400,JSON.stringify(result),{'Content-Type':'application/json'});
    }
+   if(path==='/api/hub-link'&&method==='GET'){
+     if(!browserAuth||!sameOrigin())return respond(401,'Unauthorized');
+     return respond(200,JSON.stringify({configured:!!hubDestination(env)}),{'Content-Type':'application/json'});
+   }
+   if(path==='/hub'&&method==='GET'){
+     if(!browserAuth)return respond(401,'Unauthorized');
+     const destination=hubDestination(env);return destination?respond(303,'',{Location:destination}):respond(404,'Not configured');
+   }
    if(path==='/api/app-release'&&method==='GET'){
      if(!browserAuth||!sameOrigin())return respond(401,'Unauthorized');
      return respond(200,JSON.stringify({app_release_configured:!!appReleaseRepository(env),app_update:await readAppUpdate(env)}),{'Content-Type':'application/json'});
@@ -126,7 +156,7 @@ export function makeServer(config=process.env,{fetcher=fetch,DB:providedDB}={}){
    }
    if(method!=='GET')return respond(405,'GET required');
    if(path==='/'||path==='/monitor'||path==='/setup'){
-     if(!browserAuth)return respond(200,login,{'Content-Type':'text/html; charset=utf-8'});
+     if(!browserAuth)return respond(200,localLogin(),{'Content-Type':'text/html; charset=utf-8'});
      return respond(200,path==='/setup'?(env.SOLAR_PAID_ONLY==='true'?paidSetup:setup):await readFile(localFile('dist/index.html')),{'Content-Type':'text/html; charset=utf-8',...(path==='/setup'?{}:{'Content-Security-Policy':dashboardPolicy(headers['Content-Security-Policy'])})});
    }
    if(fingerprintedAsset(path)&&browserAuth){try{return respond(200,await readFile(localFile('dist'+path)),{'Content-Type':assetContentType(path),'Cache-Control':immutableAssetCache})}catch{return respond(404,'Not found')}}
@@ -134,7 +164,7 @@ export function makeServer(config=process.env,{fetcher=fetch,DB:providedDB}={}){
    return respond(404,'Not found');
  }catch{return respond(400,'Invalid request or service unavailable')}
  });
- server.on('close',()=>owned?.close());
+ server.on('close',()=>{clearInterval(cleanupTimer);if(asyncEnabled(env))void env.SOLAR_ASYNC_SCHEDULER.close().catch(()=>{}).finally(()=>owned?.close());else owned?.close()});
  return server;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){

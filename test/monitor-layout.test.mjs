@@ -76,6 +76,10 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
   if(d().documentElement.dataset.theme!=='auto'||el.contentWindow.localStorage.getItem('solar-theme'))throw Error('theme override');
   const bg=el.contentWindow.getComputedStyle(d().body).backgroundColor;const prefersDark=el.contentWindow.matchMedia('(prefers-color-scheme: dark)').matches;if(location.search.includes('dark=1')&&!prefersDark)throw Error('dark system emulation unavailable');if(bg!==(prefersDark?'rgb(7, 11, 24)':'rgb(217, 195, 220)'))throw Error('theme '+bg);
   const ribbon=one('.tide-ribbon');for(let j=0;j<35&&!ribbon?.naturalWidth;j++)await wait();if(!ribbon||!ribbon.naturalWidth||!ribbon.getAttribute('src').endsWith('.webp')||ribbon.getAttribute('alt')!==''||!one('.focus-stream .call .client-meta').innerText.includes('客户端'))throw Error('Tide artwork or explicit client label missing');
+  for(let j=0;j<35&&!one('.hub-switch');j++)await wait();
+  const head=one('.hero-head').getBoundingClientRect(),title=one('.hero-head h1').getBoundingClientRect(),logo=ribbon.getBoundingClientRect(),hub=one('.hub-switch')?.getBoundingClientRect();
+  const center=r=>(r.left+r.right)/2;
+  if(Math.abs(center(head)-center(title))>2||Math.abs(center(head)-center(logo))>2||!hub||hub.right<head.right-3||hub.width<44||hub.height<44||one('.hub-switch').getAttribute('href')!=='/hub'||one('.hub-switch').getAttribute('referrerpolicy')!=='no-referrer')throw Error('centered Tide header / configured Hub link '+w);
   if(!one('.ds-page-heading')||!one('.focus-metrics')||one('.ds-failure-reset')||one('.ds-overview-balance')||all('nav button').length!==5)throw Error('SolarOS shared overview');
   if(w===390){
     const win=el.contentWindow;win.holdLive=true;
@@ -223,6 +227,7 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
    res.writeHead(200,{'Content-Type':path.endsWith('.svg')?'image/svg+xml':path.endsWith('.webp')?'image/webp':'image/png'});res.end(await readFile(new URL('../dist'+path,import.meta.url)));return;
   }
   if(path==='/api/app-release'){res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(appReleaseFixture));return;}
+  if(path==='/api/hub-link'){res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({configured:true}));return;}
   if(req.url.includes('offline=1')&&path==='/api/monitor'){res.writeHead(503);res.end('offline');return;}
   if(req.url.includes('pendingRecovered=1')&&path==='/api/monitor'){
    const recoveredModels=snapshot.models.map(m=>m.tool==='doubao'?{...m,health:{last_status:'ok',updated_at:now}}:m);

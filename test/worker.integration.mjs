@@ -4,6 +4,7 @@ import {readFile,readdir} from 'node:fs/promises';
 import {createHash,randomBytes} from 'node:crypto';
 const origin='https://solar.example',owner='test-only-'+randomBytes(32).toString('hex');
 const siriToken=randomBytes(32).toString('hex'),dialogueToken=randomBytes(32).toString('hex');
+const asyncTest=process.env.SOLAR_TEST_ASYNC==='true';
 let mockCalls=0,mockStatus=429,orcaStatus=200,tackleTextCalls=0,tackleLength=false;
 const mf=new Miniflare(convertV4MiniflareOptions({outboundService:async req=>{mockCalls++;const url=new URL(req.url);if(url.hostname==='api.tacklekey.com'){
  if(req.method==='GET')return Response.json({});
@@ -20,7 +21,7 @@ const mf=new Miniflare(convertV4MiniflareOptions({outboundService:async req=>{mo
  const model='thinkingmachines/inkling-2-small',body=await req.json();assert.equal(req.method,'POST');assert.equal(url.pathname,'/v1/chat/completions');assert.equal(body.model,model);assert.equal(body.reasoning_effort,'low');assert.equal(body.stream,true);assert.equal(req.headers.get('Authorization'),'Bearer nvapi-synthetic-key-not-real');
  const frames=[{model,choices:[{index:0,delta:{reasoning_content:'private reasoning'}}]},{model,choices:[{index:0,delta:{content:'OK'},finish_reason:'stop'}]},{model,choices:[],usage:{prompt_tokens:3,completion_tokens:2}}];
  return new Response(frames.map(f=>'data: '+JSON.stringify(f)+'\n\n').join('')+'data: [DONE]\n\n',{headers:{'Content-Type':'text/event-stream'}});
- }assert.equal(req.method,'POST');if(url.hostname==='api.cloudflare.com'){const body=await req.json();if(url.pathname.endsWith('/llama-4-scout-17b-16e-instruct')){assert.equal(body.messages[0].content[1].type,'image_url');assert.match(body.messages[0].content[1].image_url.url,/^data:image\/png;base64,/);return Response.json({success:true,result:{response:'synthetic image reply',usage:{prompt_tokens:50,completion_tokens:3}}})}return Response.json({success:true,result:{response:'synthetic Llama reply'}});}if(url.hostname==='api.groq.com'){const body=await req.json();assert.ok(['openai/gpt-oss-20b','qwen/qwen3.8-27b'].includes(body.model));return Response.json({choices:[{message:{content:'synthetic GPT-OSS reply'}}]})}assert.equal(url.hostname,'generativelanguage.googleapis.com');if(url.pathname.endsWith(':countTokens')){const b=await req.json();assert.ok(['image/png','application/pdf'].includes(b.contents[0].parts[1].inlineData.mimeType));return Response.json({totalTokens:20})}return mockStatus===200?Response.json({candidates:[{content:{parts:[{text:'synthetic mock reply'}]}}]}):mockStatus===400?Response.json({error:{status:'FAILED_PRECONDITION',message:'User location is not supported for the API use.',details:[{secret:'synthetic-upstream-private'}]}},{status:400}):new Response('synthetic upstream response',{status:mockStatus})},modules:true,scriptPath:'.worker-build/index.js',compatibilityDate:'2026-12-24',compatibilityFlags:['nodejs_compat'],kvNamespaces:['OAUTH_KV'],d1Databases:['DB'],bindings:{MCP_ACCESS_TOKEN:owner,SIRI_ACCESS_TOKEN:siriToken,TACKLEKEY_CLAUDE_SONNET_56_MAX_TOKENS:'16384',SOLAR_DIALOGUE_TOKEN:dialogueToken,SOLAR_APP_RELEASE_REPOSITORY:'example-owner/solar-dialogue-demo',SIRI_CROSS_CHECK_TARGETS:"cf_llama_33,gpt_oss_20b",MCP_SETTINGS_ENCRYPTION_KEY:randomBytes(32).toString('hex')},serviceBindings:{ASSETS:async req=>{const path=new URL(req.url).pathname;return new Response(await readFile('dist'+(path==='/'?'/index.html':path)),{headers:{'Content-Type':path.endsWith('.html')?'text/html':'text/plain'}})}}}));
+ }assert.equal(req.method,'POST');if(url.hostname==='api.cloudflare.com'){const body=await req.json();if(url.pathname.endsWith('/llama-4-scout-17b-16e-instruct')){assert.equal(body.messages[0].content[1].type,'image_url');assert.match(body.messages[0].content[1].image_url.url,/^data:image\/png;base64,/);return Response.json({success:true,result:{response:'synthetic image reply',usage:{prompt_tokens:50,completion_tokens:3}}})}return Response.json({success:true,result:{response:'synthetic Llama reply'}});}if(url.hostname==='api.groq.com'){const body=await req.json();assert.ok(['openai/gpt-oss-20b','qwen/qwen3.8-27b'].includes(body.model));return Response.json({choices:[{message:{content:'synthetic GPT-OSS reply'}}]})}assert.equal(url.hostname,'generativelanguage.googleapis.com');if(url.pathname.endsWith(':countTokens')){const b=await req.json();assert.ok(['image/png','application/pdf'].includes(b.contents[0].parts[1].inlineData.mimeType));return Response.json({totalTokens:20})}return mockStatus===200?Response.json({candidates:[{content:{parts:[{text:'synthetic mock reply'}]}}]}):mockStatus===400?Response.json({error:{status:'FAILED_PRECONDITION',message:'User location is not supported for the API use.',details:[{secret:'synthetic-upstream-private'}]}},{status:400}):new Response('synthetic upstream response',{status:mockStatus})},modules:true,scriptPath:'.worker-build/index.js',compatibilityDate:'2026-12-24',compatibilityFlags:['nodejs_compat'],kvNamespaces:['OAUTH_KV'],d1Databases:['DB'],...(asyncTest?{workflows:{SOLAR_MODEL_JOBS:{name:'solar-model-jobs-fixture',className:'SolarModelJob'}}}:{}),bindings:{...(asyncTest?{SOLAR_ASYNC_JOBS:'true',SOLAR_ASYNC_ENCRYPTION_KEY:'b'.repeat(64)}:{}),MCP_ACCESS_TOKEN:owner,SIRI_ACCESS_TOKEN:siriToken,TACKLEKEY_CLAUDE_SONNET_56_MAX_TOKENS:'16384',SOLAR_DIALOGUE_TOKEN:dialogueToken,SOLAR_APP_RELEASE_REPOSITORY:'example-owner/solar-dialogue-demo',SIRI_CROSS_CHECK_TARGETS:"cf_llama_33,gpt_oss_20b",MCP_SETTINGS_ENCRYPTION_KEY:randomBytes(32).toString('hex')},serviceBindings:{ASSETS:async req=>{const path=new URL(req.url).pathname;return new Response(await readFile('dist'+(path==='/'?'/index.html':path)),{headers:{'Content-Type':path.endsWith('.html')?'text/html':'text/plain'}})}}}));
 const r=(path,opts={})=>mf.dispatchFetch(origin+path,{redirect:'manual',...opts});
 const post=(path,data,headers={})=>r(path,{method:'POST',body:new URLSearchParams(data),headers});
 const json=(path,data,headers={})=>r(path,{method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(data)});
@@ -94,7 +95,7 @@ try{
  const forgery=await post('/authorize',{handle,token:owner,decision:'approve'});assert.notEqual(forgery.status,302);
  const approved=await post('/authorize',{handle,token:owner,decision:'approve'},{cookie});assert.equal(approved.status,200,await approved.clone().text());assert.equal(approved.headers.get('referrer-policy'),'no-referrer');const link=(await approved.text()).match(/<a rel="noreferrer" href="([^"]+)"/)[1].replace(/&#(\d+);/g,(_,x)=>String.fromCharCode(Number(x)));const red=new URL(link);assert.equal(red.hostname,'client.example');const code=red.searchParams.get('code');assert.ok(code);
  const exchange=await post('/oauth/token',{grant_type:'authorization_code',client_id:client.client_id,code,code_verifier:verifier,redirect_uri:'https://client.example/callback',resource:origin+'/mcp'});assert.equal(exchange.status,200,await exchange.clone().text());
- const tok=await exchange.json();assert.equal((await r('/api/quotas',{headers:{Authorization:'Bearer '+tok.access_token}})).status,401);const result=await json('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'},{Authorization:'Bearer '+tok.access_token});assert.equal(result.status,200,await result.clone().text());assert.equal((await result.json()).result.tools.length,3);
+ const tok=await exchange.json();assert.equal((await r('/api/quotas',{headers:{Authorization:'Bearer '+tok.access_token}})).status,401);const result=await json('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'},{Authorization:'Bearer '+tok.access_token});assert.equal(result.status,200,await result.clone().text());assert.equal((await result.json()).result.tools.length,asyncTest?9:4);
  const modernHeaders={Authorization:'Bearer '+tok.access_token,'MCP-Protocol-Version':'2026-07-28','Mcp-Method':'tools/list'};
  const modernMeta={'io.modelcontextprotocol/protocolVersion':'2026-07-28','io.modelcontextprotocol/clientCapabilities':{}};
  const modernList=await(await json('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list',params:{_meta:modernMeta}},modernHeaders)).json();
@@ -127,7 +128,7 @@ try{
  const cooled=await json('/mcp',{jsonrpc:'2.0',id:9,method:'tools/call',params:{name:'ask_model',arguments:{model:'gemini',prompt:'Synthetic blocked by cooldown'}}},{Authorization:'Bearer '+tok.access_token});
  assert.match((await cooled.json()).result.content[0].text,/route_cooldown/);
  const coolingMonitor=await(await r('/api/monitor',{headers:{cookie:sess}})).json();assert.equal(coolingMonitor.models.find(m=>m.tool==='gemini').state,'cooldown');assert.equal(coolingMonitor.stats.calls,1);assert.equal(mockCalls,1);
- await db.prepare('UPDATE route_health SET cooldown_until=? WHERE route_id=?').bind(Date.now()-1,'gemini').run();
+ await db.prepare('UPDATE route_health SET cooldown_until=? WHERE route_id=?').bind(Date.now()-1,'gemini@gemini').run();
  mockStatus=200;const recoveredCall=await mockAsk();assert.equal((await recoveredCall.json()).result.isError,undefined);assert.equal(mockCalls,2);
  assert.equal((await modelStatus()).gemini.health.consecutive_failures,0);assert.equal((await modelStatus()).gemini.health.last_status,'ok');
  const updateRoute=(route_id,enabled,confirm_tier=false,headers={cookie:sess,Origin:origin})=>json('/api/routes',{route_id,enabled,confirm_tier},headers);
@@ -142,7 +143,7 @@ try{
  await db.prepare('DELETE FROM route_preferences WHERE route_id=?').bind('deepseek').run();
  assert.equal((await json('/api/settings',{legacy_tools:true},{cookie:sess,Origin:'https://bad.example'})).status,403);
  assert.equal((await json('/api/settings',{legacy_tools:true},{cookie:sess,Origin:origin})).status,200);
- assert.equal((await(await json('/mcp',{jsonrpc:'2.0',id:11,method:'tools/list'},{Authorization:'Bearer '+tok.access_token})).json()).result.tools.length,9);
+ assert.equal((await(await json('/mcp',{jsonrpc:'2.0',id:11,method:'tools/list'},{Authorization:'Bearer '+tok.access_token})).json()).result.tools.length,asyncTest?15:10);
  assert.equal((await json('/api/settings',{legacy_tools:false},{cookie:sess,Origin:origin})).status,200);
  const budget=(max_calls,max_tokens,headers={cookie:sess,Origin:origin})=>json('/api/budgets',{route_id:'gemini',max_calls,max_tokens},headers);
  assert.equal((await budget(2,50000,{Origin:origin})).status,401);
@@ -302,7 +303,7 @@ try{
  assert.equal((await customReply.json()).reply,'synthetic GPT-OSS reply');
  assert.equal(mockCalls,customCount+1);
  assert.equal((await json('/api/siri-settings',{mode:'auto',primary:null,reviewers:[]},{cookie:sess,Origin:origin})).status,200);
- await db.prepare("UPDATE route_health SET cooldown_until=? WHERE route_id IN ('gpt_oss_20b','qwen_38','cf_llama_33','orca_deepseek')").bind(Date.now()+600000).run();
+ await db.prepare("UPDATE route_health SET cooldown_until=? WHERE route_id IN ('gpt_oss_20b@groq','qwen_38','cf_llama_33@cloudflare','orca_deepseek@orcarouter')").bind(Date.now()+600000).run();
  const allUnavailable=await json('/api/siri',{mode:'voice',prompt:'Synthetic all unavailable'},siriAuth);
  assert.equal(allUnavailable.status,200);assert.deepEqual(await allUnavailable.json(),{ok:false,reply:'我暂时没能获得可靠答案，请稍后再问我。'});
  const nimCreds={...creds,provider:'nim',key:'nvapi-synthetic-key-not-real'};
@@ -326,6 +327,7 @@ try{
  assert.match(await(await r('/setup',{headers:{cookie:sess}})).text(),/128 Token/);
  assert.equal((await sfProbe('normal',{Origin:origin})).status,403);
  assert.equal((await sfProbe('unexpected')).status,400);
+ assert.equal((await sfProbe('native')).status,400);
  assert.equal(mockCalls,beforeSF);
  // Preseed only the mock D1 with a fresh 429; both modes must stop locally.
  await db.prepare("INSERT INTO route_health(route_id,consecutive_failures,last_status,last_error_code,cooldown_until,updated_at) VALUES('sf_glm',1,'rate_limited',429,?,?)").bind(Date.now()+600000,Date.now()).run();
@@ -359,7 +361,7 @@ try{
 
  // Owner UI selects the App independently and only before dispatch.
  const fixedApp={mode:'fixed',model:'cf_llama_33',fallback:false},appOwner={cookie:sess,Origin:origin};
- await db.prepare("DELETE FROM route_health WHERE route_id='cf_llama_33'").run();
+ await db.prepare("DELETE FROM route_health WHERE route_id='cf_llama_33@cloudflare'").run();
  assert.equal((await json('/api/dialogue-settings',fixedApp,dialogueAuth)).status,401);
  assert.equal((await json('/api/dialogue-settings',fixedApp,siriAuth)).status,401);
  assert.equal((await json('/api/dialogue-settings',fixedApp,{...appOwner,Origin:'https://bad.example'})).status,403);
@@ -410,22 +412,38 @@ try{
  const afterLength=await(await r('/api/monitor',{headers:{cookie:sess}})).json();
  assert.ok(afterLength.events.some(e=>e.provider==='TackleKey'&&e.state==='error'&&e.error_code==='CHAT_OUTPUT_LIMIT'&&e.input_tokens===423&&e.output_tokens===16384&&e.cost_usd===null));
  assert.ok(!JSON.stringify(afterLength).includes('synthetic hidden reasoning'));
+ if(asyncTest){
+  for(const migration of ['drizzle/0016_async_jobs.sql','drizzle/0017_async_workflow_progress.sql'])for(const stmt of (await readFile(migration,'utf8')).split(';'))if(stmt.trim())await db.prepare(stmt).run();
+  mockStatus=200;await updateRoute('gemini',true,true);
+  const asyncCall=async(name,args)=>JSON.parse((await(await json('/mcp',{jsonrpc:'2.0',id:8,method:'tools/call',params:{name,arguments:args}},{Authorization:'Bearer '+tok.access_token})).json()).result.content[0].text);
+  const before=mockCalls,params={request_id:'worker-fixture-job-12345',model:'gemini',provider:'gemini',prompt:'private async worker fixture',accept_ephemeral_storage:true};
+  const job=await asyncCall('submit_model_job',params);assert.ok(job.accepted,JSON.stringify(job));let row;for(let i=0;i<100;i++){row=await asyncCall('model_job_status',{job_id:job.job_id});if(row.terminal)break;await new Promise(r=>setTimeout(r,100))}
+  assert.equal(row.state,'completed',JSON.stringify(row));assert.match(JSON.stringify((await asyncCall('model_job_result',{job_id:job.job_id})).result),/synthetic mock reply/);assert.equal((await asyncCall('submit_model_job',params)).job_id,job.job_id);assert.equal(mockCalls,before+1);assert.ok(!JSON.stringify((await db.prepare('SELECT * FROM solar_async_payloads').all()).results).includes(params.prompt));assert.equal((await updateRoute('cf_llama_33',true,true)).status,200);const workflowPrompt='public synthetic async workflow fixture';const plan=await asyncCall('model_workflow',{mode:'plan',prompt:workflowPrompt,targets:[{route_id:'gemini',provider_id:'gemini'}],synthesizer:{route_id:'cf_llama_33',provider_id:'cloudflare'}});assert.ok(plan.ok,JSON.stringify(plan));assert.equal(mockCalls,before+1);const workflow={request_id:'worker-workflow-fixture-12345',prompt:workflowPrompt,steps:plan.steps,authorize:true,allow_paid:false,allow_share:true,accept_ephemeral_storage:true};const w=await asyncCall('submit_workflow_job',workflow);assert.ok(w.accepted,JSON.stringify(w));for(let i=0;i<100;i++){row=await asyncCall('model_job_status',{job_id:w.job_id});if(row.terminal)break;await new Promise(r=>setTimeout(r,100))}assert.equal(row.state,'completed',JSON.stringify(row));assert.equal(row.kind,'workflow');assert.equal(row.admitted_steps,2);assert.equal(row.settled_steps,2);const wr=await asyncCall('model_job_result',{job_id:w.job_id});assert.equal(JSON.parse(wr.result.content[0].text).answer,'synthetic Llama reply');assert.equal((await asyncCall('submit_workflow_job',workflow)).job_id,w.job_id);assert.equal(mockCalls,before+3);assert.ok(!JSON.stringify((await db.prepare('SELECT * FROM solar_async_payloads').all()).results).includes(workflowPrompt));console.log('Background multi-model Workflow OAuth entry verified; plan zero calls and exact two steps.');
+ }
  console.log('Worker integration passed: owner login, D1, OAuth DCR/PKCE, CSRF, MCP, provider settings, Siri quick/deep and private image/PDF mock, no external model calls.');
 }finally{await mf.dispose()}
 
 // Separate paid Worker integration with the identical build, encrypted saved
 // provider records, real owner session/Origin checks and synthetic outbound.
-let visionCalls=0,visionRefusal=false;
+let visionCalls=0,visionRefusal=false,sfNativeTruncated=false;const sfNativeCalls=[];
 const paidMF=new Miniflare(convertV4MiniflareOptions({modules:true,scriptPath:'.worker-build/index.js',compatibilityDate:'2026-12-24',compatibilityFlags:['nodejs_compat'],kvNamespaces:['OAUTH_KV'],d1Databases:['DB'],
  bindings:{MCP_ACCESS_TOKEN:owner,SIRI_ACCESS_TOKEN:siriToken,MCP_SETTINGS_ENCRYPTION_KEY:randomBytes(32).toString('hex'),SOLAR_PAID_ONLY:'true',SOLAR_LOCAL_QUOTAS:'off',MCP_ENABLED_TIERS:'all'},
  outboundService:async req=>{
   if(req.method==='GET')return Response.json({}); // deferred official balance metadata, no inference
-  visionCalls++;const url=new URL(req.url),body=await req.json();assert.equal(url.hostname,'api.tacklekey.com');
+  const url=new URL(req.url),body=await req.json();
+  if(url.hostname==='api.siliconflow.cn'){
+   assert.equal(body.model,'zai-org/GLM-5.3');assert.equal(body.stream,true);
+   sfNativeCalls.push(body.max_tokens);
+   return Response.json({model:body.model,choices:[{message:{content:'OK'},finish_reason:sfNativeTruncated?'length':'stop'}],usage:{prompt_tokens:7,completion_tokens:3,total_tokens:10}});
+  }
+  visionCalls++;assert.equal(url.hostname,'api.tacklekey.com');
   assert.equal(body.model,'anthropic/claude-sonnet-5.6');
   if(visionRefusal)return new Response(null,{status:429});
   const media=Array.isArray(body.messages[0].content);
   if(media)assert.match(body.messages[0].content[1].image_url.url,/^data:image\/png;base64,/);
-  return Response.json({model:body.model,choices:[{message:{content:media?(body.max_tokens===1024?'RED BLUE':'synthetic image result'):'OK'},finish_reason:'stop'}]});
+  const admin=media&&body.messages[0].content[0].text.startsWith('Identify the dominant color');
+  if(admin)assert.equal(body.max_tokens,128000);
+  return Response.json({model:body.model,choices:[{message:{content:media?(admin?'RED BLUE':'synthetic image result'):'OK'},finish_reason:'stop'}]});
  },serviceBindings:{ASSETS:async()=>new Response('synthetic')}}));
 const paidR=(path,opts={})=>paidMF.dispatchFetch(origin+path,{redirect:'manual',...opts});
 const paidPost=(path,data,headers={})=>paidR(path,{method:'POST',body:new URLSearchParams(data),headers});
@@ -437,6 +455,20 @@ try{
  const login=await paidPost('/login',{token:owner},{Origin:origin}),cookie=login.headers.get('set-cookie').split(';')[0],auth={cookie,Origin:origin};
  const save=await paidPost('/setup/save',{provider:'tacklekey',action:'save',confirmed:'yes',key:'sk-synthetic-vision-worker-key',token:owner },auth);
  assert.match(save.headers.get('location'),/saved/);
+ const sfSave=await paidPost('/setup/save',{provider:'siliconflow',action:'save',confirmed:'yes',paid:'yes',key:'sk-synthetic-siliconflow-test-not-real',token:owner},auth);
+ assert.match(sfSave.headers.get('location'),/saved/);
+ assert.equal((await paidJson('/api/routes',{route_id:'sf_glm',enabled:true,confirm_tier:true},auth)).status,200);
+ const setup=await(await paidR('/setup',{headers:{cookie}})).text();
+ assert.match(setup,/SolarOS 2\.3 · 私人管理/);assert.match(setup,/value="native" selected/);
+ const nativeProbe=(mode)=>paidPost('/setup/sf-test',{model:'sf_glm',...(mode?{test_mode:mode}:{})},auth);
+ assert.match(await(await nativeProbe()).text(),/已收到有效模型响应/);
+ assert.deepEqual(sfNativeCalls,[undefined]);
+ assert.match(await(await nativeProbe('short')).text(),/已收到有效模型响应/);
+ assert.match(await(await nativeProbe('normal')).text(),/已收到有效模型响应/);
+ assert.deepEqual(sfNativeCalls,[undefined,8,128]);
+ sfNativeTruncated=true;
+ const partial=await(await nativeProbe('native')).text();assert.match(partial,/输出已截断/);assert.doesNotMatch(partial,/已收到有效模型响应/);
+ assert.deepEqual(sfNativeCalls,[undefined,8,128,undefined]);sfNativeTruncated=false;
  const route=await paidJson('/api/routes',{route_id:'claude_sonnet_56',enabled:true,confirm_tier:true},auth);assert.equal(route.status,200);
  const path='/setup/tackle-test',form={models:'claude_sonnet_56',test_mode:'vision',consent:'yes'};
  assert.equal((await paidPost(path,form,{Origin:origin})).status,403);

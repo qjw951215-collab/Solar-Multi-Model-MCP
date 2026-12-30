@@ -1,0 +1,9 @@
+# Provider-specific route health
+
+A logical model identifier may have separate verified providers. Solar's local health store now scopes potentially migrated model identifiers to the actual upstream provider (for example, `claude_sonnet_56@tacklekey` and `claude_sonnet_56@aihubmix`). Fixed-provider routes retain their original key format. Existing SQLite/D1 tables and historical records are retained; no data deletion or schema rewrite is required.
+
+Older unscoped rows for models that could have migrated are **unattributed historical health**, not proof of either provider's current condition. The status response exposes that data separately as `legacyHealth` with `provider_id: null` and `ambiguous: true`. An unknown historic provider failure does not incorrectly deny a request to a different, independently verified provider.
+
+For an eligible same-model standby, status includes independent `primary` and `fallback` objects, each with its actual provider, model, verification, readiness, state, and health. The top-level provider and health describe the effective selectable route. A successful same-model standby must not clear the primary's cooldown or failure history. The standby may stay effective after a primary cooldown expires until an actual successful primary call confirms recovery. Explicit provider pins never switch suppliers, and a route in an active cooldown is blocked locally before inference. Only explicitly permitted definitive refusals can move automatic requests to another verified supplier; ambiguous outcomes do not replay. A model is not verified just because a cooldown expired or its historical health was unknown.
+
+Provider verification and healthy response status are distinct from account-level balances and upstream availability; Solar does not invent recovery, fabricate provider identities, send probes from status polling, or remove the official provider's limits.
