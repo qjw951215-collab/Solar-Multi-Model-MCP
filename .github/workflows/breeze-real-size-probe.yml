@@ -1,0 +1,23 @@
+name: Experimental pinned real-size Breeze CPU A/B (test only)
+on:
+  pull_request:
+    paths: ['tools/breeze-real-size-probe.py', '.github/workflows/breeze-real-size-probe.yml']
+permissions:
+  contents: read
+concurrency:
+  group: breeze-real-size-test
+  cancel-in-progress: false
+jobs:
+  real-size:
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install onnxruntime==1.32.0
+      - name: Pinned real-size serial ABBA CPU graph analysis
+        run: python tools/breeze-real-size-probe.py
