@@ -1,6 +1,7 @@
 import {claudeIds,isClaude} from '../lib/claude.mjs';
 import {hubModels,hubPaid} from '../lib/aihubmix.mjs';
 import {tackleModels} from '../lib/tacklekey.mjs';
+import {nativeOutput} from '../lib/output-policy.mjs';
 import {freeSF,paidSF} from '../lib/siliconflow.mjs';
 import {brandUri,providerMark} from '../web/brand-marks.mjs';
 // No scripts, third-party fonts, trackers, or client-side credential storage.
@@ -14,6 +15,7 @@ const reasons={
 export function settingsBody(providers,state,message=''){
  const editable=state.editable;
  const paidNote=state.env?.SOLAR_LOCAL_QUOTAS==="off"?"MCP 点名、Siri 付费备用和后台测试均无本地消费上限。":"MCP 点名付费无本地金额上限。后台测试与 Siri 备用共享每日 0.65 元、每月 20 元本地预算。";
+ const probeNote=nativeOutput(state.env??{})?'每款只发送一次短问题，使用模型官方输出策略，不人为设置 128 Token 测试上限。':'每款发送一次 128 Token 上限短问题（TackleKey GLM 4.7 Flash 为 1024 Token）。';
  const renderCard=p=>{
   const detail=p.models.map(m=>'<span class="model '+(m.ready?'ready':'off')+'">'+esc(m.name)+'</span>').join('');
   const mark=brandUri(providerMark(p.id));
@@ -26,7 +28,7 @@ export function settingsBody(providers,state,message=''){
   const probes=p.id==='siliconflow'&&p.enabled?'<details class="test-tools"><summary>模型连通性测试</summary><form method="post" action="/setup/sf-test"><p>每次仅发送一条测试，使用付费线路会产生费用。</p><label>测试长度 <select name="test_mode"><option value="short">8 Token（快速连通性）</option><option value="normal">128 Token（正常问答对照）</option></select></label>'+[...(p.paidOnly?[]:Object.keys(freeSF)),...(p.paid?Object.keys(paidSF):[])].map(id=>'<button name="model" value="'+id+'">测试 '+id+'</button>').join(' ')+'</form></details>':'';
   const agg=p.id==='tacklekey'?{label:'TackleKey',models:tackleModels,path:'/setup/tackle-test'}:p.id==='aihubmix'?{label:'AIHubMix',models:p.paidOnly?Object.fromEntries(Object.entries(hubModels).filter(([id])=>hubPaid(id))):hubModels,path:'/setup/aihub-test'}:null;
   const visionProbe=agg&&p.paidOnly&&p.managed&&p.verified?.includes('claude_sonnet_56')?'<form method="post" action="'+agg.path+'"><p>Claude Sonnet 5.6 图片能力：'+(p.visionVerified?'已单独验证':'尚未验证')+'。仅发送固定合成双色图片一次（1024 Token 上限），可能扣费；不发送用户图片。</p><input type="hidden" name="models" value="claude_sonnet_56"><input type="hidden" name="test_mode" value="vision"><button name="consent" value="yes">同意付费 · 测试 Sonnet 图片</button></form>':'';
-  const hubProbes=agg&&p.enabled?'<details class="test-tools" open><summary>'+agg.label+' 同型号测试与迁移</summary><form method="post" action="'+agg.path+'"><p>每款发送一次 128 Token 上限短问题（TackleKey GLM 4.7 Flash 为 1024 Token），付费型号可能扣费。仅验证相同型号的调用权限。已验证 '+(p.verified?.length??0)+'/'+Object.keys(agg.models).length+'</p>'+'<button name="models" value="'+claudeIds.join(',')+'">测试 Claude 四款 · '+agg.label+'</button>'+claudeIds.map(id=>'<button name="models" value="'+id+'">单测 '+esc(agg.models[id])+'</button>').join('')+Object.keys(agg.models).filter(id=>!isClaude(id)).reduce((groups,id,i)=>{if(i%3===0)groups.push([]);groups.at(-1).push(id);return groups},[]).map((ids,i)=>'<button name="models" value="'+esc(ids.join(','))+'">测试第 '+(i+1)+' 组 · '+ids.map(id=>esc(agg.models[id])).join(' / ')+'</button>').join('')+'</form>'+visionProbe+'</details>':'';
+  const hubProbes=agg&&p.enabled?'<details class="test-tools" open><summary>'+agg.label+' 同型号测试与迁移</summary><form method="post" action="'+agg.path+'"><p>'+probeNote+' 付费型号可能扣费。仅验证相同型号的调用权限。已验证 '+(p.verified?.length??0)+'/'+Object.keys(agg.models).length+'</p>'+'<button name="models" value="'+claudeIds.join(',')+'">测试 Claude 四款 · '+agg.label+'</button>'+claudeIds.map(id=>'<button name="models" value="'+id+'">单测 '+esc(agg.models[id])+'</button>').join('')+Object.keys(agg.models).filter(id=>!isClaude(id)).reduce((groups,id,i)=>{if(i%3===0)groups.push([]);groups.at(-1).push(id);return groups},[]).map((ids,i)=>'<button name="models" value="'+esc(ids.join(','))+'">测试第 '+(i+1)+' 组 · '+ids.map(id=>esc(agg.models[id])).join(' / ')+'</button>').join('')+'</form>'+visionProbe+'</details>':'';
   const form=editable?'<form method="post" action="/setup/save" autocomplete="off" class="edit"><input type="hidden" name="provider" value="'+esc(p.id)+'">'+
     '<label>新 API Key（留空保留当前密钥）<input name="key" type="password" autocomplete="new-password" spellcheck="false" autocapitalize="none" maxlength="512" placeholder="只填写新密钥"></label>'+account+
     '<p class="rule">'+esc(p.rule)+'</p><label class="check"><input type="checkbox" name="confirmed" value="yes"> 我已核实上述授权及计费条件</label>'+nvidia+paid+

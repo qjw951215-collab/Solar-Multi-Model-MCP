@@ -175,3 +175,81 @@ test('owner Sonnet image smoke verifies content & exact route independently, doe
   }
  }finally{sqlite.close()}
 });
+
+test('quota-off targeted model verification uses native policy, one exact request, no false success from truncation or unknown',async()=>{
+ const {sqlite,env}=fixture();Object.assign(env,{SOLAR_PAID_ONLY:'true',SOLAR_LOCAL_QUOTAS:'off'});
+ try{
+  const {testTackleModels,testHubModels}=await import('../worker/provider-settings.mjs');
+  const {nativeClaudeMax,nativeGeminiMax}=await import('../lib/output-policy.mjs');
+  const {tackleModels}=await import('../lib/tacklekey.mjs');
+  const {hubModels}=await import('../lib/aihubmix.mjs');
+  await applyProviderChange(env,form('tacklekey',{key:'sk-'+fake}));
+  await applyProviderChange(env,form('aihubmix',{key:'sk-'+fake}));
+  const ids=['glm_47_flash','amd_muse','nim_inkling_mini','nemotron_super_vl'],sent=[];
+  const result=await testTackleModels(env,ids,async(url,init)=>{
+   assert.equal(url,'https://api.tacklekey.com/v1/chat/completions');const body=JSON.parse(init.body),idx=sent.length;
+   assert.equal(body.model,tackleModels[ids[idx]]);assert.deepEqual(body.messages,[{role:'user',content:'Reply exactly OK.'}]);assert.equal(body.max_tokens,undefined);assert.equal(body.stream,false);
+   sent.push(body.model);
+   if(idx===2)throw Object.assign(Error('private raw network detail'),{name:'TimeoutError'});
+   return Response.json({model:idx===3?'wrong/private-model':body.model,choices:[{message:{content:'OK'},finish_reason:idx===1?'length':'stop'}],usage:{prompt_tokens:5,completion_tokens:2,total_tokens:7}});
+  });
+  assert.deepEqual(sent,ids.map(id=>tackleModels[id]));
+  assert.deepEqual(result.results.map(r=>r.outcome),['verified','truncated','unknown','failed']);
+  assert.deepEqual(result.verified,['glm_47_flash']);
+  assert.equal(result.results[1].ok,false);assert.match(result.results[1].error,/截断/);
+  assert.equal(result.results[2].ok,false);assert.match(result.results[2].error,/未知/);
+  assert.doesNotMatch(JSON.stringify(result),/private raw|wrong\/private-model/);
+  const rows=sqlite.prepare('SELECT route_id,last_status FROM route_health').all();
+  assert.equal(rows.find(r=>r.route_id==='glm_47_flash')?.last_status,'ok');
+  assert.equal(rows.find(r=>r.route_id==='amd_muse'),undefined);
+  assert.equal(rows.find(r=>r.route_id==='nim_inkling_mini'),undefined);
+  const previous=await testTackleModels(env,['glm_47_flash'],async(url,init)=>{
+   const body=JSON.parse(init.body);assert.equal(body.model,tackleModels.glm_47_flash);throw Object.assign(Error('private'),{name:'AbortError'});
+  });
+  assert.deepEqual(previous.verified,['glm_47_flash']);assert.equal(previous.results[0].outcome,'unknown');
+  assert.equal(sqlite.prepare("SELECT last_status FROM route_health WHERE route_id='glm_47_flash'").get().last_status,'ok');
+  // The owner's actual three remaining AIHubMix catalog entries use the same
+  // native policy. No catalog fallback, invented token cap, or second request.
+  const pendingHub=['sf_qwen3_8b','sf_glm_z1','sf_hunyuan_mt'],hubSent=[];
+  const checked=await testHubModels(env,pendingHub,async(url,init)=>{
+   assert.equal(url,'https://aihubmix.com/v1/chat/completions');
+   const body=JSON.parse(init.body),idx=hubSent.length;assert.equal(body.model,hubModels[pendingHub[idx]]);
+   assert.equal(body.max_tokens,undefined);assert.equal(body.stream,false);assert.deepEqual(body.messages,[{role:'user',content:'Reply exactly OK.'}]);hubSent.push(body.model);
+   if(idx===2)throw Object.assign(Error('private raw disconnect'),{name:'TimeoutError'});
+   return Response.json({model:body.model,choices:[{message:{content:'OK'},finish_reason:idx===1?'length':'stop'}],usage:{prompt_tokens:5,completion_tokens:2,total_tokens:7}});
+  });
+  assert.deepEqual(hubSent,pendingHub.map(id=>hubModels[id]));
+  assert.deepEqual(checked.results.map(r=>r.outcome),['verified','truncated','unknown']);
+  assert.deepEqual(checked.verified,['sf_qwen3_8b']);
+  assert.deepEqual(checked.results[0].usage,{inputTokens:5,outputTokens:2,totalTokens:7,costUSD:null});
+  assert.equal(sqlite.prepare("SELECT last_status FROM route_health WHERE route_id='sf_qwen3_8b'").get().last_status,'ok');
+  for(const id of ['sf_glm_z1','sf_hunyuan_mt'])assert.equal(sqlite.prepare('SELECT last_status FROM route_health WHERE route_id=?').get(id),undefined);
+  const {settingsBody}=await import('../worker/settings-page.mjs');
+  const current=await loadProviderSettings(env);
+  assert.match(settingsBody(publicProviderStatus(current),current),/使用模型官方输出策略/);
+  assert.match(settingsBody(publicProviderStatus(current),{...current,env:{...current.env,SOLAR_LOCAL_QUOTAS:'on'}}),/每款发送一次 128 Token 上限短问题/);
+  const caps=[];
+  const hub=await testHubModels(env,['gemini','claude_haiku_55'],async(url,init)=>{
+   const body=JSON.parse(init.body);caps.push([body.model,body.max_tokens,body.stream]);return Response.json({model:body.model,choices:[{message:{content:'OK'},finish_reason:'stop'}]});
+  });
+  assert.deepEqual(caps,[[hubModels.gemini,nativeGeminiMax,false],[hubModels.claude_haiku_55,nativeClaudeMax,true]]);
+  assert.ok(hub.results.every(r=>r.ok));
+  let calls=0;
+  const rejected=await testTackleModels(env,['glm_47_flash','glm_47_flash'],()=>{calls++;throw Error('unexpected')});
+  assert.equal(rejected.ok,false);assert.equal(calls,0);
+ }finally{sqlite.close()}
+});
+
+test('quota-on AIHubMix keeps 128-token probe, but an exact-looking truncated answer is not verified',async()=>{
+ const {sqlite,env}=fixture();try{
+  const {testHubModels}=await import('../worker/provider-settings.mjs');
+  const {hubModels}=await import('../lib/aihubmix.mjs');
+  await applyProviderChange(env,form('aihubmix',{key:'sk-'+fake}));let calls=0;
+  const result=await testHubModels(env,['sf_glm_z1'],async(url,init)=>{
+   calls++;const b=JSON.parse(init.body);assert.equal(b.model,hubModels.sf_glm_z1);assert.equal(b.max_tokens,128);assert.equal(b.stream,false);
+   return Response.json({model:b.model,choices:[{message:{content:'OK'},finish_reason:'length'}],usage:{prompt_tokens:5,completion_tokens:128}});
+  });
+  assert.equal(calls,1);assert.deepEqual(result.verified,[]);assert.equal(result.results[0].outcome,'truncated');assert.equal(result.results[0].ok,false);
+  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM route_health').get().n,0);
+ }finally{sqlite.close()}
+});
