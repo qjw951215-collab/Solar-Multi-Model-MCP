@@ -297,3 +297,32 @@ test('verified APP release metadata only, owner session writes and private App s
  assert.equal((await post('/api/app-release',{action:'clear',confirmed:true})).status,401);
  assert.equal((await post('/api/app-release',{action:'clear',confirmed:true},owner)).status,200);assert.equal(await getStatus(),null);assert.equal(calls,0);
 });
+
+test('MCP Claude TackleKey text uses one stream; Siri keeps short transport and timeout never replays to backup',async t=>{
+ const siri='f'.repeat(64),model='anthropic/claude-sonnet-5.6',id='claude_sonnet_56',posts=[];
+ let mode='ok';
+ const base=await fixture(t,{SIRI_ACCESS_TOKEN:siri,SOLAR_PAID_ONLY:'true',SOLAR_LOCAL_QUOTAS:'off',MCP_ENABLED_TIERS:'all',TACKLEKEY_API_KEY:'sk-synthetic-tackle-key',TACKLEKEY_CONFIRMED:'true',TACKLEKEY_VERIFIED_IDS:[id],AIHUBMIX_API_KEY:'sk-synthetic-hub-key',AIHUBMIX_CONFIRMED:'true',AIHUBMIX_VERIFIED_IDS:[id]},async (url,init)=>{
+  if((init?.method??'GET')==='GET')return Response.json({});
+  posts.push({url,body:JSON.parse(init.body)});assert.equal(url,'https://api.tacklekey.com/v1/chat/completions');
+  if(mode==='timeout')throw new DOMException('private provider error','TimeoutError');
+  if(mode==='siri')return Response.json({model,choices:[{message:{content:'synthetic Siri answer'}}],usage:{prompt_tokens:10,completion_tokens:3,total_tokens:13}});
+  const chunks=[{model,choices:[{index:0,delta:{reasoning_content:'private hidden stream'}}]},{model,choices:[{index:0,delta:{content:'synthetic completed answer'},finish_reason:'stop'}]},{model,choices:[],usage:{prompt_tokens:100,completion_tokens:40,total_tokens:140}}];
+  return new Response(chunks.map(c=>'data: '+JSON.stringify(c)+'\n\n').join('')+'data: [DONE]\n\n',{headers:{'Content-Type':'text/event-stream'}});
+ });
+ const ask=(provider)=>rpc(base,'tools/call',{name:'ask_model',arguments:{model:id,...(provider?{provider}:{}),prompt:'Synthetic longer code request'}});
+ const result=await(await ask('tacklekey')).json();assert.equal(JSON.parse(result.result.content[0].text).answer,'synthetic completed answer');assert.equal(posts.length,1);assert.equal(posts[0].body.stream,true);assert.equal(posts[0].body.max_tokens,8192);assert.equal(posts[0].body.stream_options.include_usage,true);
+ mode='siri';
+ const s=await fetch(base+'/api/siri',{method:'POST',headers:{authorization:'Bearer '+siri,'content-type':'application/json'},body:JSON.stringify({mode:'ask',model:id,prompt:'short synthetic Siri question'})});
+ assert.equal((await s.json()).reply,'synthetic Siri answer');assert.equal(posts.length,2);assert.equal(posts[1].body.stream,false);
+ mode='timeout';
+ const failed=await(await ask()).json();assert.equal(failed.result.isError,true);assert.match(failed.result.content[0].text,/SOLAR_DIAGNOSTIC=TIMEOUT$/);assert.equal(posts.length,3);
+ assert.ok(posts.every(p=>p.url==='https://api.tacklekey.com/v1/chat/completions'));
+ const logs=await(await fetch(base+'/api/monitor',{headers:auth})).json();assert.ok(logs.events.some(e=>e.error_code==='CHAT_TIMEOUT'));assert.ok(!JSON.stringify(logs).includes('private hidden stream'));assert.ok(!JSON.stringify(logs).includes('synthetic completed answer'));
+});
+test('TackleKey operator can disable streaming without touching other settings',async t=>{
+ let calls=0;const id='claude_sonnet_56',base=await fixture(t,{SOLAR_PAID_ONLY:'true',SOLAR_LOCAL_QUOTAS:'off',MCP_ENABLED_TIERS:'all',TACKLEKEY_API_KEY:'sk-synthetic-tackle-key',TACKLEKEY_CONFIRMED:'true',TACKLEKEY_VERIFIED_IDS:[id],TACKLEKEY_CLAUDE_STREAM:'false'},async(url,init)=>{
+  if((init?.method??'GET')==='GET')return Response.json({});
+  calls++;assert.equal(JSON.parse(init.body).stream,false);return Response.json({model:'anthropic/claude-sonnet-5.6',choices:[{message:{content:'synthetic compatible'}}]});
+ });
+ const r=await(await rpc(base,'tools/call',{name:'ask_model',arguments:{model:id,prompt:'Synthetic text'}})).json();assert.equal(JSON.parse(r.result.content[0].text).answer,'synthetic compatible');assert.equal(calls,1);
+});
