@@ -1,7 +1,7 @@
 // Pure dashboard state helpers. The live poll is metadata-only; it never
 // fabricates an event or writes a model answer or prompt.
 const compareNewest=(a,b)=>b.started_at-a.started_at||String(b.id).localeCompare(String(a.id));
-const rank=e=>["success","error","blocked","interrupted"].includes(e.state)?2:e.state==="running"?1:0;
+const rank=e=>["success","error","blocked","interrupted","unknown"].includes(e.state)?2:e.state==="running"?1:0;
 const newer=(a,b)=>!b||a.updated_at>b.updated_at||a.updated_at===b.updated_at&&rank(a)>=rank(b);
 const matching=(event,models)=>models.some(m=>m.tool+"_ask"===event.tool&&m.model===event.model&&m.provider===event.provider);
 const identical=(a,b)=>a===b||!!a&&!!b&&Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(k=>a[k]===b[k]);
@@ -51,7 +51,8 @@ export function modelDisplayState(model,event){
  // The dispatcher-ready flag isn't liveness. Expose uncertainty explicitly.
  const eventCurrent=event&&(event.updated_at??0)>=(model.health?.updated_at??0);
  if(eventCurrent&&event.state==="success"&&event.dispatched===1)return "已验证可用";
- if(eventCurrent&&["error","blocked","interrupted"].includes(event.state))return "上次失败/拦截 · 待验证";
+ if(eventCurrent&&["error","blocked"].includes(event.state))return "上次失败/拦截 · 待验证";
+ if(eventCurrent&&["interrupted","unknown"].includes(event.state)&&model.health?.last_status!=="ok")return "上次结果未知 · 待核对";
  if(model.health?.last_status==="ok")return "已验证可用";
  if(model.health?.last_status||model.health?.consecutive_failures>0)return "上次失败 · 待验证";
  return "已就绪 · 未实测";

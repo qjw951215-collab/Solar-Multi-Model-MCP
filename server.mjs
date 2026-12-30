@@ -43,6 +43,8 @@ export function makeServer(config=process.env,{fetcher=fetch,DB:providedDB}={}){
   return !rest.length&&/^\d{13}$/.test(exp)&&Number(exp)>now&&Number(exp)<=now+ttl&&/^[0-9a-f]{64}$/.test(sig??'')&&same(sig,sign(exp));
  };
  const server=createServer(async(req,res)=>{
+ const client=new AbortController();
+ res.once("close",()=>{if(!res.writableFinished)client.abort()});
  const respond=(status,body='',extra={})=>{res.writeHead(status,{...headers,...extra});res.end(body)};
  try {
    const url=new URL(req.url,'http://localhost'),path=url.pathname;
@@ -76,7 +78,7 @@ export function makeServer(config=process.env,{fetcher=fetch,DB:providedDB}={}){
    if(path==='/api/siri'||path==='/api/dialogue'){
      const dialogue=path==='/api/dialogue';
      const failed=(status,reply)=>respond(status,JSON.stringify({ok:false,reply,...(dialogue?{client:'Solar Dialogue'}:{})}),{'Content-Type':'application/json'});
-     const toRequest=(bytes)=>new Request('http://localhost'+path,{method:method,headers:{'content-type':String(req.headers['content-type']||''),authorization:String(req.headers.authorization||'')},...(bytes?{body:bytes}:{})});
+     const toRequest=(bytes)=>new Request('http://localhost'+path,{method:method,signal:client.signal,headers:{'content-type':String(req.headers['content-type']||''),authorization:String(req.headers.authorization||'')},...(bytes?{body:bytes}:{})});
      if(!sameOrigin())return dialogue?failed(403,'请求来源不允许。'):respond(403,'Forbidden');
      if(method!=='POST')return dialogue?failed(405,'请使用 POST。'):respond(405,'POST required',{Allow:'POST'});
      if(dialogue&&!await dialogueConfigured(env))return failed(503,'Solar 对话尚未启用。');
@@ -93,7 +95,7 @@ export function makeServer(config=process.env,{fetcher=fetch,DB:providedDB}={}){
      if(!String(req.headers['content-type']||'').startsWith('application/json'))return respond(415,'JSON required');
      const mcpHeaders={'content-type':'application/json','x-solar-verified-owner':'local-owner'};
      for(const name of ['mcp-protocol-version','mcp-method','mcp-name'])if(typeof req.headers[name]==='string')mcpHeaders[name]=req.headers[name];
-     const request=new Request('http://localhost/mcp',{method:'POST',headers:mcpHeaders,body:await bodyOf(req)});
+     const request=new Request('http://localhost/mcp',{method:'POST',signal:client.signal,headers:mcpHeaders,body:await bodyOf(req)});
      const result=await monitoredMcp(request,env,fetcher,undefined,safeClientFamily(req.headers['x-solar-client-family'])!=='other'?safeClientFamily(req.headers['x-solar-client-family']):clientFamily(req.headers['user-agent']),p=>void p.catch(()=>{}));
      return respond(result.status,Buffer.from(await result.arrayBuffer()),{'Content-Type':result.headers.get('content-type')||'application/json'});
    }

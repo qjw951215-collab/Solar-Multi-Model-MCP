@@ -30,7 +30,6 @@ const knownFailure=(e)=>{
  if(/^(?:PRECHECK_)?HTTP_40[13]$/.test(code))return '上次鉴权失败';
  if(code==='HTTP_404'||code==='PRECHECK_HTTP_404')return '上次模型不存在';
  if(e?.state==='blocked')return '上次请求被拦截';
- if(e?.state==='interrupted')return '上次调用中断';
  return '上次调用失败';
 };
 export function modelAttention(m,event,now){
@@ -51,7 +50,7 @@ export function modelAttention(m,event,now){
  if(m.state!=='ready')return issue('action','状态待确认',at);
  if(!m.configured)return issue('action','缺少 API 配置',at);
  const current=event&&event.tool===m.tool+'_ask'&&event.model===m.model&&event.provider===m.provider&&
- ['success','error','blocked','interrupted'].includes(event.state)&&(event.updated_at??0)>=at?event:null;
+ ['success','error','blocked'].includes(event.state)&&(event.updated_at??0)>=at?event:null;
  if(current?.state==='success'&&current.dispatched===1&&!m.catalogOnly)return null;
  if(current&&current.state!=='success'){
   const sameFailure=(current.updated_at??0)===at&&h.last_status&&h.last_status!=='ok';

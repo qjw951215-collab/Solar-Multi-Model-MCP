@@ -56,7 +56,7 @@ const apiHandler={async fetch(req,env,ctx){
  let family="other";
  try{const registered=await env.OAUTH_PROVIDER.lookupClient(ctx.auth.clientId);family=clientFamily(registered?.clientName)}catch{}
  if(family==="other")family=clientFamily(req.headers.get("User-Agent"));
- return monitoredMcp(withOwner(new Request(req.url,{method:'POST',body:bytes,headers:req.headers})),state.env,fetch,undefined,family,p=>ctx.waitUntil(p));
+ return monitoredMcp(withOwner(new Request(req.url,{method:'POST',body:bytes,headers:req.headers,signal:req.signal})),state.env,fetch,undefined,family,p=>ctx.waitUntil(p));
 }};
 async function siri(req,env,ctx,dialogue=false){
  const result=await siriApi(req,env,{dialogue,load:async e=>(await loadProviderSettings(e)).env,defer:p=>ctx.waitUntil(p)});
@@ -136,7 +136,8 @@ const defaultHandler={async fetch(req,env,ctx){
    const tackle=path==='/setup/tackle-test',label=tackle?'TackleKey':'AIHubMix';
    const mode=f.get('test_mode')??'text';
    if(!['text','vision'].includes(mode)||mode==='vision'&&(f.get('consent')!=='yes'||ids.length!==1||ids[0]!=='claude_sonnet_56'))return respond('Invalid vision test or missing explicit consent',400);
-   const result=mode==='vision'?await testAggregatorVision(env,tackle?'tacklekey':'aihubmix'):await (tackle?testTackleModels:testHubModels)(env,ids);
+   const requestFetch=(url,init={})=>fetch(url,{...init,signal:init.signal?AbortSignal.any([req.signal,init.signal]):req.signal});
+   const result=mode==='vision'?await testAggregatorVision(env,tackle?'tacklekey':'aihubmix',requestFetch):await (tackle?testTackleModels:testHubModels)(env,ids,requestFetch);
    const rows=(result.results??[]).map(x=>'<li>'+escape(x.model)+'：'+(x.ok?(mode==='vision'?'图片内容验证通过':'短答验证通过'):escape(x.error))+'；输入 '+escape(x.usage?.inputTokens??'未知')+'、输出 '+escape(x.usage?.outputTokens??'未知')+'</li>').join('');
    return html(label+' 测试','<h1>'+label+' 同型号验证</h1><p>'+escape(result.ok?'本次通过 '+(result.results??[]).filter(x=>x.ok).length+' / '+(result.results??[]).length+(mode==='vision'?'。图片能力单独验证；不发送用户文件。':'。Claude 优先使用 TackleKey，AIHubMix 为备用。'):result.reason)+'</p><ul>'+rows+'</ul><a href="/setup">返回配置</a>',result.ok?200:400);
   }catch{return respond('Invalid or unavailable test',400)}
@@ -148,7 +149,7 @@ const defaultHandler={async fetch(req,env,ctx){
   const cap=mode==='normal'?128:8,prompt=mode==='normal'?'Explain in two short sentences why the sky looks blue.':'Reply only OK';
   if((env.SOLAR_PAID_ONLY==="true"||!Object.hasOwn(freeSF,model))&&!Object.hasOwn(paidSF,model))return respond('Invalid model',400);
   const state=await loadProviderSettings(env);
-  const internal=withOwner(new Request(new URL('/mcp',req.url),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'ask_model',arguments:{model,prompt}}})}));
+  const internal=withOwner(new Request(new URL('/mcp',req.url),{method:'POST',signal:req.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'ask_model',arguments:{model,prompt}}})}));
   const result=await (await monitoredMcp(internal,{...state.env,INTERNAL_SMOKE_MAX_TOKENS:cap,[INTERNAL_PAID_DISPATCH]:Object.hasOwn(paidSF,model)},fetch,undefined,'solar',p=>ctx.waitUntil(p))).json();
   const ok=!result.error&&result.result&&!result.result.isError;
   return html('硅基流动测试','<h1>'+model+'</h1><p>'+(ok?'已收到有效模型响应':sfTestMessage(result))+'</p><a href="/setup">返回配置</a>');
