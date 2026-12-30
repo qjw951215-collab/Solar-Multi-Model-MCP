@@ -162,3 +162,42 @@ test('Node owner can save Siri and official balance snapshot, not via unauthenti
  const q=await(await fetch(base+'/api/quotas',{headers:{cookie}})).json();
  assert.deepEqual(q.providers.find(p=>p.id==='groq').officialSnapshot.rows,official.rows);
 });
+
+test('Dialogue app capability is distinct from Siri/admin and only status/ask/media are available',async t=>{
+ const siri='a'.repeat(64),dialogue='b'.repeat(64);
+ const image='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3l8AAAAASUVORK5CYII=';
+ let calls=0;
+ const base=await fixture(t,{SIRI_ACCESS_TOKEN:siri,SOLAR_DIALOGUE_TOKEN:dialogue,SIRI_VOICE_ASSISTANT:'true',GEMINI_API_KEY:'mock-fake-key-00000',GEMINI_FREE_TIER_CONFIRMED:'true'},async(url,init)=>{
+   calls++;assert.ok(!JSON.stringify(init).includes(dialogue));
+   return url.endsWith(':countTokens')?Response.json({totalTokens:20}):Response.json({candidates:[{content:{parts:[{text:'private fixture answer'}]}}],usageMetadata:{promptTokenCount:20,candidatesTokenCount:4}});
+ });
+ const headers={authorization:'Bearer '+dialogue,'content-type':'application/json'},siriAuth={...headers,authorization:'Bearer '+siri};
+ const post=(path,body,h=headers)=>fetch(base+path,{method:'POST',headers:h,body:JSON.stringify(body)});
+ for(const h of [{...headers,authorization:''},siriAuth,auth])assert.equal((await post('/api/dialogue',{mode:'status'},h)).status,401);
+ assert.equal((await post('/api/siri',{mode:'status'})).status,401);
+ assert.equal((await rpc(base,'tools/list',{},headers)).status,401);
+ assert.equal((await fetch(base+'/api/monitor',{headers})).status,401);
+ assert.equal((await post('/api/routes',{route_id:'gemini',enabled:false})).status,401);
+ assert.equal((await post('/api/dialogue',{mode:'voice',prompt:'private fixture'})).status,400);
+ assert.equal((await post('/api/dialogue',{mode:'cross_check',prompt:'private fixture'})).status,400);
+ assert.equal((await post('/api/dialogue',{mode:'status',prompt:'private fixture'})).status,400);
+ const initial=await(await fetch(base+'/api/monitor',{headers:auth})).json();
+ const status=await(await post('/api/dialogue',{mode:'status'})).json();assert.equal(status.ok,true);assert.equal(status.client,'Solar Dialogue');assert.equal(typeof status.reply,'string');assert.ok(status.media);
+ assert.equal(calls,0);
+ const after=await(await fetch(base+'/api/monitor',{headers:auth})).json();assert.equal(after.lastClient,initial.lastClient);assert.equal(after.events.length,initial.events.length);
+ const ask=await(await post('/api/dialogue',{mode:'ask',model:'gemini',prompt:'private fixture question'})).json();assert.equal(ask.ok,true);assert.equal(ask.client,'Solar Dialogue');assert.equal(ask.reply,'private fixture answer');assert.equal(calls,1);
+ const media={mode:'media',model:'gemini',prompt:'private fixture image',media:{mime_type:'image/png',data:image},consent:true};
+ assert.equal((await post('/api/dialogue',{...media,consent:false})).status,400);assert.equal(calls,1);
+ const result=await(await post('/api/dialogue',media)).json();assert.equal(result.ok,true);assert.equal(result.client,'Solar Dialogue');assert.equal(calls,3);
+ const logs=await(await fetch(base+'/api/monitor',{headers:auth})).json();assert.equal(logs.events.filter(e=>e.client_family==='dialogue'&&e.state==='success').length,2);
+ for(const secret of [dialogue,siri,image,'private fixture question','private fixture image','private fixture answer'])assert.ok(!JSON.stringify(logs).includes(secret));
+});
+test('Dialogue configuration missing, malformed or colliding with existing tokens fails closed',async t=>{
+ const siri='a'.repeat(64),owner='c'.repeat(64);
+ for(const setting of [undefined,'too-short',siri,siri.toUpperCase(),owner]){
+   const base=await fixture(t,{MCP_ACCESS_TOKEN:owner,SIRI_ACCESS_TOKEN:siri,SOLAR_DIALOGUE_TOKEN:setting});
+   const post=(path,key)=>fetch(base+path,{method:'POST',headers:{authorization:'Bearer '+key,'content-type':'application/json'},body:JSON.stringify({mode:'status'})});
+   assert.equal((await post('/api/dialogue',setting??siri)).status,503);
+   assert.equal((await post('/api/siri',siri)).status,200);
+ }
+});
