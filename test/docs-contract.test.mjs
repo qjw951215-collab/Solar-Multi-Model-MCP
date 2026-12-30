@@ -51,8 +51,10 @@ test("SolarOS 2.3 public docs retain the verified native app and no retired nati
  assert.match(guide,/2,000,000/);assert.match(guide,/8 MiB/);assert.match(guide,/transport_truncated/);
  assert.doesNotMatch(guide,/1–2000 字|单文件 512 KiB|图片最长边 2048 像素/);
  const project=read("ios/SolarDialogue.xcodeproj/project.pbxproj"),speech=read("ios/App/Speech.swift"),client=read("ios/Core/SiriClient.swift");
- // Keep the published version, bundle identity and Siri entry point in sync.
- assert.match(project,/MARKETING_VERSION = 1\.6\.1; CURRENT_PROJECT_VERSION = 9;/);
+ // The tested release stays 1.6.1; the explicit, unpublished candidate has its own build identity.
+ const candidate=/MARKETING_VERSION = 1\.6\.2; CURRENT_PROJECT_VERSION = 10;/g;
+ assert.equal([...project.matchAll(candidate)].length,2);
+ assert.match(native,/1\.6\.2 构建 10 · 延迟优化候选（尚未发布）/);
  assert.match(project,/PRODUCT_BUNDLE_IDENTIFIER = org\.solar\.dialogue;/);
  assert.match(native,/XT .*1\.6\.1/);
  assert.match(read("ios/App/Info.plist"),/<key>CFBundleDisplayName<\/key><string>XT<\/string>/);
