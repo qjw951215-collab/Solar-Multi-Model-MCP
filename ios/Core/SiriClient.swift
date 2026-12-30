@@ -11,13 +11,15 @@ struct DialogueReply: Codable, Equatable, Sendable {
     let capabilities: DialogueCapabilities?
     let transportTruncated: Bool?
     let truncated: Bool?
+    let voiceCapabilities: Bool?
     enum CodingKeys: String, CodingKey {
         case ok, reply, model, provider, capabilities, truncated
         case transportTruncated = "transport_truncated"
+        case voiceCapabilities = "voice_capabilities"
     }
-    init(ok: Bool, reply: String, model: String?, provider: String?, capabilities: DialogueCapabilities? = nil, transportTruncated: Bool? = nil, truncated: Bool? = nil) {
+    init(ok: Bool, reply: String, model: String?, provider: String?, capabilities: DialogueCapabilities? = nil, transportTruncated: Bool? = nil, truncated: Bool? = nil, voiceCapabilities: Bool? = nil) {
         self.ok = ok; self.reply = reply; self.model = model; self.provider = provider
-        self.capabilities = capabilities; self.transportTruncated = transportTruncated; self.truncated = truncated
+        self.capabilities = capabilities; self.transportTruncated = transportTruncated; self.truncated = truncated; self.voiceCapabilities = voiceCapabilities
     }
 }
 /// URLSession's data(for:) buffers entire responses before the caller can
@@ -33,6 +35,7 @@ final class BoundedDialogueTransport: NSObject, URLSessionDataDelegate, @uncheck
     private var continuation: CheckedContinuation<Output, Error>?
     private var session: URLSession?
     private var task: URLSessionDataTask?
+    private var shared: VoiceDialogueSession?
     private var response: HTTPURLResponse?
     private var bytes = Data()
     private var finished = false
@@ -55,7 +58,7 @@ final class BoundedDialogueTransport: NSObject, URLSessionDataDelegate, @uncheck
         }
     }
 
-    /// A fresh ephemeral session per operation, with no app-managed replay.
+    /// Ephemeral connections with no app-managed replay, cookies or cached content.
     static func configuration(_ timing: Timing) -> URLSessionConfiguration {
         let config = URLSessionConfiguration.ephemeral
         config.httpCookieStorage = nil
@@ -69,31 +72,49 @@ final class BoundedDialogueTransport: NSObject, URLSessionDataDelegate, @uncheck
         return config
     }
 
-    static func send(_ request: URLRequest, testConfiguration: URLSessionConfiguration? = nil) async throws -> (Data, HTTPURLResponse) {
+    static func send(_ request: URLRequest, testConfiguration: URLSessionConfiguration? = nil, shared: VoiceDialogueSession? = nil) async throws -> (Data, HTTPURLResponse) {
         let timing = Timing.forRequest(request)
         var bounded = request
         bounded.timeoutInterval = timing.request
         let delegate = BoundedDialogueTransport(responseLimit: timing == .status ? statusResponseBytes : maximumResponseBytes)
-        return try await delegate.perform(bounded, configuration: testConfiguration ?? configuration(timing))
+        // The shared session is reserved for inference; the short read-only
+        // status still uses its own resource deadline. Each ask keeps its cap.
+        return try await delegate.perform(bounded, configuration: testConfiguration ?? configuration(timing),
+                                          shared: timing == .status ? nil : shared)
     }
 
-    private func perform(_ request: URLRequest, configuration: URLSessionConfiguration) async throws -> Output {
+    private func perform(_ request: URLRequest, configuration: URLSessionConfiguration, shared: VoiceDialogueSession?) async throws -> Output {
         try Task.checkCancellation()
         return try await withTaskCancellationHandler(operation: {
             try await withCheckedThrowingContinuation { completion in
-                let queue = OperationQueue()
-                queue.maxConcurrentOperationCount = 1
-                let session = URLSession(configuration: configuration, delegate: self, delegateQueue: queue)
-                let task = session.dataTask(with: request)
+                let task: URLSessionDataTask
+                let session: URLSession?
+                if let shared {
+                    guard let created = shared.makeTask(request, delegate: self) else {
+                        completion.resume(throwing: CancellationError())
+                        return
+                    }
+                    task = created
+                    session = nil
+                } else {
+                    let queue = OperationQueue()
+                    queue.maxConcurrentOperationCount = 1
+                    let own = URLSession(configuration: configuration, delegate: self, delegateQueue: queue)
+                    task = own.dataTask(with: request)
+                    session = own
+                }
                 self.lock.lock()
                 if self.finished {
                     self.lock.unlock()
-                    session.invalidateAndCancel()
+                    shared?.remove(task)
+                    task.cancel()
+                    session?.invalidateAndCancel()
                     completion.resume(throwing: CancellationError())
                     return
                 }
                 self.continuation = completion
                 self.session = session
+                self.shared = shared
                 self.task = task
                 task.resume()
                 self.lock.unlock()
@@ -110,12 +131,15 @@ final class BoundedDialogueTransport: NSObject, URLSessionDataDelegate, @uncheck
         let continuation = self.continuation
         let task = self.task
         let session = self.session
+        let shared = self.shared
+        self.shared = nil
         self.continuation = nil
         self.task = nil
         self.session = nil
         self.response = nil
         self.bytes = Data()
         lock.unlock()
+        if let task { shared?.remove(task) }
         if cancel {
             task?.cancel()
             session?.invalidateAndCancel()
@@ -193,6 +217,60 @@ final class BoundedDialogueTransport: NSObject, URLSessionDataDelegate, @uncheck
     }
 }
 
+/// One ephemeral session for sequential inference within one Siri invocation.
+/// The registered operation still owns its own cap, redirect and cancellation
+/// state. DNS/TLS connections may be reused, but no requests or replies are cached.
+final class VoiceDialogueSession: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private let lock = NSLock()
+    private var operations: [Int: BoundedDialogueTransport] = [:]
+    private var session: URLSession?
+    init(configuration: URLSessionConfiguration = BoundedDialogueTransport.configuration(.ask)) {
+        super.init()
+        let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = 1
+        session = URLSession(configuration: configuration, delegate: self, delegateQueue: queue)
+    }
+    func makeTask(_ request: URLRequest, delegate: BoundedDialogueTransport) -> URLSessionDataTask? {
+        lock.lock(); defer { lock.unlock() }
+        guard let session else { return nil }
+        let task = session.dataTask(with: request)
+        operations[task.taskIdentifier] = delegate
+        return task
+    }
+    func remove(_ task: URLSessionTask) {
+        lock.lock(); defer { lock.unlock() }
+        operations.removeValue(forKey: task.taskIdentifier)
+    }
+    private func operation(_ task: URLSessionTask) -> BoundedDialogueTransport? {
+        lock.lock(); defer { lock.unlock() }
+        return operations[task.taskIdentifier]
+    }
+    /// The invocation closes only after its last operation completes or cancels.
+    func close() {
+        lock.lock()
+        let closing = session
+        session = nil
+        lock.unlock()
+        closing?.finishTasksAndInvalidate()
+    }
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        guard let operation = operation(task) else { completionHandler(nil); return }
+        operation.urlSession(session, task: task, willPerformHTTPRedirection: response, newRequest: request, completionHandler: completionHandler)
+    }
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        guard let operation = operation(dataTask) else { completionHandler(.cancel); return }
+        operation.urlSession(session, dataTask: dataTask, didReceive: response, completionHandler: completionHandler)
+    }
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        operation(dataTask)?.urlSession(session, dataTask: dataTask, didReceive: data)
+    }
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        operation(task)?.urlSession(session, task: task, didCompleteWithError: error)
+    }
+}
+
 /// Durable turn classification deliberately errs on the side of unknown after
 /// dispatch. A timeout, oversized response, invalid JSON or server rejection
 /// may follow an already billed inference; no automatic replay is permitted.
@@ -217,7 +295,8 @@ struct DialogueClient: Sendable {
         }
     }
     static let protocolHeader = "X-Solar-Dialogue-Protocol"
-    func request(prompt:String,attachment:Attachment?=nil,consent:Bool=false,capabilities:DialogueCapabilities = .localMaximum)throws->URLRequest{
+    static let voiceHintHeader = "X-XT-Client-Hint"
+    func request(prompt:String,attachment:Attachment?=nil,consent:Bool=false,capabilities:DialogueCapabilities = .localMaximum,voice:Bool=false)throws->URLRequest{
         guard !prompt.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty,capabilities.permitsText(prompt) else{throw DialogueError.invalidPrompt}
         var body:[String:Any]=["mode":"ask","model":"auto","prompt":prompt]
         if let a=attachment{
@@ -230,16 +309,23 @@ struct DialogueClient: Sendable {
         request.setValue("application/json",forHTTPHeaderField:"Content-Type")
         request.setValue("Bearer "+credential.token,forHTTPHeaderField:"Authorization")
         request.setValue("2",forHTTPHeaderField:Self.protocolHeader)
+        if voice && attachment == nil { request.setValue("voice",forHTTPHeaderField:Self.voiceHintHeader) }
         let bytes=try JSONSerialization.data(withJSONObject:body,options:[.withoutEscapingSlashes])
         if bytes.count > capabilities.maxRequestBytes || (attachment == nil && bytes.count > capabilities.maxTextBytes) { throw DialogueError.invalidPrompt }
         request.httpBody=bytes
         return request
     }
     func fetchCapabilities()async throws -> DialogueCapabilities {
+        try await fetchCapabilitiesResponse(voice:false).0
+    }
+    // A v2 server can answer the voice hint without scanning its full model
+    // catalog. A legacy server ignores the header and gives the prior response.
+    func fetchCapabilitiesResponse(voice:Bool)async throws -> (DialogueCapabilities,Bool) {
         var req=URLRequest(url:credential.endpoint,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:30)
         req.httpMethod="POST";req.setValue("application/json",forHTTPHeaderField:"Content-Type")
         req.setValue("Bearer "+credential.token,forHTTPHeaderField:"Authorization")
         req.setValue("2",forHTTPHeaderField:Self.protocolHeader)
+        if voice { req.setValue("voice",forHTTPHeaderField:Self.voiceHintHeader) }
         req.httpBody=try JSONSerialization.data(withJSONObject:["mode":"status"])
         try Task.checkCancellation()
         let(data,http)=try await transport(req)
@@ -249,7 +335,7 @@ struct DialogueClient: Sendable {
         if http.statusCode==503{throw DialogueError.serviceNotConfigured}
         guard (200..<300).contains(http.statusCode),data.count<=BoundedDialogueTransport.statusResponseBytes,
               let result=try? JSONDecoder().decode(DialogueReply.self,from:data),result.ok else{throw DialogueError.rejected}
-        return try result.capabilities?.negotiated() ?? .legacy
+        return (try result.capabilities?.negotiated() ?? .legacy,result.voiceCapabilities == true && result.capabilities != nil)
     }
     func verifyStatus()async throws { _ = try await fetchCapabilities() }
     func ask(prompt:String,attachment:Attachment?=nil,consent:Bool=false)async throws->DialogueReply{

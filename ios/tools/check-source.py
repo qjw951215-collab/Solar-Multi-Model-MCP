@@ -27,8 +27,8 @@ for lang in ['zh-Hans','zh-Hant','en']:
  lines=(root/'App'/path).read_text().splitlines()
  token='$'+'{applicationName}'
  prefix={'zh-Hans':'启用','zh-Hant':'啟用','en':'Activate '}[lang]
- assert lines == [f'"启用{token}" = "{prefix}{token}";']
- assert r'phrases: ["启用\(.applicationName)"]' in intent
+ assert lines == [f'"启用{token}" = "{prefix}{token}";', f'"{token}" = "{token}";']
+ assert r'phrases: ["启用\(.applicationName)", "\(.applicationName)"]' in intent
 assert 'saveSiri(' not in '\n'.join(p.read_text() for p in swift)
 assert '/api/siri' not in '\n'.join(p.read_text() for p in swift)
 assert 'dialogue-endpoint-v1' in (root/'Core/Credentials.swift').read_text()

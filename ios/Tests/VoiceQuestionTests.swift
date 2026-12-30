@@ -150,3 +150,42 @@ extension VoiceQuestionTests {
         XCTAssertEqual(calls.count, 2)
     }
 }
+
+extension VoiceQuestionTests {
+    func testFastCapabilityCacheIsOptInAndCredentialBound() async throws {
+        let cache = VoiceCapabilitiesCache(lifetime: 60)
+        let credential = try fixture()
+        cache.write(.localMaximum,credential:credential,now:100)
+        XCTAssertEqual(cache.read(credential,now:159),.localMaximum)
+        XCTAssertNil(cache.read(credential,now:160))
+        cache.write(.localMaximum,credential:credential,now:200)
+        let other = try DialogueCredential(endpoint:"https://example.invalid/api/dialogue",token:String(repeating:"c",count:64))
+        XCTAssertNil(cache.read(other,now:201))
+        XCTAssertNil(cache.read(credential,now:201))
+        cache.write(.legacy,credential:credential,now:200)
+        XCTAssertNil(cache.read(credential,now:201))
+    }
+
+    func testFastHintWarmInvocationSkipsStatusAndAuthFailureNeverReplays() async throws {
+        let cache = VoiceCapabilitiesCache()
+        let fast = DialogueReply(ok:true,reply:"答案",model:nil,provider:nil,capabilities:.localMaximum,voiceCapabilities:true)
+        let json = try XCTUnwrap(String(data:JSONEncoder().encode(fast),encoding:.utf8))
+        let server = MockServer(json:json)
+        let credential = try fixture()
+        let transport: DialogueClient.Transport = { await server.receive($0) }
+        let first = await VoiceQuestion.run("你好",load:{credential},transport:transport,capabilityCache:cache)
+        let second = await VoiceQuestion.run("晚安",load:{credential},transport:transport,capabilityCache:cache)
+        XCTAssertEqual(first,.answer("答案"))
+        XCTAssertEqual(second,.answer("答案"))
+        let calls = await server.all()
+        let modes = try calls.map { try JSONDecoder().decode([String:String].self,from:XCTUnwrap($0.httpBody))["mode"] }
+        XCTAssertEqual(modes,["status","ask","ask"])
+        XCTAssertTrue(calls.allSatisfy {$0.value(forHTTPHeaderField:DialogueClient.voiceHintHeader) == "voice"})
+        let refused = MockServer(status:401)
+        let result = await VoiceQuestion.run("问题",load:{credential},transport:{await refused.receive($0)},capabilityCache:cache)
+        XCTAssertEqual(result,.needsConnection)
+        let rejected = await refused.all()
+        XCTAssertEqual(rejected.count,1)
+        XCTAssertNil(cache.read(credential))
+    }
+}

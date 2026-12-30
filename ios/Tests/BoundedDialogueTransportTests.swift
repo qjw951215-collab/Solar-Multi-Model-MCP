@@ -211,3 +211,31 @@ final class BoundedDialogueTransportTests: XCTestCase {
         XCTAssertEqual(recovered.first?.turns.first?.reply, "known response")
     }
 }
+
+extension BoundedDialogueTransportTests {
+    func testVoiceSessionCanServeSequentialAsksAfterTaskCancellation() async throws {
+        let (first,config,firstPath) = fixture("exact")
+        let (waiting,_,waitingPath) = fixture("waiting")
+        let (next,_,nextPath) = fixture("exact")
+        let shared = VoiceDialogueSession(configuration:config)
+        defer { shared.close() }
+        func askRequest(_ original:URLRequest) -> URLRequest {
+            var value=original
+            value.timeoutInterval=BoundedDialogueTransport.Timing.ask.request
+            return value
+        }
+        let (data,_) = try await BoundedDialogueTransport.send(askRequest(first),shared:shared)
+        XCTAssertEqual(data.count,128*1024)
+        let active = Task { try await BoundedDialogueTransport.send(askRequest(waiting),shared:shared) }
+        let started=await waitFor(waitingPath)
+        XCTAssertTrue(started)
+        active.cancel()
+        do { _ = try await active.value; XCTFail("Cancelled ask unexpectedly completed") }
+        catch { XCTAssertTrue(error is CancellationError) }
+        let (last,_) = try await BoundedDialogueTransport.send(askRequest(next),shared:shared)
+        XCTAssertEqual(last.count,128*1024)
+        XCTAssertEqual(BoundedFixtureProtocol.count(firstPath),1)
+        XCTAssertEqual(BoundedFixtureProtocol.count(waitingPath),1)
+        XCTAssertEqual(BoundedFixtureProtocol.count(nextPath),1)
+    }
+}

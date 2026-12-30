@@ -40,7 +40,7 @@ test("SolarOS 2.3 public docs retain the verified native app and no retired nati
  const home=read("README.md"),guide=read("docs/DIALOGUE.md"),native=read("ios/README.md");
  assert.match(home,/iPhone Safari/);assert.match(home,/Face ID/);assert.match(home,/docs\/SIRI\.md/);
  for(const doc of [home,guide,native]){
-  assert.match(doc,/solar-ios-v1\.6\.1/);
+  assert.match(doc,/solar-ios-v1\.6\.2/);
   assert.match(doc,/启用 XT/);
   assert.match(doc,/未签名 IPA/);
   assert.match(doc,/自己.*(部署|签名|服务)/);
@@ -51,10 +51,12 @@ test("SolarOS 2.3 public docs retain the verified native app and no retired nati
  assert.match(guide,/2,000,000/);assert.match(guide,/8 MiB/);assert.match(guide,/transport_truncated/);
  assert.doesNotMatch(guide,/1–2000 字|单文件 512 KiB|图片最长边 2048 像素/);
  const project=read("ios/SolarDialogue.xcodeproj/project.pbxproj"),speech=read("ios/App/Speech.swift"),client=read("ios/Core/SiriClient.swift");
- // Keep the published version, bundle identity and Siri entry point in sync.
- assert.match(project,/MARKETING_VERSION = 1\.6\.1; CURRENT_PROJECT_VERSION = 9;/);
+ // Keep the published release identity consistent with the tested native build.
+ const releaseBuild=/MARKETING_VERSION = 1\.6\.2; CURRENT_PROJECT_VERSION = 10;/g;
+ assert.equal([...project.matchAll(releaseBuild)].length,2);
+ assert.match(native,/1\.6\.2 构建 10 · Siri 延迟优化/);
  assert.match(project,/PRODUCT_BUNDLE_IDENTIFIER = org\.solar\.dialogue;/);
- assert.match(native,/XT .*1\.6\.1/);
+ assert.match(native,/XT .*1\.6\.2/);
  assert.match(read("ios/App/Info.plist"),/<key>CFBundleDisplayName<\/key><string>XT<\/string>/);
  assert.match(read("ios/App/AskXTIntent.swift"),/AppShortcutsProvider/);
  assert.doesNotMatch(project,/onnxruntime|sherpa-onnx|BreezeVoiceBridge|VoiceSamples|VoiceLicenses|CoreML/);

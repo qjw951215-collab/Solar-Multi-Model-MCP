@@ -378,3 +378,16 @@ test('oversize Node MCP request yields 413 before any inference',async t=>{
  const r=await fetch(base+'/mcp',{method:'POST',headers:auth,body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'ask_model',arguments:{model:'gemini',prompt:'x'.repeat(10000)}}})});
  assert.equal(r.status,413);
 });
+
+test('Node XT capability-only status hint is authenticated, no model calls, old full status preserved',async t=>{
+ let calls=0;
+ const base=await fixture(t,{SOLAR_DIALOGUE_TOKEN:'b'.repeat(64),GEMINI_API_KEY:'mock-fake-key-00000',GEMINI_FREE_TIER_CONFIRMED:'true'},async()=>{calls++;throw Error('unexpected external call')});
+ const h={authorization:'Bearer '+'b'.repeat(64),'content-type':'application/json','x-solar-dialogue-protocol':'2'};
+ const post=(headers)=>fetch(base+'/api/dialogue',{method:'POST',headers,body:JSON.stringify({mode:'status'})});
+ const fast=await post({...h,'x-xt-client-hint':'voice'});
+ assert.equal(fast.status,200);assert.match(fast.headers.get('server-timing'),/total;dur=/);
+ const data=await fast.json();assert.equal(data.voice_capabilities,true);assert.equal(data.capabilities.active_protocol,2);assert.equal(data.dialogue,undefined);
+ const ordinary=await post(h);assert.equal(ordinary.status,200);assert.ok((await ordinary.json()).dialogue);
+ const weak=await post({...h,'x-xt-client-hint':'voice',authorization:'Bearer '+'c'.repeat(64)});assert.equal(weak.status,401);
+ assert.equal(calls,0);
+});

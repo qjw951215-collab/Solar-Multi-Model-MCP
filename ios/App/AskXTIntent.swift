@@ -38,7 +38,7 @@ struct XTShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
             intent: AskXTIntent(),
-            phrases: ["启用\(.applicationName)"],
+            phrases: ["启用\(.applicationName)", "\(.applicationName)"],
             shortTitle: "启用 XT",
             systemImageName: "bubble.left.and.bubble.right"
         )
