@@ -114,7 +114,7 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
      if(all('.state-model-row').length!==1||!one('.state-page-note').innerText.includes('保留上次状态'))throw Error('offline cached state lost');win.stateOffline=false;
      win.pendingRecovered=true; // no manual refresh; live revision must trigger authoritative reload
      for(let j=0;j<70&&!one('.model-state-page')?.innerText.includes('没有待处理模型');j++)await wait();
-     if(all('.state-model-row').length||!one('.state-page-count').textContent.includes('0')||!one('.model-state-page').innerText.includes('没有待处理模型'))throw Error('state live recovery/zero');
+     if(all('.state-model-row').length||!one('.state-page-count').textContent.includes('0')||!one('.model-state-page').innerText.includes('没有待处理模型'))throw Error('state live recovery/zero '+one('.model-state-page').innerText.slice(0,150)+' '+win.performance.getEntriesByType('resource').filter(r=>r.name.includes('pendingRecovered')).map(r=>r.name.split('?')[1]).join(','));
      win.pendingRecovered=false;one('[aria-label="刷新数据"]').click();for(let j=0;j<35&&!one('.state-model-row');j++)await wait();
     }
    }
@@ -223,7 +223,7 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
   if(req.url.includes('offline=1')&&path==='/api/monitor'){res.writeHead(503);res.end('offline');return;}
   if(req.url.includes('pendingRecovered=1')&&path==='/api/monitor'){
    const recoveredModels=snapshot.models.map(m=>m.tool==='doubao'?{...m,health:{last_status:'ok',updated_at:now}}:m);
-   const payload=req.url.includes('view=live')?{view:'live',healthRevision:'after',events:[],activeEvents:[active],recentCompleted:null,lastClient:null,serverTime:now}:{...snapshot,healthRevision:'after',models:recoveredModels};
+   const payload=req.url.includes('view=live')?{view:'live',healthRevision:'after',events:[],activeEvents:[active],recentCompleted:null,lastClient:null,serverTime:snapshot.serverTime}:{...snapshot,healthRevision:'after',models:recoveredModels};
    res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(payload));return;
   }
   if(req.url.includes('preview=1')&&(path==='/api/monitor'||path==='/api/quotas')){res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(path==='/api/monitor'?previewSnapshot:previewQuota));return;}
