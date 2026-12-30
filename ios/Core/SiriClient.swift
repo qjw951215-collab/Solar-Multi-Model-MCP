@@ -8,11 +8,25 @@ struct DialogueReply: Codable, Equatable, Sendable {
     let reply: String
     let model: String?
     let provider: String?
+    let capabilities: DialogueCapabilities?
+    let transportTruncated: Bool?
+    enum CodingKeys: String, CodingKey {
+        case ok, reply, model, provider, capabilities
+        case transportTruncated = "transport_truncated"
+    }
+    init(ok: Bool, reply: String, model: String?, provider: String?, capabilities: DialogueCapabilities? = nil, transportTruncated: Bool? = nil) {
+        self.ok = ok; self.reply = reply; self.model = model; self.provider = provider
+        self.capabilities = capabilities; self.transportTruncated = transportTruncated
+    }
 }
 /// URLSession's data(for:) buffers entire responses before the caller can
 /// inspect them. This delegate enforces a decompressed-body cap as data arrives.
 final class BoundedDialogueTransport: NSObject, URLSessionDataDelegate, @unchecked Sendable {
-    static let maximumResponseBytes = 128 * 1024
+    static let statusResponseBytes = 128 * 1024
+    static let maximumResponseBytes = 64 * 1024 * 1024
+    private let responseLimit: Int
+    private var overflowError: DialogueError { responseLimit == Self.statusResponseBytes ? .invalidResponse : .responseTooLarge }
+    init(responseLimit: Int = BoundedDialogueTransport.statusResponseBytes) { self.responseLimit = responseLimit; super.init() }
     private typealias Output = (Data, HTTPURLResponse)
     private let lock = NSLock()
     private var continuation: CheckedContinuation<Output, Error>?
@@ -25,8 +39,9 @@ final class BoundedDialogueTransport: NSObject, URLSessionDataDelegate, @uncheck
     struct Timing: Equatable {
         let request: TimeInterval
         let resource: TimeInterval
-        static let ask = Self(request: 305, resource: 310)
-        static let media = Self(request: 65, resource: 80)
+        // Match the URLSession resource default rather than impose an inference deadline.
+        static let ask = Self(request: 7 * 24 * 60 * 60, resource: 7 * 24 * 60 * 60)
+        static let media = ask
         static let status = Self(request: 30, resource: 30)
         // The trusted request builders set these exact timeout values. Do not
         // allow arbitrary request timeout values to increase the resource cap.
@@ -57,7 +72,7 @@ final class BoundedDialogueTransport: NSObject, URLSessionDataDelegate, @uncheck
         let timing = Timing.forRequest(request)
         var bounded = request
         bounded.timeoutInterval = timing.request
-        let delegate = BoundedDialogueTransport()
+        let delegate = BoundedDialogueTransport(responseLimit: timing == .status ? statusResponseBytes : maximumResponseBytes)
         return try await delegate.perform(bounded, configuration: testConfiguration ?? configuration(timing))
     }
 
@@ -135,9 +150,9 @@ final class BoundedDialogueTransport: NSObject, URLSessionDataDelegate, @uncheck
         // enforcing the actual received-byte cap below.
         let headerLength = http.value(forHTTPHeaderField:"Content-Length").flatMap{Int64($0.trimmingCharacters(in:.whitespaces))}
         let declared = max(response.expectedContentLength, headerLength ?? -1)
-        guard declared <= Int64(Self.maximumResponseBytes) else {
+        guard declared <= Int64(responseLimit) else {
             completionHandler(.cancel)
-            finish(.failure(DialogueError.invalidResponse), cancel: true)
+            finish(.failure(overflowError), cancel: true)
             return
         }
         lock.lock()
@@ -151,9 +166,9 @@ final class BoundedDialogueTransport: NSObject, URLSessionDataDelegate, @uncheck
         lock.lock()
         guard !finished else { lock.unlock(); return }
         // Avoid overflow and never append bytes past the retained limit.
-        guard data.count <= Self.maximumResponseBytes - bytes.count else {
+        guard data.count <= responseLimit - bytes.count else {
             lock.unlock()
-            finish(.failure(DialogueError.invalidResponse), cancel: true)
+            finish(.failure(overflowError), cancel: true)
             return
         }
         bytes.append(data)
@@ -200,26 +215,30 @@ struct DialogueClient: Sendable {
             try await BoundedDialogueTransport.send(request)
         }
     }
-    func request(prompt:String,attachment:Attachment?=nil,consent:Bool=false)throws->URLRequest{
-        guard !prompt.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty,prompt.utf16.count<=PromptContext.limit else{throw DialogueError.invalidPrompt}
+    static let protocolHeader = "X-Solar-Dialogue-Protocol"
+    func request(prompt:String,attachment:Attachment?=nil,consent:Bool=false,capabilities:DialogueCapabilities = .localMaximum)throws->URLRequest{
+        guard !prompt.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty,capabilities.permitsText(prompt) else{throw DialogueError.invalidPrompt}
         var body:[String:Any]=["mode":"ask","model":"auto","prompt":prompt]
         if let a=attachment{
             guard consent else{throw DialogueError.consentRequired}
-            body=["mode":"media","model":a.isImage ? "auto":"gemini","prompt":prompt,"consent":true,"media":["mime_type":a.mimeType,"data":a.data.base64EncodedString()]]
+            guard capabilities.permits(a) else { throw DialogueError.mediaInvalid }
+            body=["mode":"media","model":capabilities.activeProtocol == 1 && !a.isImage ? "gemini":"auto","prompt":prompt,"consent":true,"media":["mime_type":a.mimeType,"data":a.data.base64EncodedString()]]
         }
         var request=URLRequest(url:credential.endpoint,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:attachment == nil ? BoundedDialogueTransport.Timing.ask.request : BoundedDialogueTransport.Timing.media.request)
         request.httpMethod="POST"
         request.setValue("application/json",forHTTPHeaderField:"Content-Type")
         request.setValue("Bearer "+credential.token,forHTTPHeaderField:"Authorization")
+        request.setValue("2",forHTTPHeaderField:Self.protocolHeader)
         let bytes=try JSONSerialization.data(withJSONObject:body,options:[.withoutEscapingSlashes])
-        if attachment==nil && bytes.count>12000{throw DialogueError.invalidPrompt}
+        if bytes.count > capabilities.maxRequestBytes || (capabilities.activeProtocol == 1 && attachment == nil && bytes.count > 12000) { throw DialogueError.invalidPrompt }
         request.httpBody=bytes
         return request
     }
-    func verifyStatus()async throws{
+    func fetchCapabilities()async throws -> DialogueCapabilities {
         var req=URLRequest(url:credential.endpoint,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:30)
         req.httpMethod="POST";req.setValue("application/json",forHTTPHeaderField:"Content-Type")
         req.setValue("Bearer "+credential.token,forHTTPHeaderField:"Authorization")
+        req.setValue("2",forHTTPHeaderField:Self.protocolHeader)
         req.httpBody=try JSONSerialization.data(withJSONObject:["mode":"status"])
         try Task.checkCancellation()
         let(data,http)=try await transport(req)
@@ -227,9 +246,11 @@ struct DialogueClient: Sendable {
         if (300..<400).contains(http.statusCode){throw DialogueError.redirect}
         if http.statusCode==401 || http.statusCode==403{throw DialogueError.authentication}
         if http.statusCode==503{throw DialogueError.serviceNotConfigured}
-        guard (200..<300).contains(http.statusCode),data.count<=128*1024,
+        guard (200..<300).contains(http.statusCode),data.count<=BoundedDialogueTransport.statusResponseBytes,
               let result=try? JSONDecoder().decode(DialogueReply.self,from:data),result.ok else{throw DialogueError.rejected}
+        return try result.capabilities?.negotiated() ?? .legacy
     }
+    func verifyStatus()async throws { _ = try await fetchCapabilities() }
     func ask(prompt:String,attachment:Attachment?=nil,consent:Bool=false)async throws->DialogueReply{
         try await execute(request:request(prompt:prompt,attachment:attachment,consent:consent))
     }
@@ -241,7 +262,8 @@ struct DialogueClient: Sendable {
         if (300..<400).contains(http.statusCode){throw DialogueError.redirect}
         if http.statusCode==401 || http.statusCode==403{throw DialogueError.authentication}
         guard (200..<300).contains(http.statusCode) else{throw DialogueError.rejected}
-        guard data.count<=128*1024,let r=try? JSONDecoder().decode(DialogueReply.self,from:data),r.ok,!r.reply.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty,r.reply.utf16.count<=3600 else{throw DialogueError.invalidResponse}
+        guard data.count<=BoundedDialogueTransport.maximumResponseBytes else { throw DialogueError.responseTooLarge }
+        guard let r=try? JSONDecoder().decode(DialogueReply.self,from:data),r.ok,!r.reply.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else{throw DialogueError.invalidResponse}
         return r
     }
 }

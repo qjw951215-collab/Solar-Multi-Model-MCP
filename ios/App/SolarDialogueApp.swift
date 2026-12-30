@@ -219,15 +219,18 @@ struct ChatView:View{
             if !model.configured{Button(model.connectionHint ?? "尚未连接 · 点击设置"){focus=false;model.showConnection=true}.font(.caption).foregroundStyle(.secondary).padding(.bottom,6)}
             if let a=model.attachment{attachmentChip(a)}
             if let error=dictation.error{Text(error).font(.caption2).foregroundStyle(.secondary)}
+            if let contextNotice=model.contextNotice { Text(contextNotice).font(.caption).foregroundStyle(.secondary).padding(.horizontal,20) }
             composer
         }
         .photosPicker(isPresented:$showPhotos,selection:$picker,matching:.images)
         .onChange(of:picker){_,selection in
             guard let selection,let ticket=selectionTicket,let session=selectionSession,
                   isCurrentSelection(ticket,session) else{return}
+            let caps=model.capabilities
             startMediaLoad(ticket:ticket,session:session){
                 guard let imported=try await selection.loadTransferable(type:PhotoTransfer.self) else{throw DialogueError.mediaInvalid}
-                return imported.attachment
+                if caps.permits(imported.attachment) { return imported.attachment }
+                return try await MediaImportWorker.shared.run { try MediaPicker.image(imported.attachment.data,name:imported.attachment.name,capabilities:caps) }
             }
         }
         .fileImporter(isPresented:$showFiles,allowedContentTypes:[.image,.pdf,.audio,.movie],allowsMultipleSelection:false){result in
@@ -235,8 +238,9 @@ struct ChatView:View{
             switch result{
             case .success(let urls):
                 guard let url=urls.first else{return}
+                let caps=model.capabilities
                 startMediaLoad(ticket:ticket,session:session){
-                    try await MediaImportWorker.shared.run{try MediaPicker.file(url)}
+                    try await MediaImportWorker.shared.run{try MediaPicker.file(url,capabilities:caps)}
                 }
             case .failure(let error):
                 if !(error is CancellationError),(error as? CocoaError)?.code != .userCancelled{
@@ -250,8 +254,9 @@ struct ChatView:View{
                     guard isCurrentSelection(ticket,session) else{return}
                     switch result{
                     case .success(let input):
+                        let caps=model.capabilities
                         startMediaLoad(ticket:ticket,session:session){
-                            try await MediaImportWorker.shared.run{try MediaPicker.image(input.image,name:"相机照片")}
+                            try await MediaImportWorker.shared.run{try MediaPicker.image(input.image,name:"相机照片",capabilities:caps)}
                         }
                     case .failure(let error):model.attach(.failure(error),ticket:ticket)
                     }
@@ -264,7 +269,7 @@ struct ChatView:View{
         .confirmationDialog("确认发送附件",isPresented:$showMediaConsent,titleVisibility:.visible){
             Button("同意并发送"){focus=false;model.send(consentFor:consentID)}
             Button("取消",role:.cancel){}
-        }message:{Text("单个附件只发送给服务器选定的媒体模型（图片自动、PDF/音视频 Gemini）。请确认不含个人或机密数据；已授权的上游服务可能计费。")}
+        }message:{Text("单个附件只发送给服务器选定的媒体模型（自动匹配兼容模型）。请确认不含个人或机密数据；已授权的上游服务可能计费。")}
         .confirmationDialog("删除此会话？",isPresented:$showDelete,titleVisibility:.visible){
             Button("删除",role:.destructive){if let id=model.selected{Task{await model.delete(id)}}}
         }
@@ -390,6 +395,7 @@ struct ChatView:View{
                 }.padding(.horizontal,16).padding(.vertical,12).background(.thinMaterial,in:RoundedRectangle(cornerRadius:24))
             }
             if let response=turn.reply{
+                if turn.transportTruncated == true { Label("不完整的旧协议回答",systemImage:"exclamationmark.triangle").font(.caption).foregroundStyle(.orange) }
                 if let name=turn.model,!name.isEmpty {
                     VStack(alignment:.leading,spacing:3){
                         Label(name,systemImage:"sparkle").font(.subheadline.weight(.semibold)).lineLimit(2)
@@ -441,8 +447,8 @@ struct ChatView:View{
                 .lineLimit(1...5).padding(.horizontal,17).padding(.vertical,13)
                 .solarSurface(RoundedRectangle(cornerRadius:25)).focused($focus).disabled(model.sending).accessibilityIdentifier("solar.chat.input")
             if model.sending{RoundButton(icon:"stop.fill",label:"停止等待"){model.stop()}}
-            else if !model.draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && !dictation.recording{
-                RoundButton(icon:"arrow.up",label:"发送",disabled:model.draft.utf16.count>2000){
+            else if (!model.draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || model.attachment != nil) && !dictation.recording{
+                RoundButton(icon:"arrow.up",label:"发送"){
                     if !model.configured{focus=false;model.showConnection=true}
                     else if let a=model.attachment{consentID=a.id;showMediaConsent=true}else{focus=false;model.send()}
                 }

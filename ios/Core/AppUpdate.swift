@@ -143,6 +143,7 @@ extension DialogueClient {
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("Bearer " + credential.token, forHTTPHeaderField: "Authorization")
+        req.setValue("2", forHTTPHeaderField: DialogueClient.protocolHeader)
         req.httpBody = try JSONSerialization.data(withJSONObject: ["mode": "status"])
         try Task.checkCancellation()
         let (data, http) = try await transport(req)

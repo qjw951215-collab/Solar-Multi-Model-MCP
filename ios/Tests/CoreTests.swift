@@ -119,7 +119,28 @@ final class CoreTests:XCTestCase{
         XCTAssertEqual(ask["mode"] as? String,"ask");XCTAssertEqual(ask["model"] as? String,"auto");XCTAssertEqual(ask["prompt"] as? String,"合成问题")
         XCTAssertEqual(reqs[1].value(forHTTPHeaderField:"Authorization"),"Bearer "+token)
         XCTAssertNil(reqs[1].value(forHTTPHeaderField:"Cookie"))
-        XCTAssertThrowsError(try client.request(prompt:String(repeating:"\0",count:2000)))
+        XCTAssertTrue(reqs.allSatisfy{$0.value(forHTTPHeaderField:DialogueClient.protocolHeader)=="2"})
+        XCTAssertNoThrow(try client.request(prompt:String(repeating:"长",count:20_000)))
+        XCTAssertThrowsError(try client.request(prompt:String(repeating:"中",count:2001),capabilities:.legacy))
+    }
+    func testProtocolCapabilitiesAndFullReply()async throws {
+        let capabilities=DialogueCapabilities.localMaximum
+        let longReply=String(repeating:"完整回答",count:10_000)
+        let response=DialogueReply(ok:true,reply:longReply,model:"fixture",provider:nil,capabilities:capabilities,transportTruncated:false)
+        let server=MockServer(json:String(decoding:try JSONEncoder().encode(response),as:UTF8.self))
+        let client=DialogueClient(credential:try config(),transport:{request in await server.receive(request)})
+        let negotiated=try await client.fetchCapabilities()
+        XCTAssertEqual(negotiated,capabilities)
+        let reply=try await client.execute(request:client.request(prompt:String(repeating:"问",count:10_000),capabilities:negotiated))
+        XCTAssertEqual(reply.reply,longReply)
+        XCTAssertEqual(reply.transportTruncated,false)
+        let records=await server.all()
+        XCTAssertEqual(records.count,2)
+        XCTAssertTrue(records.allSatisfy{$0.value(forHTTPHeaderField:DialogueClient.protocolHeader)=="2"})
+        let legacy=MockServer()
+        let legacyClient=DialogueClient(credential:try config(),transport:{request in await legacy.receive(request)})
+        let legacyCaps=try await legacyClient.fetchCapabilities()
+        XCTAssertEqual(legacyCaps,.legacy)
     }
     func testMediaConsentAndExactRouting()async throws{
         let server=MockServer(),client=DialogueClient(credential:try config(),transport:{request in await server.receive(request)})
@@ -129,11 +150,11 @@ final class CoreTests:XCTestCase{
         _=try await client.ask(prompt:"测试",attachment:pdf,consent:true)
         let reqs=await server.all();XCTAssertEqual(reqs.count,1)
         let b=try JSONSerialization.jsonObject(with:reqs[0].httpBody!) as! [String:Any]
-        XCTAssertEqual(b["mode"] as? String,"media");XCTAssertEqual(b["model"] as? String,"gemini");XCTAssertEqual(b["consent"] as? Bool,true)
+        XCTAssertEqual(b["mode"] as? String,"media");XCTAssertEqual(b["model"] as? String,"auto");XCTAssertEqual(b["consent"] as? Bool,true)
         let mime=b["media"] as! [String:String];XCTAssertEqual(mime["mime_type"],"application/pdf");XCTAssertEqual(mime["data"],pdf.data.base64EncodedString())
         XCTAssertThrowsError(try Attachment(mimeType:"application/pdf",data:Data(repeating:0,count:Attachment.maxBytes+1),name:"big.pdf"))
         XCTAssertThrowsError(try Attachment(mimeType:"application/pdf",data:Data("not-a-pdf".utf8),name:"wrong.pdf"))
-        var png=[UInt8]([137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,8,1,0,0,0,1])
+        var png=[UInt8]([137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,32,1,0,0,0,1])
         XCTAssertThrowsError(try Attachment(mimeType:"image/png",data:Data(png),name:"over.png"))
         png[18]=4;png[19]=0
         let image=try Attachment(mimeType:"image/png",data:Data(png),name:"ok.png")
@@ -153,9 +174,9 @@ final class CoreTests:XCTestCase{
     func testLocalBoundedContext()throws{
         let turns=(0..<5).map{i in Turn(id:UUID(),createdAt:Date(),prompt:"问题\(i)",reply:"回答\(i)",model:nil,provider:nil,attachmentKind:i==4 ? "image/jpeg":nil,state:.completed)}
         let result=try PromptContext.make("新问题",previous:turns)
-        XCTAssertTrue(result.contains("问题3"));XCTAssertFalse(result.contains("问题4"));XCTAssertTrue(result.hasSuffix("新问题"))
-        XCTAssertEqual(try PromptContext.make(String(repeating:"中",count:2000),previous:turns).utf16.count,2000)
-        XCTAssertThrowsError(try PromptContext.make(String(repeating:"😀",count:1001),previous:[]))
+        XCTAssertTrue(result.contains("问题3"));XCTAssertTrue(result.contains("问题4"));XCTAssertTrue(result.hasSuffix("新问题"))
+        XCTAssertEqual(try PromptContext.make(String(repeating:"中",count:2000),previous:turns,capabilities:.legacy).utf16.count,2000)
+        XCTAssertThrowsError(try PromptContext.make(String(repeating:"😀",count:1001),previous:[],capabilities:.legacy))
     }
     func testHistoryIdempotencyAtomicAndDeletion()async throws{
         let dir=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

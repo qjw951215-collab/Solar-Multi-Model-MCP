@@ -13,6 +13,7 @@ struct Turn: Codable, Identifiable, Equatable, Sendable {
     var provider: String?
     var attachmentKind: String?
     var state: State
+    var transportTruncated: Bool? = nil
 }
 struct Dialogue: Codable, Identifiable, Equatable, Sendable {
     let id: UUID
@@ -23,7 +24,7 @@ struct Dialogue: Codable, Identifiable, Equatable, Sendable {
     var summary: String { turns.last(where:{$0.reply != nil})?.reply ?? turns.last?.prompt ?? "" }
 }
 enum DialogueError: Error, LocalizedError, Equatable {
-    case invalidEndpoint, invalidToken, notConfigured, credentialUnavailable, deviceAuthentication, serviceNotConfigured, invalidPrompt, mediaInvalid, consentRequired, invalidResponse, rejected, authentication, redirect, storage, duplicateConflict, deleted, cancelled
+    case invalidEndpoint, invalidToken, notConfigured, credentialUnavailable, deviceAuthentication, serviceNotConfigured, invalidPrompt, mediaInvalid, consentRequired, invalidResponse, responseTooLarge, rejected, authentication, redirect, storage, duplicateConflict, deleted, cancelled
     var errorDescription: String? {
         switch self {
         case .invalidEndpoint: return "请填写自己的 HTTPS /api/dialogue 地址，不支持旧 Siri 地址、查询参数、账号或跳转。"
@@ -32,10 +33,11 @@ enum DialogueError: Error, LocalizedError, Equatable {
         case .deviceAuthentication: return "需要完成 Face ID 或设备密码验证，未保存连接。"
         case .serviceNotConfigured: return "Solar 服务尚未配置独立 APP 访问密钥，请检查服务器配置；未保存连接。"
         case .credentialUnavailable: return "本机 Keychain 暂不可用。请确认 App 签名与设备已解锁，然后重新配置连接；未发送请求。"
-        case .invalidPrompt: return "问题必须为 1–2000 个 UTF-16 字符。"
-        case .mediaInvalid: return "仅支持单个合规的 512 KiB 以内媒体，图片最长边 2048 像素。"
+        case .invalidPrompt: return "请输入问题；内容超出当前服务器接入能力或本机安全传输容量时，请缩短内容。"
+        case .mediaInvalid: return "附件格式、大小或图片像素不符合当前服务器接入能力。"
         case .consentRequired: return "需要明确同意发送非敏感附件。"
         case .invalidResponse: return "服务器未返回有效回答。"
+        case .responseTooLarge: return "回答超出本机安全解析容量；服务器可能已经完成计费，未自动重试。"
         case .rejected: return "请求未完成。请检查路由、额度或服务器状态；未自动重试。"
         case .authentication: return "APP 访问密钥无效或授权撤销。请打开 App 的「连接设置」更新密钥；未重发。"
         case .redirect: return "服务器返回跳转，已拒绝转发密钥。"
@@ -46,22 +48,90 @@ enum DialogueError: Error, LocalizedError, Equatable {
         }
     }
 }
-enum PromptContext {
-    static let limit=2000
-    static func make(_ prompt:String,previous:[Turn]) throws -> String {
-        let question=prompt.trimmingCharacters(in:.whitespacesAndNewlines)
-        guard !question.isEmpty,question.utf16.count<=limit else{throw DialogueError.invalidPrompt}
-        let start="此前同一会话（仅供参考）：\n", end="\n当前问题：\n"
-        var remaining=limit-question.utf16.count-start.utf16.count-end.utf16.count
-        guard remaining>70 else{return question}
-        var pairs:[String]=[]
-        for turn in previous.filter({$0.state == .completed && $0.reply != nil && $0.attachmentKind == nil}).suffix(4).reversed() {
-            let row="用户："+turn.prompt+"\n助手："+(turn.reply ?? "")+"\n"
-            if row.utf16.count<=remaining {pairs.insert(row,at:0);remaining-=row.utf16.count}
-            else {break}
+/// Authenticated, optional transport admission capabilities. These are
+/// byte/pixel limits, not an output-token or reasoning-budget setting.
+struct DialogueCapabilities: Codable, Equatable, Sendable {
+    let protocolVersion:Int
+    let activeProtocol:Int
+    let maxTextChars:Int
+    let maxTextBytes:Int
+    let maxRequestBytes:Int
+    let maxMediaBytes:Int
+    let maxImageDimension:Int
+    let maxImagePixels:Int
+    let mediaMimeTypes:[String]
+    let maxResponseBytes:Int?
+    let maxRequestSeconds:Double?
+    let legacyReplyMaxChars:Int?
+    enum CodingKeys:String,CodingKey{
+        case protocolVersion="protocol_version",activeProtocol="active_protocol"
+        case maxTextChars="max_text_chars",maxTextBytes="max_text_bytes",maxRequestBytes="max_request_bytes"
+        case maxMediaBytes="max_media_bytes",maxImageDimension="max_image_dimension",maxImagePixels="max_image_pixels"
+        case mediaMimeTypes="media_mime_types",maxResponseBytes="max_response_bytes",maxRequestSeconds="max_request_seconds"
+        case legacyReplyMaxChars="legacy_reply_max_chars"
+    }
+    static let supportedMedia=["image/jpeg","image/png","application/pdf","audio/mpeg","audio/mp4","audio/wav","video/mp4"]
+    /// Old servers ignore the protocol header and advertise no capabilities.
+    /// Their actual legacy contract is intentionally retained, not imposed on v2.
+    static let legacy=Self(protocolVersion:1,activeProtocol:1,maxTextChars:2000,maxTextBytes:12000,maxRequestBytes:1024*1024,
+        maxMediaBytes:512*1024,maxImageDimension:2048,maxImagePixels:2048*2048,mediaMimeTypes:supportedMedia,
+        maxResponseBytes:nil,maxRequestSeconds:nil,legacyReplyMaxChars:3600)
+    /// Local resource-safety envelope matches the service's hard admission maxima.
+    /// The status response can lower these limits. Never invent a lower model cap.
+    static let localMaximum=Self(protocolVersion:2,activeProtocol:2,maxTextChars:4_000_000,maxTextBytes:16*1024*1024,
+        maxRequestBytes:20*1024*1024,maxMediaBytes:12*1024*1024,maxImageDimension:8192,maxImagePixels:40_000_000,
+        mediaMimeTypes:supportedMedia,maxResponseBytes:nil,maxRequestSeconds:nil,legacyReplyMaxChars:nil)
+    var isLegacy:Bool{activeProtocol<2}
+    func negotiated()throws->Self{
+        guard protocolVersion>=1,[1,2].contains(activeProtocol),maxTextChars>0,maxTextBytes>0,maxRequestBytes>0,
+            maxMediaBytes>0,maxImageDimension>0,maxImagePixels>0,
+            maxResponseBytes.map({$0>0}) ?? true,maxRequestSeconds.map({$0.isFinite && $0>0}) ?? true else{throw DialogueError.invalidResponse}
+        let ceiling=Self.localMaximum
+        return Self(protocolVersion:protocolVersion,activeProtocol:activeProtocol,
+            maxTextChars:min(maxTextChars,ceiling.maxTextChars),maxTextBytes:min(maxTextBytes,ceiling.maxTextBytes),
+            maxRequestBytes:min(maxRequestBytes,ceiling.maxRequestBytes),maxMediaBytes:min(maxMediaBytes,ceiling.maxMediaBytes),
+            maxImageDimension:min(maxImageDimension,ceiling.maxImageDimension),maxImagePixels:min(maxImagePixels,ceiling.maxImagePixels),
+            mediaMimeTypes:Self.supportedMedia.filter{mediaMimeTypes.contains($0)},maxResponseBytes:maxResponseBytes,
+            maxRequestSeconds:maxRequestSeconds,legacyReplyMaxChars:legacyReplyMaxChars)
+    }
+    func permitsText(_ text:String)->Bool{ text.utf16.count<=maxTextChars && text.utf8.count<=maxTextBytes }
+    func permits(_ item:Attachment)->Bool{
+        guard mediaMimeTypes.contains(item.mimeType),item.data.count<=maxMediaBytes else{return false}
+        if let w=item.pixelWidth,let h=item.pixelHeight{
+            return w>0 && h>0 && w<=maxImageDimension && h<=maxImageDimension && w<=maxImagePixels/h
         }
-        guard !pairs.isEmpty else{return question}
-        return start+pairs.joined()+end+question
+        return !item.isImage
+    }
+}
+
+enum PromptContext {
+    struct Selection:Equatable,Sendable{
+        let prompt:String
+        let omittedTurns:Int
+    }
+    /// Include all completed textual Q/A (also pairs from previously consented
+    /// media, but never the original media). Only the negotiated actual service
+    /// admission capacity can exclude older turns; tell the UI exactly how many.
+    static func prepare(_ prompt:String,previous:[Turn],capabilities:DialogueCapabilities)throws->Selection{
+        let question=prompt.trimmingCharacters(in:.whitespacesAndNewlines)
+        let eligible=previous.filter{$0.state == .completed && $0.reply != nil}
+        guard !question.isEmpty,capabilities.permitsText(question) else{throw DialogueError.invalidPrompt}
+        let start="此前同一会话（仅供参考）：\n", end="\n当前问题：\n"
+        var leftChars=capabilities.maxTextChars-question.utf16.count-start.utf16.count-end.utf16.count
+        var leftBytes=capabilities.maxTextBytes-question.utf8.count-start.utf8.count-end.utf8.count
+        guard leftChars>0,leftBytes>0 else{return Selection(prompt:question,omittedTurns:eligible.count)}
+        var pairs:[String]=[]
+        for turn in eligible.reversed(){
+            let row="用户："+turn.prompt+"\n助手："+(turn.reply ?? "")+"\n"
+            let chars=row.utf16.count,bytes=row.utf8.count
+            guard chars<=leftChars,bytes<=leftBytes else{break}
+            pairs.append(row);leftChars-=chars;leftBytes-=bytes
+        }
+        guard !pairs.isEmpty else{return Selection(prompt:question,omittedTurns:eligible.count)}
+        return Selection(prompt:start+pairs.reversed().joined()+end+question,omittedTurns:eligible.count-pairs.count)
+    }
+    static func make(_ prompt:String,previous:[Turn],capabilities:DialogueCapabilities = .localMaximum)throws->String{
+        try prepare(prompt,previous:previous,capabilities:capabilities).prompt
     }
 }
 struct DialogueCredential: Sendable {
@@ -83,18 +153,20 @@ struct Attachment: Sendable {
     let data:Data
     let name:String
     var isImage:Bool {mimeType.hasPrefix("image/")}
-    static let maxBytes=512*1024
-    init(mimeType:String,data:Data,name:String) throws {
-        let types=["image/jpeg","image/png","application/pdf","audio/mpeg","audio/mp4","audio/wav","video/mp4"]
-        guard types.contains(mimeType),data.count>=8,data.count<=Self.maxBytes else{throw DialogueError.mediaInvalid}
+    let pixelWidth:Int?
+    let pixelHeight:Int?
+    static let maxBytes=DialogueCapabilities.localMaximum.maxMediaBytes
+    init(mimeType:String,data:Data,name:String,capabilities:DialogueCapabilities = .localMaximum) throws {
+        guard capabilities.mediaMimeTypes.contains(mimeType),DialogueCapabilities.supportedMedia.contains(mimeType),data.count>=8,data.count<=min(Self.maxBytes,capabilities.maxMediaBytes) else{throw DialogueError.mediaInvalid}
         let bytes=[UInt8](data)
+        var width:Int?,height:Int?
         func ascii(_ offset:Int,_ string:String)->Bool {
             let target=[UInt8](string.utf8);return offset+target.count<=bytes.count && Array(bytes[offset..<offset+target.count])==target
         }
         let valid:Bool
         switch mimeType{
         case "image/jpeg","image/png":
-            if let size=Self.dimensions(bytes,mimeType),size.0>0,size.1>0,size.0<=2048,size.1<=2048{valid=true}else{valid=false}
+            if let size=Self.dimensions(bytes,mimeType),size.0>0,size.1>0,size.0<=capabilities.maxImageDimension,size.1<=capabilities.maxImageDimension,size.0<=capabilities.maxImagePixels/size.1{valid=true;width=size.0;height=size.1}else{valid=false}
         case "application/pdf":valid=ascii(0,"%PDF-")
         case "audio/wav":valid=ascii(0,"RIFF") && ascii(8,"WAVE")
         case "audio/mp4","video/mp4":valid=ascii(4,"ftyp")
@@ -102,7 +174,7 @@ struct Attachment: Sendable {
         default:valid=false
         }
         guard valid else{throw DialogueError.mediaInvalid}
-        self.mimeType=mimeType;self.data=data;self.name=String(name.prefix(100))
+        self.mimeType=mimeType;self.data=data;self.name=String(name.prefix(100));pixelWidth=width;pixelHeight=height
     }
     static func dimensions(_ b:[UInt8],_ type:String)->(Int,Int)? {
         if type=="image/png"{
@@ -257,7 +329,8 @@ struct SpeechPlaybackTracker<ID:Hashable> {
 /// reject an oversized or unknown-length file before allocating its contents, then
 /// cap the actual read as well (files can change after the metadata check).
 enum BoundedMediaFileReader {
-    static let imageInputLimit=24*1024*1024
+    // Resource protection for local image decoding, not a model/HTTP cap.
+    static let imageInputLimit=128*1024*1024
     static func read(_ url:URL,maxBytes:Int)throws->Data{
         try Task.checkCancellation()
         guard url.isFileURL,maxBytes>0,maxBytes<Int.max else{throw DialogueError.mediaInvalid}

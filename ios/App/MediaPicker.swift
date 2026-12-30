@@ -14,17 +14,26 @@ enum MediaPicker {
         let data=try BoundedMediaFileReader.read(url,maxBytes:inputLimit)
         return try image(data)
     }
-    static func image(_ data:Data,name:String="照片")throws->Attachment{
+    static func image(_ data:Data,name:String="照片",capabilities:DialogueCapabilities = .localMaximum)throws->Attachment{
         try Task.checkCancellation()
         guard data.count<=inputLimit,let source=CGImageSourceCreateWithData(data as CFData,[kCGImageSourceShouldCache:false] as CFDictionary),
-              let picture=CGImageSourceCreateThumbnailAtIndex(source,0,[kCGImageSourceCreateThumbnailFromImageAlways:true,kCGImageSourceCreateThumbnailWithTransform:true,kCGImageSourceThumbnailMaxPixelSize:2048,kCGImageSourceShouldCacheImmediately:true] as CFDictionary) else{throw DialogueError.mediaInvalid}
+              let picture=CGImageSourceCreateThumbnailAtIndex(source,0,[kCGImageSourceCreateThumbnailFromImageAlways:true,kCGImageSourceCreateThumbnailWithTransform:true,kCGImageSourceThumbnailMaxPixelSize:thumbnailDimension(source,capabilities),kCGImageSourceShouldCacheImmediately:true] as CFDictionary) else{throw DialogueError.mediaInvalid}
         try Task.checkCancellation()
-        return try image(UIImage(cgImage:picture),name:name)
+        return try image(UIImage(cgImage:picture),name:name,capabilities:capabilities)
     }
-    static func image(_ original:UIImage,name:String)throws->Attachment{
+    private static func thumbnailDimension(_ source:CGImageSource,_ caps:DialogueCapabilities)->Int {
+        guard let info=CGImageSourceCopyPropertiesAtIndex(source,0,nil) as? [CFString:Any],
+              let w=info[kCGImagePropertyPixelWidth] as? Int,let h=info[kCGImagePropertyPixelHeight] as? Int,w>0,h>0 else{
+            return min(caps.maxImageDimension,Int(sqrt(Double(caps.maxImagePixels))))
+        }
+        let longest=Double(max(w,h)),shortest=Double(min(w,h))
+        return max(1,Int(min(longest,Double(caps.maxImageDimension),floor(sqrt(Double(caps.maxImagePixels)*longest/shortest)))))
+    }
+    static func image(_ original:UIImage,name:String,capabilities:DialogueCapabilities = .localMaximum)throws->Attachment{
         let longest=max(original.size.width*original.scale,original.size.height*original.scale)
         guard longest>0 else{throw DialogueError.mediaInvalid}
-        var dimension=min(longest,2048)
+        let shortest=min(original.size.width*original.scale,original.size.height*original.scale)
+        var dimension=min(longest,CGFloat(capabilities.maxImageDimension),floor(sqrt(CGFloat(capabilities.maxImagePixels)*longest/shortest)))
         for _ in 0..<5{
             try Task.checkCancellation()
             // Drain each resized bitmap and failed JPEG attempt before trying
@@ -36,12 +45,12 @@ enum MediaPicker {
                 let clean=UIGraphicsImageRenderer(size:size,format:fmt).image{context in
                     UIColor.white.setFill();context.cgContext.fill(CGRect(origin:.zero,size:size));original.draw(in:CGRect(origin:.zero,size:size))
                 }
-                for quality in [0.90,0.82,0.70,0.60,0.50,0.40,0.30,0.25]{
+                for quality in [1.0,0.90,0.82,0.70,0.60,0.50,0.40,0.30,0.25]{
                     try Task.checkCancellation()
                     let result:Attachment?=try autoreleasepool{
-                        guard let bytes=clean.jpegData(compressionQuality:quality),bytes.count<=Attachment.maxBytes else{return nil}
+                        guard let bytes=clean.jpegData(compressionQuality:quality),bytes.count<=capabilities.maxMediaBytes else{return nil}
                         try Task.checkCancellation()
-                        return try Attachment(mimeType:"image/jpeg",data:bytes,name:name)
+                        return try Attachment(mimeType:"image/jpeg",data:bytes,name:name,capabilities:capabilities)
                     }
                     if let result{return result}
                 }
@@ -52,19 +61,19 @@ enum MediaPicker {
         }
         throw DialogueError.mediaInvalid
     }
-    static func file(_ url:URL)throws->Attachment{
+    static func file(_ url:URL,capabilities:DialogueCapabilities = .localMaximum)throws->Attachment{
         try Task.checkCancellation()
         let scoped=url.startAccessingSecurityScopedResource();defer{if scoped{url.stopAccessingSecurityScopedResource()}}
         let type=url.pathExtension.lowercased()
         if ["jpg","jpeg","png","heic","heif","webp","gif"].contains(type){
             let bytes=try BoundedMediaFileReader.read(url,maxBytes:inputLimit)
-            return try image(bytes,name:url.lastPathComponent)
+            return try image(bytes,name:url.lastPathComponent,capabilities:capabilities)
         }
         let mime=["pdf":"application/pdf","mp3":"audio/mpeg","m4a":"audio/mp4","wav":"audio/wav","mp4":"video/mp4"][type]
         guard let mime else{throw DialogueError.mediaInvalid}
-        let data=try BoundedMediaFileReader.read(url,maxBytes:Attachment.maxBytes)
+        let data=try BoundedMediaFileReader.read(url,maxBytes:capabilities.maxMediaBytes)
         try Task.checkCancellation()
-        return try Attachment(mimeType:mime,data:data,name:url.lastPathComponent)
+        return try Attachment(mimeType:mime,data:data,name:url.lastPathComponent,capabilities:capabilities)
     }
 }
 /// Serializes all local image and file decoding away from the main actor.

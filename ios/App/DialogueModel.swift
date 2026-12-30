@@ -8,6 +8,8 @@ import SwiftUI
     @Published var attachment:Attachment?
     @Published private(set) var sending=false
     @Published var notice:String?
+    @Published private(set) var capabilities = DialogueCapabilities.localMaximum
+    @Published private(set) var contextNotice:String?
     @Published var showConnection=false
     @Published var showSpeechSettings=false
     @Published var showAppUpdate=false
@@ -43,34 +45,46 @@ import SwiftUI
             let value=try await store.list()
             if generation==historyMutationGeneration && !sending{applySnapshot(value)}
         }catch{if generation==historyMutationGeneration && !sending{notice=error.localizedDescription}}
-        do{configured=try Credentials.load() != nil;connectionHint=configured ? nil:"尚未连接 · 点击设置"}
+        do{
+            let credential=try Credentials.load()
+            configured=credential != nil;connectionHint=configured ? nil:"尚未连接 · 点击设置"
+            if let credential,!sending, let negotiated=try? await DialogueClient(credential:credential).fetchCapabilities(),
+                !sending, let currentCredential=try? Credentials.load(),
+                currentCredential.endpoint==credential.endpoint,currentCredential.token==credential.token {
+                capabilities=negotiated
+            }
+        }
         catch{configured=false;connectionHint="本机安全连接暂不可读 · 点击设置"}
     }
     func openSpeechSettings(){guard !sending else{return};dictation.stop();reader.stop();showSpeechSettings=true}
-    func newChat(){guard !sending else{return};reader.stop();dictation.stop();selected=UUID();draft="";clearAttachment();notice=nil}
+    func newChat(){guard !sending else{return};reader.stop();dictation.stop();selected=UUID();draft="";clearAttachment();notice=nil;contextNotice=nil}
     func open(_ id:UUID){guard !sending else{return};reader.stop();dictation.stop();selected=id;draft="";clearAttachment();notice=nil}
-    func home(){guard !sending else{return};reader.stop();dictation.stop();selected=nil;draft="";clearAttachment()}
+    func home(){guard !sending else{return};reader.stop();dictation.stop();selected=nil;draft="";clearAttachment();contextNotice=nil}
     func beginAttachmentSelection()->UUID{attachmentGeneration=UUID();return attachmentGeneration}
     func clearAttachment(){attachment=nil;attachmentGeneration=UUID()}
     func attach(_ result:Result<Attachment,Error>,ticket:UUID){guard ticket==attachmentGeneration,selected != nil,!sending else{return};switch result{case .success(let item):attachment=item;case .failure(let error):notice=error.localizedDescription}}
     func send(consentFor:UUID?=nil){
-        guard !sending,!draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty,let sessionID=selected else{return}
+        guard !sending,(!draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || attachment != nil),let sessionID=selected else{return}
         guard configured else{showConnection=true;return}
         guard attachment==nil || attachment?.id==consentFor else{notice=DialogueError.consentRequired.localizedDescription;return}
-        guard draft.utf16.count<=2000 else{notice=DialogueError.invalidPrompt.localizedDescription;return}
-        let original=draft.trimmingCharacters(in:.whitespacesAndNewlines), item=attachment,turnID=UUID(),prior=current?.turns ?? []
+        let originalDraft=draft, item=attachment,turnID=UUID(),prior=current?.turns ?? []
+        let question=draft.trimmingCharacters(in:.whitespacesAndNewlines)
+        let original=question.isEmpty ? "请分析附件。" : question
         do{
             guard let credential=try Credentials.load() else{throw DialogueError.notConfigured}
-            let requestPrompt=try PromptContext.make(original,previous:prior)
             let client=DialogueClient(credential:credential),consent=item != nil && item?.id==consentFor
-            // Validate the exact body before logging the local pending turn.
-            let prepared=try client.request(prompt:requestPrompt,attachment:item,consent:consent)
-            sending=true;activeTurnID=turnID;historyMutationGeneration+=1;notice=nil;dictation.stop();reader.stop()
+            sending=true;activeTurnID=turnID;historyMutationGeneration+=1;notice=nil;contextNotice=nil;dictation.stop();reader.stop()
             draft="";clearAttachment()
             task=Task{[weak self] in
                 guard let self else{return}
                 var begun=false,dispatched=false,validatedReply=false
                 do{
+                    let negotiated=try await client.fetchCapabilities()
+                    capabilities=negotiated
+                    let context=try PromptContext.prepare(original,previous:prior,capabilities:negotiated)
+                    let prepared=try client.request(prompt:context.prompt,attachment:item,consent:consent,capabilities:negotiated)
+                    contextNotice=context.omittedTurns>0 ? "服务器接入容量有限，本轮未发送 \(context.omittedTurns) 条较早对话；本地记录仍保留。" : nil
+                    try Task.checkCancellation()
                     let before=try await store.begin(sessionID:sessionID,turnID:turnID,prompt:original,attachmentKind:item?.mimeType)
                     begun=true
                     if activeTurnID==turnID{applySnapshot(before)}
@@ -93,8 +107,8 @@ import SwiftUI
                         if activeTurnID==turnID{
                             // The pending write did not succeed, so nothing
                             // was sent. Restore input for an explicit resend.
-                            draft=original;attachment=item
-                            notice=cancelled ? "发送前已取消。":"本机未能安全保存待发送记录；未发送请求。"
+                            draft=originalDraft;attachment=item
+                            notice=cancelled ? "发送前已取消。":((error as? DialogueError)?.localizedDescription ?? "未能确认服务器接入能力或安全保存本机记录。")+" 未发送模型请求。"
                         }
                     }else{
                         do{
@@ -104,7 +118,7 @@ import SwiftUI
                                 if validatedReply{
                                     notice="已收到回答，但本机未能安全保存；未自动重试。"
                                 }else if state == .unknown{
-                                    notice="请求结果未知，可能已产生费用；未自动重试。"
+                                    notice=(error as? DialogueError) == .responseTooLarge ? DialogueError.responseTooLarge.localizedDescription : "请求结果未知，可能已产生费用；未自动重试。"
                                 }else if state == .cancelledBeforeSend{
                                     notice="发送前已取消。"
                                 }else{
@@ -139,5 +153,5 @@ import SwiftUI
         defer{historyMutationGeneration+=1}
         do{let value=try await store.clear();home();applySnapshot(value)}catch{notice=error.localizedDescription}
     }
-    func unlink(){guard !sending else{return};do{try Credentials.clear();configured=false;connectionHint="尚未连接 · 点击设置";notice="已移除本机 APP 连接，历史对话仍保留。"}catch{notice=error.localizedDescription}}
+    func unlink(){guard !sending else{return};do{try Credentials.clear();configured=false;capabilities = .localMaximum;connectionHint="尚未连接 · 点击设置";notice="已移除本机 APP 连接，历史对话仍保留。"}catch{notice=error.localizedDescription}}
 }
