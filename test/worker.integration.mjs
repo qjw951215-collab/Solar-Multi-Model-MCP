@@ -35,6 +35,7 @@ try{
  for(const stmt of (await readFile('drizzle/0013_dialogue_client_display.sql','utf8')).replace(/^--[^\n]*\n/,'').split(';'))if(stmt.trim())await db.prepare(stmt).run();
  assert.equal((await db.prepare("SELECT family FROM mcp_client_display WHERE scope='migration-test'").first()).family,'solar');
  await db.prepare("DELETE FROM mcp_client_display WHERE scope='migration-test'").run();
+ await db.prepare((await readFile('drizzle/0014_dialogue_preferences.sql','utf8')).replace(/^--[^\n]*\n/,'')).run();
  assert.equal(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='miniapp_read_sessions'").first(),null);
  assert.equal((await r('/health')).status,200);
  assert.equal(await(await r('/ready',{headers:readyHeaders})).text(),'READY');assert.equal(mockCalls,0);
@@ -348,6 +349,27 @@ try{
  const dialogueMedia=await json('/api/dialogue',{...mediaReq,model:'cf_llama4',prompt:'private dialogue test media'},dialogueAuth);assert.equal(dialogueMedia.status,200,await dialogueMedia.clone().text());assert.equal((await dialogueMedia.json()).client,'Solar Dialogue');assert.equal(mockCalls,beforeDialogue+2);
  const dialogueLogs=await(await r('/api/monitor',{headers:{cookie:sess}})).json();assert.equal(dialogueLogs.events.filter(e=>e.client_family==='dialogue'&&e.state==='success').length,2);
  for(const item of [dialogueToken,'private dialogue test question','private dialogue test media',image,'synthetic image reply'])assert.ok(!JSON.stringify(dialogueLogs).includes(item));
+
+ // Owner UI selects the App independently and only before dispatch.
+ const fixedApp={mode:'fixed',model:'cf_llama_33',fallback:false},appOwner={cookie:sess,Origin:origin};
+ await db.prepare("DELETE FROM route_health WHERE route_id='cf_llama_33'").run();
+ assert.equal((await json('/api/dialogue-settings',fixedApp,dialogueAuth)).status,401);
+ assert.equal((await json('/api/dialogue-settings',fixedApp,siriAuth)).status,401);
+ assert.equal((await json('/api/dialogue-settings',fixedApp,{...appOwner,Origin:'https://bad.example'})).status,403);
+ assert.equal((await json('/api/dialogue-settings',fixedApp,appOwner)).status,200);
+ const appSettings=await(await r('/api/monitor',{headers:{cookie:sess}})).json();assert.equal(appSettings.settings.dialogue.model,'cf_llama_33');assert.equal(appSettings.settings.siri.mode,'auto');
+ const appCalls=mockCalls;
+ const appStatus=await(await json('/api/dialogue',{mode:'status'},dialogueAuth)).json();assert.equal(appStatus.dialogue.model,'cf_llama_33');assert.equal(mockCalls,appCalls);
+ const appAsk={mode:'ask',model:'auto',prompt:'Synthetic APP routing'};
+ assert.equal((await(await json('/api/dialogue',appAsk,dialogueAuth)).json()).reply,'synthetic Llama reply');assert.equal(mockCalls,appCalls+1);
+ assert.equal((await(await json('/api/siri',{...appAsk,model:'gemini'},siriAuth)).json()).reply,'synthetic mock reply');assert.equal(mockCalls,appCalls+2);
+ assert.equal((await json('/api/dialogue',{...mediaReq,model:'auto'},dialogueAuth)).status,503);assert.equal(mockCalls,appCalls+2);
+ assert.equal((await json('/api/dialogue-settings',{...fixedApp,fallback:true},appOwner)).status,200);
+ assert.equal((await(await json('/api/dialogue',{...mediaReq,model:'auto'},dialogueAuth)).json()).reply,'synthetic image reply');assert.equal(mockCalls,appCalls+3);
+ assert.equal((await updateRoute('cf_llama_33',false)).status,200);
+ const fallbackText=await json('/api/dialogue',appAsk,dialogueAuth);assert.equal(fallbackText.status,200,await fallbackText.clone().text());assert.equal((await fallbackText.json()).reply,'synthetic mock reply');assert.equal(mockCalls,appCalls+4);
+ assert.equal((await json('/api/dialogue-settings',fixedApp,appOwner)).status,400);
+ assert.equal((await json('/api/dialogue-settings',{mode:'auto',model:null,fallback:false},appOwner)).status,200);
  console.log('Worker integration passed: owner login, D1, OAuth DCR/PKCE, CSRF, MCP, provider settings, Siri quick/deep and private image/PDF mock, no external model calls.');
 }finally{await mf.dispose()}
 

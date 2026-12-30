@@ -22,7 +22,8 @@ type QuotaData={providers:Quota[];serverTime:number;receivedAt:number};
 type QuotaClockData=Pick<QuotaData,"serverTime"|"receivedAt">;
 type TaskRoute={route_id:string;model:string;provider:string;provider_id:string;verified:boolean;sameModelBackup?:string|null};
 type TaskProfile={id:string;label:string;primary:TaskRoute|null;backup:TaskRoute|null};
-type Snapshot={tasks?:TaskProfile[]|null;view?:string;historyIncluded?:boolean;activeEvents?:Event[];recentCompleted?:Event|null;siliconflowBudgetAvailable?:boolean;sfBalance?:SFBalance|null;siliconflow?:{dailyCost?:number;monthlyCost?:number;unlimited?:boolean;day:string;dayLeft:number;monthLeft:number;pending:number;models:{name:string;calls:number;cost:number}[]};lastClient?:string|null;models:Model[];events:Event[];latest:Event[];stats:Stats;todayStats?:Stats;failureStats?:{count:number;since:number;dayStart:number;nextReset:number};serverTime:number;historyDays:number;settings?:{legacyTools:boolean;siri?:SiriSettings|null;siriQuick?:string|null}};
+type Snapshot={tasks?:TaskProfile[]|null;view?:string;historyIncluded?:boolean;activeEvents?:Event[];recentCompleted?:Event|null;siliconflowBudgetAvailable?:boolean;sfBalance?:SFBalance|null;siliconflow?:{dailyCost?:number;monthlyCost?:number;unlimited?:boolean;day:string;dayLeft:number;monthLeft:number;pending:number;models:{name:string;calls:number;cost:number}[]};lastClient?:string|null;models:Model[];events:Event[];latest:Event[];stats:Stats;todayStats?:Stats;failureStats?:{count:number;since:number;dayStart:number;nextReset:number};serverTime:number;historyDays:number;settings?:{legacyTools:boolean;siri?:SiriSettings|null;siriQuick?:string|null;dialogue?:DialogueSettings|null}};
+type DialogueSettings={mode:"auto"|"fixed";model:string|null;fallback:boolean;selectable:string[];effective:string|null;effectiveProvider:string|null};
 type SFBalance={balance:string;checkedAt:number;stale:boolean;source:string};
 type SiriSettings={mode:"auto"|"custom";primary:string|null;reviewers:string[]};
 type StateTab="state-enabled"|"state-verified"|"state-pending";
@@ -385,6 +386,42 @@ function TaskRoutes({tasks,models}:{tasks:Snapshot["tasks"];models:Model[]}){
  </details>)}
  </Surface><p className="page-note">未启用、冷却、目录未验证及有失败记录的线路不参与此自动分工。点名模型保持独立。</p></>;
 }
+function DialogueWorkspace({config,models,onSaved}:{config:DialogueSettings|null;models:Model[];onSaved:()=>Promise<unknown>}){
+ const [open,setOpen]=useState(false),[mode,setMode]=useState<"auto"|"fixed">(config?.mode??"auto"),[main,setMain]=useState(config?.model??""),[fallback,setFallback]=useState(config?.fallback??false),[saving,setSaving]=useState(false),[notice,setNotice]=useState("");
+ const preferenceKey=JSON.stringify(config&&[config.mode,config.model,config.fallback]);
+ useEffect(()=>{if(config){setMode(config.mode);setMain(config.model??"");setFallback(config.fallback)}},[preferenceKey]);
+ const eligible=models.filter(m=>config?.selectable.includes(m.tool));
+ const rows=[...eligible,...models.filter(m=>m.tool===main&&!eligible.some(x=>x.tool===m.tool))];
+ const effective=models.find(m=>m.tool===config?.effective),selected=models.find(m=>m.tool===main);
+ const canSave=!!config&&(mode==="auto"||eligible.some(m=>m.tool===main));
+ const save=async()=>{
+  if(!canSave)return;setSaving(true);setNotice("");
+  try{
+   const body=mode==="auto"?{mode:"auto",model:null,fallback:false}:{mode:"fixed",model:main,fallback};
+   const r=await fetch("/api/dialogue-settings",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+   if(!r.ok)throw Error(r.status===401?"请重新登录":"无法保存，所选模型可能已不可用");
+   if(!await onSaved())throw Error("设置已保存，刷新确认未完成");
+   setNotice("已保存 · APP 下次提问生效");
+  }catch(e){setNotice(e instanceof Error?e.message:"保存失败")}finally{setSaving(false)}
+ };
+ return <section className="dialogue-workspace" aria-label="APP 对话模型管理">
+ <SectionHeading title="APP 对话" action={<button className="text-button" aria-expanded={open} onClick={()=>setOpen(v=>!v)}>{open?"收起":"管理 ›"}</button>}/>
+ <Surface className="task-list dialogue-summary">
+ <button className="siri-summary-row dialogue-summary-row" onClick={()=>setOpen(v=>!v)} aria-expanded={open}><span><b>{config?.mode==="fixed"?"指定模型":"智能调度"}</b><small>{config?.mode==="fixed"?(config.fallback?"不可用时自动选择":"不可用时停止"):"按当前任务匹配"}</small></span><div><b>{effective?.label.split(" · ")[0]??(config?"暂无可用模型":"等待同步")}</b><small>{effective?makerOf(effective)+" · API "+providerTitle(config?.effectiveProvider??effective.provider):"不影响 Siri"}</small></div><span className="chevron">›</span></button>
+ </Surface>
+ {open&&<Surface className="dialogue-panel">
+ {!config?<p role="status">设置暂未就绪，请刷新或重新登录。</p>:<>
+ <div className="segmented" role="group" aria-label="APP 对话模式">{(["auto","fixed"] as const).map(v=><button key={v} aria-pressed={mode===v} className={mode===v?"segment-active":""} onClick={()=>{setMode(v);setNotice("")}}>{v==="auto"?"智能调度":"指定模型"}</button>)}</div>
+ {mode==="fixed"?<><label className="dialogue-select">指定模型<select aria-label="APP 指定模型" value={main} onChange={e=>setMain(e.target.value)}><option value="">请选择已就绪模型</option>{main&&!rows.some(m=>m.tool===main)&&<option value={main} disabled>已保存的模型暂不可用</option>}{rows.map(m=><option key={m.tool} value={m.tool} disabled={!eligible.some(v=>v.tool===m.tool)}>{m.label.split(" · ")[0]} · {makerOf(m)} · API {providerTitle(m.provider)}{m.paid?" · 付费":""}{!eligible.some(x=>x.tool===m.tool)?" · 不可用":""}</option>)}</select></label>
+ {selected&&<div className="dialogue-choice-detail"><BrandBadge provider={selected.provider} route={selected.tool}/><span><b>{selected.label.split(" · ")[0]}</b><small>{makerOf(selected)} · API {providerTitle(selected.provider)}{selected.paid?" · 付费":" · 免费"}</small></span></div>}
+ <label className="dialogue-fallback"><span><b>不可用时改用智能调度</b><small>包括模型冷却、关闭或不支持附件。只在发起请求前选择，不重复发送失败请求。</small></span><input type="checkbox" checked={fallback} onChange={e=>setFallback(e.target.checked)}/></label>
+ </>:<p className="page-note">按文字内容和附件能力选择当前健康模型，保留现有计费和调度规则。上方为日常问答预览。</p>}
+ <button className="primary-button" disabled={!canSave||saving} onClick={()=>void save()}>{saving?"保存中…":"保存 APP 设置"}</button>
+ <small>仅影响 Solar 对话 APP；不更改 Siri、MCP 或模型总开关。</small>{notice&&<p role="status">{notice}</p>}
+ </>}
+ </Surface>}
+ </section>;
+}
 function SiriWorkspace({config,models,quick,onSaved}:{config:SiriSettings|null;models:Model[];quick?:string|null;onSaved:()=>Promise<unknown>}){
  const m=models.find(m=>m.tool===quick);
  const [open,setOpen]=useState(false);
@@ -638,7 +675,7 @@ export default function Solar(){
  {groups.filter(t=>modelGroup==="all"||modelGroup===t.id).map(t=>{const items=grouped[t.id],opened=filtering||!!expanded[t.id];if(!items.length&&filtering)return null;return <div className="surface model-group" aria-label={t.label} key={t.id}><button className="group-head" disabled={filtering} aria-expanded={opened} onClick={()=>setExpanded(v=>({...v,[t.id]:!v[t.id]}))}><div><b>{t.label} <small>{items.length}</small></b><p>{t.desc}</p></div>{!filtering&&<span className={"chevron "+(opened?"down":"")}>›</span>}</button>{opened&&<div className="model-list">{items.length?items.map(m=><ModelRow key={m.tool} m={m} vm={rowVMs.get(m.tool)!} selected={selected===m.tool} lit={online&&!paused&&activeByModel.has(m.tool)} pending={!!pending} choose={choose} toggle={toggleModel}/>):<p className="empty">{t.id==="backup"?"没有关闭的模型":"暂无模型。"}</p>}</div>}</div>})}
  </section>}
 
- {tab==="siri"&&<section className="page-panel siri-page"><PageHeading title="任务" description="不同问题交给最适合的 AI"/><TaskRoutes tasks={data?.tasks} models={models}/><SiriWorkspace config={data?.settings?.siri??null} quick={data?.settings?.siriQuick} models={models} onSaved={refresh}/></section>}
+ {tab==="siri"&&<section className="page-panel siri-page"><PageHeading title="任务" description="不同问题交给最适合的 AI"/><DialogueWorkspace config={data?.settings?.dialogue??null} models={models} onSaved={refresh}/><TaskRoutes tasks={data?.tasks} models={models}/><SiriWorkspace config={data?.settings?.siri??null} quick={data?.settings?.siriQuick} models={models} onSaved={refresh}/></section>}
  {tab==="quota"&&<QuotaPanel cache={quotaCache} paused={paused} sfSnapshot={data?.sfBalance??null} sfUsage={data?.siliconflow} sfBudgetAvailable={data?.siliconflowBudgetAvailable} onSFSave={refresh}/>}
  {current&&<Details close={()=>setSelected("")}>
   <ModelDetail key={current.tool} m={current} e={detail} onClose={()=>setSelected("")} onHistory={()=>showHistoryFor(current.tool)} onRefresh={refresh} onToggle={()=>void toggleModel(current)} pending={!!pending} readOnly={isModelStateTab(tab)}/>

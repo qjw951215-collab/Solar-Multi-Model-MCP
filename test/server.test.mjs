@@ -221,3 +221,55 @@ test('SQLite migration preserves original client families and is idempotent on r
  assert.equal((await reopened.DB.prepare("SELECT family FROM mcp_client_display WHERE event_id='app'").bind().all()).results[0].family,'dialogue');
  reopened.close();
 });
+
+test('owner dialogue setting controls legacy App auto requests, not Siri or MCP',async t=>{
+ const siri='c'.repeat(64),app='d'.repeat(64),seen=[];
+ const image='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a3l8AAAAASUVORK5CYII=';
+ const base=await fixture(t,{SIRI_ACCESS_TOKEN:siri,SOLAR_DIALOGUE_TOKEN:app,GEMINI_API_KEY:'mock-fake-key-00000',GEMINI_FREE_TIER_CONFIRMED:'true',CLOUDFLARE_ACCOUNT_ID:'0123456789abcdef0123456789abcdef',CLOUDFLARE_API_TOKEN:'mock-cloudflare-key-1234567890',CLOUDFLARE_FREE_TIER_CONFIRMED:'true'},async(url,init)=>{
+   seen.push(String(url));
+   if(String(url).includes('api.cloudflare.com'))return Response.json({success:true,result:{response:'synthetic CF answer'}});
+   if(String(url).endsWith(':countTokens'))return Response.json({totalTokens:20});
+   return Response.json({candidates:[{content:{parts:[{text:'synthetic Gemini answer'}]}}],usageMetadata:{promptTokenCount:20,candidatesTokenCount:4}});
+ });
+ const appAuth={authorization:'Bearer '+app,'content-type':'application/json'},siriAuth={...appAuth,authorization:'Bearer '+siri};
+ const post=(path,payload,headers=appAuth)=>fetch(base+path,{method:'POST',headers,body:JSON.stringify(payload)});
+ const login=await fetch(base+'/login',{method:'POST',body:new URLSearchParams({token}),redirect:'manual'}),cookie=login.headers.get('set-cookie').split(';')[0];
+ const ownerHeaders={'content-type':'application/json',cookie,origin:base};
+ const pref={mode:'fixed',model:'cf_llama_33',fallback:false};
+ assert.equal((await post('/api/dialogue-settings',pref)).status,401);
+ assert.equal((await post('/api/dialogue-settings',pref,siriAuth)).status,401);
+ assert.equal((await post('/api/dialogue-settings',pref,{...ownerHeaders,origin:'https://bad.invalid'})).status,403);
+ assert.equal((await post('/api/dialogue-settings',{...pref,prompt:'private contents'},ownerHeaders)).status,400);
+ assert.equal((await post('/api/dialogue-settings',pref,ownerHeaders)).status,200);
+ const saved=await(await fetch(base+'/api/monitor',{headers:auth})).json();
+ assert.equal(saved.settings.dialogue.model,'cf_llama_33');assert.equal(saved.settings.dialogue.effective,'cf_llama_33');assert.equal(saved.settings.siri.mode,'auto');
+ const status=await(await post('/api/dialogue',{mode:'status'})).json();assert.equal(status.dialogue.model,'cf_llama_33');assert.equal(seen.length,0);
+ const ask={mode:'ask',model:'auto',prompt:'synthetic dialogue question'};
+ assert.equal((await(await post('/api/dialogue',ask)).json()).reply,'synthetic CF answer');assert.equal(seen.length,1);
+ // A caller cannot override the saved server preference with a different model.
+ assert.equal((await(await post('/api/dialogue',{...ask,model:'gemini'})).json()).reply,'synthetic CF answer');assert.equal(seen.length,2);
+ assert.equal((await(await post('/api/siri',{...ask,model:'gemini'},siriAuth)).json()).reply,'synthetic Gemini answer');assert.equal(seen.length,3);
+ const m={mode:'media',model:'auto',prompt:'synthetic image',media:{mime_type:'image/png',data:image},consent:true};
+ const incompatible=await post('/api/dialogue',m);assert.equal(incompatible.status,503);assert.match((await incompatible.json()).reply,/指定模型/);assert.equal(seen.length,3);
+ assert.equal((await post('/api/dialogue-settings',{...pref,fallback:true},ownerHeaders)).status,200);
+ const withMedia=await(await post('/api/dialogue',m)).json();assert.equal(withMedia.ok,true);assert.equal(withMedia.reply,'synthetic Gemini answer');assert.equal(seen.length,5);
+ assert.equal((await post('/api/routes',{route_id:'cf_llama_33',enabled:false},ownerHeaders)).status,200);
+ const switched=await(await post('/api/dialogue',ask)).json();assert.equal(switched.reply,'synthetic Gemini answer');assert.equal(seen.length,6);
+ assert.equal((await post('/api/dialogue-settings',pref,ownerHeaders)).status,400);
+ const s2=await(await post('/api/dialogue',{mode:'status'})).json();assert.equal(s2.dialogue.effective,'gemini');
+ assert.equal((await post('/api/dialogue-settings',{mode:'auto',model:null,fallback:false},ownerHeaders)).status,200);
+ assert.equal((await(await post('/api/dialogue',{mode:'status'})).json()).dialogue.mode,'auto');assert.equal(seen.length,6);
+});
+test('old local database upgrades without clearing Siri settings, and APP setting persists across restart',async t=>{
+ const dir=mkdtempSync(join(tmpdir(),'solar-dialogue-pref-')),path=join(dir,'db.sqlite');t.after(()=>rmSync(dir,{recursive:true,force:true}));
+ const old=new DatabaseSync(path);old.exec(readFileSync(new URL('../drizzle/0007_siri_preferences.sql',import.meta.url),'utf8'));
+ const siri={mode:'custom',primary:'gemini',reviewers:[]};
+ old.prepare("INSERT INTO siri_preferences(id,config_json,updated_at) VALUES(1,?,?)").run(JSON.stringify(siri),Date.now());old.close();
+ let db=createDB(path);
+ const {readDialoguePreference,updateDialoguePreference}=await import('../lib/dialogue-preferences.mjs'),{readSiriPreference}=await import('../lib/siri-preferences.mjs');
+ assert.deepEqual(await readDialoguePreference({DB:db.DB}),{mode:'auto',model:null,fallback:false});assert.deepEqual(await readSiriPreference({DB:db.DB}),siri);
+ const pref={mode:'fixed',model:'gemini',fallback:true};
+ assert.equal((await updateDialoguePreference({DB:db.DB,GEMINI_API_KEY:'mock-fake-key-00000',GEMINI_FREE_TIER_CONFIRMED:'true'},pref)).ok,true);
+ db.close();db=createDB(path);
+ assert.deepEqual(await readDialoguePreference({DB:db.DB}),pref);assert.deepEqual(await readSiriPreference({DB:db.DB}),siri);db.close();
+});
