@@ -1,5 +1,5 @@
 import {modelMaker,makerAliases} from '../lib/model-makers.mjs';
-import {modelDisplayState} from './monitor-state.mjs';
+import {modelDisplayState,actualModelVerification,historicalModelVerification,modelVerificationFloor} from './monitor-state.mjs';
 export const modelStateTabs=Object.freeze(['state-enabled','state-verified','state-pending']);
 export const isModelStateTab=tab=>modelStateTabs.includes(tab);
 export const navigationTab=tab=>isModelStateTab(tab)?'overview':tab;
@@ -49,9 +49,9 @@ export function modelAttention(m,event,now){
  if(fixedIssues[m.state])return issue('action',fixedIssues[m.state],at);
  if(m.state!=='ready')return issue('action','状态待确认',at);
  if(!m.configured)return issue('action','缺少 API 配置',at);
- const current=event&&event.tool===m.tool+'_ask'&&event.model===m.model&&event.provider===m.provider&&
- ['success','error','blocked'].includes(event.state)&&(event.updated_at??0)>=at?event:null;
- if(current?.state==='success'&&current.dispatched===1&&!m.catalogOnly)return null;
+ const sameEvent=event&&event.tool===m.tool+'_ask'&&event.model===m.model&&event.provider===m.provider&&(event.updated_at??0)>=modelVerificationFloor(m)?event:null;
+ const current=sameEvent&&['success','error','blocked'].includes(sameEvent.state)?sameEvent:null;
+ if(current?.state==='success'&&current.dispatched===1&&(!m.catalogOnly||actualModelVerification(m)))return null;
  if(current&&current.state!=='success'){
   const sameFailure=(current.updated_at??0)===at&&h.last_status&&h.last_status!=='ok';
   const reason=sameFailure?lastFailure[h.last_status]??knownFailure(current):knownFailure(current);
@@ -61,6 +61,8 @@ export function modelAttention(m,event,now){
   const reason=lastFailure[h.last_status]??'上次调用失败';
   return issue('review',reason+(h.last_status==='rate_limited'&&h.cooldown_until>0&&h.cooldown_until<=now?' · 冷却已结束':' · 待复核'),at);
  }
+ if(actualModelVerification(m))return null;
+ if(historicalModelVerification(m)){if(sameEvent&&['unknown','interrupted'].includes(sameEvent.state))return issue('review','上次结果未知 · 待核对',sameEvent.updated_at??at);return null}
  if(m.catalogOnly||h.last_status!=='ok')return issue('review',m.catalogOnly?'目录已发现 · 尚未验证':'尚未实测 · 待验证',at);
  return null;
 }
@@ -82,7 +84,7 @@ export function modelStateRows(summary,tab,query=''){
  const models=tab==='state-pending'?summary.pending.map(p=>p.model):tab==='state-verified'?summary.verifiedModels:tab==='state-enabled'?summary.enabledModels:[];
  return models.filter(m=>tab==='state-pending'||matchesModel(modelRowVM(m),{query})).map(model=>{
   const issue=issues.get(model.tool);
-  if(!issue)return {model,kind:'verified',badge:'已验证可用',reason:''};
+  if(!issue)return {model,kind:'verified',badge:'已验证可用',reason:model.catalogOnly&&actualModelVerification(model)?'真实调用成功 · 未单独后台短答':historicalModelVerification(model)?'历史后台实测通过 · 未重新探测':''};
   const unverified=issue.reason==='目录已发现 · 尚未验证'||issue.reason==='尚未实测 · 待验证';
   return {model,kind:issue.kind,badge:issue.kind==='waiting'?'等待':issue.kind==='action'?'需处理':unverified?'待验证':'待复核',
    reason:unverified?(model.catalogOnly?'仅目录收录':'尚未实测'):issue.reason.replace(/ · 待复核$/,'')};
@@ -90,7 +92,7 @@ export function modelStateRows(summary,tab,query=''){
 }
 export function modelRowVM(m,e,healthEvent=e,now){
  const maker=m.maker??modelMaker(m.tool);
- const state=m.catalogOnly&&m.state==='ready'?'待实测 · 目录已发现':modelDisplayState(m,e);
+ const state=m.catalogOnly&&m.state==='ready'&&!actualModelVerification(m)?'待实测 · 目录已发现':modelDisplayState(m,e);
  const tone=state==='已验证可用'?'healthy':m.state==='cooldown'||state.includes('失败')||state.includes('拦截')?'caution':'';
  const name=(m.label||m.short||m.model).split(' · ')[0];
  const search=[name,m.short,m.model,m.tool,maker??'',makerAliases[maker]??'',m.provider,m.provider==='SiliconFlow'?'硅基流动':''].join(' ').toLowerCase();

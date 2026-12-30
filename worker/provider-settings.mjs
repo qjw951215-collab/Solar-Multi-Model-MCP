@@ -3,9 +3,9 @@ import {imageFixture,visionQuestion,matchesVisionAnswer} from './vision-fixture.
 import {isClaude} from '../lib/claude.mjs';
 import {hubPaid,hubModels,hubConfigured,validHubKey,hubChat} from '../lib/aihubmix.mjs';
 import {tackleActive,tackleModels,tackleConfigured,validTackleKey,tackleChat} from '../lib/tacklekey.mjs';
-import {migratedProvider,migratedActive,aggregatorId} from '../lib/verified-providers.mjs';
+import {migratedProvider,migratedActive,aggregatorId,MANAGED_PROVIDER_PROBE_EVIDENCE,MANAGED_PROVIDER_PROBE_REVISION,actualProviderVerification} from '../lib/verified-providers.mjs';
 const aggregation={aihubmix:{models:hubModels,configured:hubConfigured,validKey:validHubKey,chat:hubChat,key:'AIHUBMIX_API_KEY',verified:'AIHUBMIX_VERIFIED_IDS'},tacklekey:{models:tackleModels,configured:tackleConfigured,validKey:validTackleKey,chat:tackleChat,key:'TACKLEKEY_API_KEY',verified:'TACKLEKEY_VERIFIED_IDS'}};
-import {recordRouteOutcome,providerHealthKey} from '../lib/route-health.mjs';
+import {recordRouteOutcome,providerHealthKey,routeHealthFor} from '../lib/route-health.mjs';
 import {monitoredProviderProbe} from '../lib/mcp-monitor.mjs';
 import {aggregatorOutputTokens,nativeOutput} from '../lib/output-policy.mjs';
 import {isDuplicate} from "../lib/selection.mjs";
@@ -67,7 +67,7 @@ async function open(env,id,row){
  return validateRecord(id,JSON.parse(dec.decode(plain)));
 }
 function disableAll(env){
- const copy={...env};
+ const copy={...env};delete copy[MANAGED_PROVIDER_PROBE_EVIDENCE];
  for(const d of Object.values(defs))for(const flag of d.flags)copy[flag]='false';
  return copy;
 }
@@ -90,7 +90,7 @@ export async function loadProviderSettings(env){
  if(!hasEncryptionKey(env)||!env.DB)return {env:disableAll(env),settings:{},editable:false,error:'storage_unavailable'};
  try{
   const rows=await env.DB.prepare('SELECT provider, iv, ciphertext, updated_at FROM solar_provider_settings').all();
-  const settings={};const merged={...env};
+  const settings={};const merged={...env};const evidence=Object.create(null);merged[MANAGED_PROVIDER_PROBE_EVIDENCE]=evidence;merged[MANAGED_PROVIDER_PROBE_REVISION]=(rows.results??[]).filter(r=>aggregatorId(r.provider)).map(r=>[r.provider,r.updated_at]).sort((a,b)=>a[0].localeCompare(b[0]));
   let valid=0,corrupt=0;
   for(const row of rows.results??[]){
    const id=row.provider;if(!validProvider(id))continue;
@@ -111,7 +111,7 @@ export async function loadProviderSettings(env){
    if(!value.enabled)for(const flag of d.flags)merged[flag]='false';
    else if(value.confirmed===true){
     for(const flag of d.flags)merged[flag]='true';
-    if(aggregatorId(id)){merged[aggregation[id].verified]=value.verified??[];merged[id.toUpperCase()+'_SONNET_VISION_VERIFIED']=value.visionVerified===true?'true':'false';}
+    if(aggregatorId(id)){merged[aggregation[id].verified]=value.verified??[];merged[id.toUpperCase()+'_SONNET_VISION_VERIFIED']=value.visionVerified===true?'true':'false';if(value.key&&aggregation[id].configured(merged))evidence[id]=Object.freeze({verified:Object.freeze([...(value.verified??[])]),updatedAt:row.updated_at});}
     if(id==='siliconflow')merged.SILICONFLOW_PAID_CONFIRMED=value.paid===true?'true':'false';
     if(id==='ark')merged.ARK_FREE_ONLY_CONFIRMED='false'; // require the 400k hard limit
     if(id==='openrouter')merged.NVIDIA_TRIAL_TERMS_CONFIRMED=value.nvidia===true?'true':'false';
@@ -123,7 +123,7 @@ export async function loadProviderSettings(env){
   return {env:merged,settings,editable:true,error:corrupt?'provider_corrupt':null};
  }catch{return {env:disableAll(env),settings:{},editable:false,error:'storage_unavailable'};}
 }
-export function publicProviderStatus(state){
+export function publicProviderStatus(state,health={},now=Date.now()){
  const statuses=modelsStatus(state.env);
  const paidOnly=state.env.SOLAR_PAID_ONLY==='true';
  return Object.entries(defs).filter(([id])=>!paidOnly||aggregatorId(id)||id==='siliconflow').map(([id,d])=>{
@@ -134,7 +134,7 @@ export function publicProviderStatus(state){
    paid:id==='siliconflow'&&state.env.SILICONFLOW_PAID_CONFIRMED==='true',
    nvidia:id==='openrouter'&&state.env.NVIDIA_TRIAL_TERMS_CONFIRMED==='true',
    visionVerified:aggregatorId(id)?sonnetVisionVerified(state.env,id):undefined,
-   verified:aggregatorId(id)?(state.env[aggregation[id].verified]??[]).filter(k=>!paidOnly||id!=="aihubmix"||hubPaid(k)):undefined,models:models.map(k=>({name:extraFreeModels[k]?.label??({gemini:'Gemini 3.5 Flash-Lite',doubao:'豆包 Coze-2.2-Turbo',deepseek:'DeepSeek V4.1 Flash'})[k],configured:statuses[k].configured,ready:statuses[k].ready}))};
+   verified:aggregatorId(id)?(state.env[aggregation[id].verified]??[]).filter(k=>!paidOnly||id!=="aihubmix"||hubPaid(k)):undefined,actualVerified:aggregatorId(id)?Object.keys(aggregation[id].models).filter(k=>(!paidOnly||id!=="aihubmix"||hubPaid(k))&&actualProviderVerification(state.env,k,id,aggregation[id].models[k],routeHealthFor(health,k,id),now)):undefined,models:models.map(k=>({name:extraFreeModels[k]?.label??({gemini:'Gemini 3.5 Flash-Lite',doubao:'豆包 Coze-2.2-Turbo',deepseek:'DeepSeek V4.1 Flash'})[k],configured:statuses[k].configured,ready:statuses[k].ready}))};
  });
 }
 export async function applyProviderChange(env,form){

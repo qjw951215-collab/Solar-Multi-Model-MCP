@@ -1,3 +1,4 @@
+import {readRouteHealth} from '../lib/route-health.mjs';
 import {SolarModelJob,workflowScheduler,cleanupBackgroundJobs} from "./background-jobs.mjs";
 export {SolarModelJob};
 
@@ -195,7 +196,7 @@ const defaultHandler={async fetch(req,env,ctx){
  if(path==='/'||path==='/monitor'||path==='/setup'){
   if(!await session(req,env))return loginPage(path==='/setup'?'/setup':'/monitor',false,true,hubRp.enabled,!!localPassword,env.SOLAR_WEB_ADMIN_PASSWORD!==undefined);
   if(path==='/setup'){
-   const state=await loadProviderSettings(env);return html('API 密钥管理',settingsBody(publicProviderStatus(state),{...state,editable:state.editable&&!!localPassword,localReauthEnabled:!!localPassword},url.searchParams.get('result')||''));
+   const state=await loadProviderSettings(env),health=await readRouteHealth(env.DB).catch(()=>({}));return html('API 密钥管理',settingsBody(publicProviderStatus(state,health),{...state,editable:state.editable&&!!localPassword,localReauthEnabled:!!localPassword},url.searchParams.get('result')||''));
   }
   const a=await env.ASSETS.fetch(new Request(new URL('/index.html',url))),h=secure(a.headers);h.set("Content-Security-Policy",dashboardPolicy(security["Content-Security-Policy"]));return new Response(a.body,{status:a.status,headers:h});
  }
