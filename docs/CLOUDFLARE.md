@@ -54,8 +54,10 @@ npm run deploy
 
 ## 3. 网页内管理十家提供商
 
+新部署建议另设独立 `SOLAR_WEB_ADMIN_PASSWORD`（至少 32 字符，不能复用 MCP/Siri/App 口令），或配置自己的可选 Hub。参见 [统一登录与应急口令](HUB_LOGIN.md)。
+
 打开自己的 Worker 网站：
-- `/monitor`：输入访问口令登录；自己的设备可保持登录 30 天。
+- `/monitor`：使用已配置的网页管理口令或 Hub 登录；未迁移旧实例才暂时使用 MCP 口令。自己的设备可保持登录 30 天。
 - `/setup`：展开提供商 → 从相应官方管理页面复制自己的 API Key → 粘贴 → 核实免费条件 → 重新输入访问口令 → 保存并启用。
 - `/mcp`：供客户端使用，OAuth 认证；网页登录 Cookie 不能调用 MCP。
 - `/health`：仅进程存活检查；`/ready`：仅所有者登录后可用的只读部署准备检查（配置及必要存储），不调用推理；匿名访问只检查 `/health`。
@@ -68,7 +70,7 @@ npm run deploy
 
 按 [添加到 ChatGPT](CHATGPT.md) 配置自己的 HTTPS /mcp 地址及 OAuth。服务端支持 OAuth 2.1、PKCE、动态客户端注册和刷新令牌，绑定单一所有者；不信任客户端自称的身份头。
 
-先运行 `models_status({include_disabled:true})`（仅配置、无模型推理）、`tools/list`（3 个核心工具）。仅在明确授权后发起非敏感短测试，并在 /monitor 核对模型、耗时、Token、费用和实际成功/失败。测试失败不要换付费 API 或自动重试。网络、免费额度和上游可用性均可能改变。
+先运行 `models_status({include_disabled:true})`（仅配置、无模型推理）、`tools/list`（4 个核心工具：`models_status`、`ask_model`、`cross_check`、`model_workflow`；后台作业可选）。仅在明确授权后发起非敏感短测试，并在 /monitor 核对模型、耗时、Token、费用和实际成功/失败。测试失败不要换付费 API 或自动重试。网络、免费额度和上游可用性均可能改变。
 
 ## 5. 版本更新，而不是重新部署
 
@@ -88,6 +90,6 @@ English: Fork the project, deploy your own Workers Free instance with the Git in
 
 默认仅启用 `MCP_ENABLED_TIERS=stable`、`MCP_LEGACY_PER_MODEL_TOOLS=false`；`models_status({include_disabled:true})` 查看完整 57 条基础路由。选择 `ask_model` 的 route_id 或使用 `cross_check`（默认两个不同供应商，可明确指定多个不同已启用模型）。兼容旧客户端才开启旧工具；不得将分级启用误认为已确认免费。升级 Worker 前应用所有缺失 D1 迁移；不运行真实冒烟，除非用户明确授权。
 
-### 可选：独立 Solar Dialogue App
+### 可选：XT 独立 iOS App
 
-使用 [Solar 对话独立连接](DIALOGUE.md) 中的专用 `SOLAR_DIALOGUE_TOKEN`，在自己的 Worker Secrets 设置，不能复用现有 Siri 或管理员口令。独立接口 `POST /api/dialogue`。升级前应用 `drizzle/0013_dialogue_client_display.sql`（迁移保留原客户端历史）；该功能不需要新数据库、域名或模型 API Key；已有 Siri 配置不变。
+使用 [XT 独立连接](DIALOGUE.md) 中的专用 `SOLAR_DIALOGUE_TOKEN`，在自己的 Worker Secrets 设置，不能复用现有 Siri 或管理员口令。独立接口 `POST /api/dialogue`。升级前应用 `drizzle/0013_dialogue_client_display.sql`（迁移保留原客户端历史）；该功能不需要新数据库、域名或模型 API Key；已有 Siri 配置不变。
