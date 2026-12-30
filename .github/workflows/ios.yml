@@ -9,8 +9,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: solar-dialogue-${{ github.ref }}
-  cancel-in-progress: true
+  group: solar-dialogue-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
 jobs:
   verify:
     runs-on: macos-26

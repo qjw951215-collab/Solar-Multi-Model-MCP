@@ -182,8 +182,9 @@ struct Runtime {
     Ort::Env env=privateEnv();
     Ort::SessionOptions options;
     Ort::MemoryInfo mem=Ort::MemoryInfo::CreateCpu(OrtArenaAllocator,OrtMemTypeDefault);
-    explicit Runtime(int32_t threads){
-        options.SetIntraOpNumThreads(std::clamp<int32_t>(threads,2,4));
+    const int32_t cpuThreads;
+    explicit Runtime(int32_t threads):cpuThreads(std::clamp<int32_t>(threads,2,4)){
+        options.SetIntraOpNumThreads(cpuThreads);
         options.SetInterOpNumThreads(1);
         options.SetExecutionMode(ORT_SEQUENTIAL);
         options.SetGraphOptimizationLevel(ORT_ENABLE_ALL);
@@ -202,6 +203,31 @@ struct Runtime {
             // The autoregressive KV shapes vary each token, so never enable
             // memory-pattern caching for the LLM. Arena use is bounded by
             // the short-reply policy below; conservative devices keep it off.
+            // Host A/B on the exact pinned graphs (3 CPUs, ORT 1.32)
+            // measured lower flow and LLM execution time with ALL + dynamic
+            // block base 4, with zero flow/logits/sampled-KV difference.
+            // Keep the original ALL graph/precision/steps, and the existing
+            // bounded arena policy. Long or constrained shapes stay unchanged.
+            if(cpuThreads>=3){
+                try{
+                    auto scheduled=fixed.Clone();
+                    scheduled.AddConfigEntry("session.dynamic_block_base","4");
+                    Ort::Session session(env,p.c_str(),scheduled);
+#if defined(SOLAR_VOICE_PROFILE)
+                    static os_log_t log=os_log_create("org.solar.dialogue.performance","tts");
+                    os_log_with_type(log,OS_LOG_TYPE_DEFAULT,"stage=cpu_schedule blocks=4 threads=%{public}d",cpuThreads);
+#endif
+                    return session;
+                }catch(const Ort::Exception&){
+                    // A platform-specific scheduler option must never make
+                    // a valid local graph unusable. Fall back before Run;
+                    // do not repeat inference or change the random state.
+#if defined(SOLAR_VOICE_PROFILE)
+                    static os_log_t log=os_log_create("org.solar.dialogue.performance","tts");
+                    os_log_with_type(log,OS_LOG_TYPE_DEFAULT,"stage=cpu_schedule_fallback blocks=0");
+#endif
+                }
+            }
             return Ort::Session(env,p.c_str(),fixed);
         }
         return Ort::Session(env,p.c_str(),options);
