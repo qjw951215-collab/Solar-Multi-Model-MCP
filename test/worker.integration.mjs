@@ -4,8 +4,14 @@ import {readFile,readdir} from 'node:fs/promises';
 import {createHash,randomBytes} from 'node:crypto';
 const origin='https://solar.example',owner='test-only-'+randomBytes(32).toString('hex');
 const siriToken=randomBytes(32).toString('hex'),dialogueToken=randomBytes(32).toString('hex');
-let mockCalls=0,mockStatus=429,orcaStatus=200;
-const mf=new Miniflare(convertV4MiniflareOptions({outboundService:async req=>{mockCalls++;const url=new URL(req.url);if(url.hostname==='api.orcarouter.ai'){
+let mockCalls=0,mockStatus=429,orcaStatus=200,tackleTextCalls=0;
+const mf=new Miniflare(convertV4MiniflareOptions({outboundService:async req=>{mockCalls++;const url=new URL(req.url);if(url.hostname==='api.tacklekey.com'){
+ if(req.method==='GET')return Response.json({});
+ tackleTextCalls++;const b=await req.json(),model='anthropic/claude-sonnet-5.6';assert.equal(b.model,model);
+ if(b.max_tokens===128){assert.equal(b.stream,false);return Response.json({model,choices:[{message:{content:'OK'}}]})}
+ assert.equal(b.stream,true);assert.equal(b.max_tokens,8192);assert.equal(b.stream_options.include_usage,true);
+ return new Response([{model,choices:[{index:0,delta:{reasoning_content:'synthetic hidden reasoning'}}]},{model,choices:[{index:0,delta:{content:'synthetic complete streamed answer'},finish_reason:'stop'}]},{model,choices:[],usage:{prompt_tokens:21,completion_tokens:7,total_tokens:28}}].map(x=>'data: '+JSON.stringify(x)+'\n\n').join('')+'data: [DONE]\n\n',{headers:{'Content-Type':'text/event-stream'}});
+ }if(url.hostname==='api.orcarouter.ai'){
  const model='deepseek/deepseek-v4.1-flash-1214-free';
  if(url.pathname==='/v1/models'){assert.equal(req.method,'GET');assert.equal(req.headers.get('Authorization'),null);return Response.json({data:[{id:model,pricing:{request:'0.000000'}}]})}
  assert.equal(req.method,'POST');assert.equal(url.pathname,'/v1/chat/completions');assert.equal(req.headers.get('Authorization'),'Bearer synthetic-orca-key-not-real');assert.equal(req.headers.get('X-OrcaRouter-Include-Cost'),'true');assert.equal((await req.json()).model,model);
@@ -386,6 +392,18 @@ try{
  assert.equal((await json('/api/app-release',{action:'clear',confirmed:true},dialogueAuth)).status,401);
  assert.equal((await json('/api/app-release',{action:'clear',confirmed:true},appOwner)).status,200);
  assert.equal((await(await json('/api/dialogue',{mode:'status'},dialogueAuth)).json()).app_update,null);assert.equal(mockCalls,modelCallBeforeUpdate);
+
+ // The exact production OAuth /mcp entry aggregates a single Claude SSE
+ // response. Owner smoke remains short and non-streaming.
+ const tackleCreds={...creds,provider:'tacklekey',key:'sk-synthetic-tackle-stream-key',confirmed:'yes'};
+ assert.match((await post('/setup/save',tackleCreds,{cookie:sess,Origin:origin})).headers.get('location'),/saved/);
+ const tackleTest=await post('/setup/tackle-test',{models:'claude_sonnet_56'},{cookie:sess,Origin:origin});assert.equal(tackleTest.status,200,await tackleTest.clone().text());assert.equal(tackleTextCalls,1);
+ assert.equal((await updateRoute('claude_sonnet_56',true,true)).status,200);
+ const streamed=await json('/mcp',{jsonrpc:'2.0',id:99,method:'tools/call',params:{name:'ask_model',arguments:{model:'claude_sonnet_56',provider:'tacklekey',prompt:'Synthetic longer request'}}},{Authorization:'Bearer '+tok.access_token});
+ const streamResult=await streamed.json();assert.equal(JSON.parse(streamResult.result.content[0].text).answer,'synthetic complete streamed answer');assert.equal(tackleTextCalls,2);
+ const tlogs=await(await r('/api/monitor',{headers:{cookie:sess}})).json();
+ assert.ok(tlogs.events.some(e=>e.provider==='TackleKey'&&e.state==='success'&&e.input_tokens===21&&e.output_tokens===7));
+ assert.ok(!JSON.stringify(tlogs).includes('synthetic hidden reasoning'));assert.ok(!JSON.stringify(tlogs).includes('synthetic complete streamed answer'));
  console.log('Worker integration passed: owner login, D1, OAuth DCR/PKCE, CSRF, MCP, provider settings, Siri quick/deep and private image/PDF mock, no external model calls.');
 }finally{await mf.dispose()}
 
