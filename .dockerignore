@@ -6,3 +6,5 @@ dist
 data
 *.sqlite*
 *.db*
+# Native client is built separately on macOS.
+ios/
