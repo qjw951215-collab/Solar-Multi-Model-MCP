@@ -47,8 +47,18 @@ English: Deploy your own Cloudflare Worker and configure your own keys at /setup
 
 ### 全供应商模型推理等待与 TackleKey 长文本
 
-SolarOS 2.0 全供应商、全部模型文本与媒体推理不再设置 Solar 本地固定总等待时限，真实客户端取消会传递到支持的外部请求。硅基流动所有文本模型统一使用 SSE，兼容上游同一请求返回的 JSON；只读取最终正文、用量及明确结束状态。长任务持续刷新监控，网络断开、未完成流或未知计费结果不会自动重试。
+SolarOS 2.1 全供应商、全部模型文本与媒体推理不再设置 Solar 本地固定总等待时限，真实客户端取消会传递到支持的外部请求。硅基流动所有文本模型统一使用 SSE，兼容上游同一请求返回的 JSON；只读取最终正文、用量及明确结束状态。长任务持续刷新监控，网络断开、未完成流或未知计费结果不会自动重试。
 
-普通已授权的 Claude 文本请求默认使用同一个 OpenAI 兼容流式请求，不施加本地固定总等待时限（也不额外用短空闲时限误断正常长推理）；默认输出 Token 上限保持不变；达到输出上限且无正文时明确失败。有正文但结束原因为 length 时返回部分正文、truncated=true 和警告，不计为完整成功；对于上游明确返回且型号正确的已完成响应，失败记录也保留实际上报的 Token，用量未知或货币计价未报告时保留未知值。服务不输出推理原文，不重发超时、不完整流或未知计费结果。上游返回非流式 JSON 时解析该同一个响应；若特定渠道不兼容，可由部署者在自己的私有配置中设置 `TACKLEKEY_CLAUDE_STREAM=false`，后续文本调用恢复非流式（同样无本地固定推理时限）。Siri、cross_check、媒体和管理端短测试同样不施加本地固定推理截止，保留原有非流式策略与输出预算。目录、额度、计费与媒体 Token 检查仍保留有限预检时间。上游供应商、ChatGPT/MCP 客户端、iOS/Siri 或 Cloudflare 平台自身的超时、连接关闭及其他限额仍然有效；服务不保证无限等待或上游成功。参考 [TackleKey API](https://tacklekey.com/examples/curl)、[流式 Chat Completions 协议](https://developers.openai.com/api/reference/resources/chat/subresources/completions/streaming-events)。
+在部署者明确设置 `SOLAR_LOCAL_QUOTAS=off` 后，普通的已授权文本、媒体、Siri、MCP 和交叉验证请求不再使用原有统一 1024 Token 或按渠道 4096/8192/12288 Token 的人为输出预算。具体模型的已公布输出容量优先；Claude 四款均采用 128,000 Token，Gemini 3.5 Flash Lite 采用 65,536 Token；硅基流动 Kimi 按其官方模型上下文容量预留输入/推理/系统空间，其他已证实的模型最大输出遵循开发商规格。渠道上限未公布时不发送人为输出上限，由提供商决定。不为不支持的模型强制设置推理参数；在原生模式中不强行关闭支持思考的模型。旧的 TackleKey Claude 每型号环境变量在 quota-off 原生模式不再限制输出；启用本地保护的部署仍保留旧默认与显式配置。官方渠道实际接受的参数以服务端为准；不会在拒绝或未知计费后盲目重发。
 
-部署者如已独立确认对应 TackleKey 渠道允许更大的输出窗口，可仅在自己的 Worker 变量或本地环境中按型号设置 `TACKLEKEY_CLAUDE_SONNET_56_MAX_TOKENS`、`TACKLEKEY_CLAUDE_OPUS_56_MAX_TOKENS`、`TACKLEKEY_CLAUDE_FABLE_52_MAX_TOKENS` 或 `TACKLEKEY_CLAUDE_HAIKU_55_MAX_TOKENS`。默认 Sonnet 8192、Opus/Fable 12288、Haiku 4096；仅普通 TackleKey Claude 文本可扩展至本地软件接受的 32768，Siri、媒体、交叉验证、测试及其他供应商不会受影响。软件接受范围**不是上游承诺**；上下文容量不等于最大输出。未配置、非法数字或超出范围会保留原值。调整可能增大实际消费，不建议未经确认直接设为最大值；保持一次请求，无正文不再补发。无新增 MCP 参数。
+内部明确授权的小型健康检查仍使用 8/128 Token（已有视觉/特殊短验使用专用测试值），避免为探测无意产生高额费用；不影响实际正常任务。上游目录、零价、计费、防重试、请求取消、官方额度与日志隐私保护不变。响应仅使用真正正文，结构化的 reasoning_content 等不返回、不记录；硅基流动原生模式下 length 结束视为未完成，避免错误返回未标记的推理草稿。真正断开的流和超过资源安全界限的响应明确报错，不静默截断、不重试；已确认计费的实际 Token 仍保留。没有本地固定推理等待时限，但平台、上游及客户端的真实限制仍存在。Claude 原生模式默认使用流式，兼容同一请求返回 JSON；TackleKey 私有部署仍可用既有 `TACKLEKEY_CLAUDE_STREAM=false` 关闭流式。上游可能提前拒绝不支持的长请求，不保证所有聚合通道都接受开发商最大容量。
+
+规格依据：[硅基流动 Chat Completions](https://docs.siliconflow.cn/docs/api/chat-completions-post)、[硅基流动模型问题排查](https://docs.siliconflow.cn/docs/userguide/faqs/misc)、[Anthropic 思考与输出规格](https://platform.claude.com/docs/en/build-with-claude/thinking/reference/configuration)、[DeepSeek Chat Completions](https://api-docs.deepseek.com/api/create-chat-completion/)、[LongCat Chat API](https://longcat.chat/platform/docs/api/chat.html)、[GLM-5.3-Flash](https://docs.bigmodel.cn/cn/guide/models/vlm/glm-5.3-flash)、[Qwen3.8-27B](https://help.aliyun.com/en/model-studio/qwen3-8-27b)。
+
+
+### 长上下文、跨模型与媒体
+
+- `ask_model` 的文本输入不再限制为 12,000 字符。默认文本传输防护为 2,000,000 UTF-16 代码单元 / 8 MiB，部署者可按实际宿主内存调整；不等同于每个模型都拥有该上下文。上游不支持时明确返回错误，不截断原文、重放付费请求或自动续费。
+- `cross_check` 仍默认优先两个不同 API 供应商。如果使用者明确授权多路推理，可用 `targets` 指定多个不同已启用 model route（同一供应商的不同模型也可用），或设置 `max_models` 申请更多，执行以有界并发分批进行。重复模型及未启用线路不发起调用。
+- 支持媒体的客户端可提交 `ask_model({model:"...",prompt:"...",media:{mime_type:"image/png",data:"<BASE64>"},allow_media:true})`。仅发送使用者明确授权的非敏感附件；支持格式以模型状态所示能力及上游实际返回为准。旧客户端如缓存旧工具参数，需要刷新工具列表；现有文本调用无需更改。硅基流动官方文档确认的图片路线可显式选择、不会自动选中；账号实际能力仍需验证。详见 [硅基流动媒体能力](SILICONFLOW_MEDIA.md)。
+- 媒体默认解码 8 MiB，图像最大边长 4096 像素且总像素不超过约 16M；可配置的安全传输边界仍受 Cloudflare Workers 128 MiB 内存及提供商更小限制约束，文本和媒体合并请求最大 20 MiB。不能承诺所有模型均能处理大文件，不发送个人、秘密或 API 密钥。

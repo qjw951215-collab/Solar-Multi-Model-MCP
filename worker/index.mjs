@@ -47,16 +47,13 @@ const apiHandler={async fetch(req,env,ctx){
  const method=req.method;
  if(method!=='POST')return respond('POST required',405,{Allow:'POST'});
  if(!req.headers.get('Content-Type')?.startsWith('application/json'))return respond('JSON required',415);
- // Bound payload before cloned JSON parsing in the monitor.
- if(Number(req.headers.get('Content-Length')||'0')>65000)return respond('Too large',413);
- const reader=req.body?.getReader();if(!reader)return respond('Missing body',400);let total=0;const chunks=[];for(;;){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>65000){await reader.cancel();return respond('Too large',413)}chunks.push(value)}
- const bytes=new Uint8Array(total);let off=0;for(const c of chunks){bytes.set(c,off);off+=c.byteLength}
+ // Authenticated requests are bounded and parsed exactly once by monitoredMcp.
  const state=await loadProviderSettings(env);
  // OAuth registration name is cosmetic, never an identity/security claim.
  let family="other";
  try{const registered=await env.OAUTH_PROVIDER.lookupClient(ctx.auth.clientId);family=clientFamily(registered?.clientName)}catch{}
  if(family==="other")family=clientFamily(req.headers.get("User-Agent"));
- return monitoredMcp(withOwner(new Request(req.url,{method:'POST',body:bytes,headers:req.headers,signal:req.signal})),state.env,fetch,undefined,family,p=>ctx.waitUntil(p));
+ return monitoredMcp(withOwner(req),state.env,fetch,undefined,family,p=>ctx.waitUntil(p));
 }};
 async function siri(req,env,ctx,dialogue=false){
  const result=await siriApi(req,env,{dialogue,load:async e=>(await loadProviderSettings(e)).env,defer:p=>ctx.waitUntil(p)});
@@ -123,7 +120,7 @@ const defaultHandler={async fetch(req,env,ctx){
   try{
    const reader=req.body?.getReader();if(!reader)return respond('Missing body',400);
    let total=0,text='';const decoder=new TextDecoder();
-   for(;;){const {value,done}=await reader.read();if(done)break;total+=value.byteLength;if(total>(['/api/official-quotas','/api/app-release'].includes(path)?8192:2048)){await reader.cancel();return respond('Too large',413)}text+=decoder.decode(value,{stream:true})}
+   for(;;){const {value,done}=await reader.read();if(done)break;total+=value.byteLength;if(total>(['/api/official-quotas','/api/app-release','/api/siri-settings'].includes(path)?8192:2048)){await reader.cancel();return respond('Too large',413)}text+=decoder.decode(value,{stream:true})}
    const payload=JSON.parse(text+decoder.decode());
    const result=path==="/api/failure-reset"?await resetMonitorFailures(withOwner(new Request(req.url)),env,payload):await (path==="/api/routes"?updateRoutePreference:path==="/api/budgets"?updateRouteBudget:path==="/api/siri-settings"?updateSiriPreference:path==="/api/dialogue-settings"?updateDialoguePreference:path==="/api/app-release"?updateAppRelease:path==="/api/sf-balance"?recordSFBalance:path==="/api/official-quotas"?recordOfficialQuotaSnapshot:updatePanelPreference)(["/api/siri-settings","/api/dialogue-settings"].includes(path)?(await loadProviderSettings(env)).env:env,payload);
    return respond(JSON.stringify(result),result.ok?200:result.reason==='storage_unavailable'?503:400,{'Content-Type':'application/json'});
