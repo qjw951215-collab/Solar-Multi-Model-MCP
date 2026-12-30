@@ -1,6 +1,6 @@
 <div align="center">
 
-# SolarOS 1.8
+# SolarOS 1.9
 
 **一个属于你的 AI 多模型调度中心**
 
@@ -62,7 +62,7 @@ SolarOS 是标准 MCP 服务，不是新的聊天模型。**下面是连接 MCP 
 | **真实额度** | **语音与媒体** |
 | 官方余额快照与本地计量分开，免费额度重置倒计时清晰可见。 | Siri 自适应问答、经授权的图片/PDF/短媒体分析。 |
 | **跨设备控制台** | **自主掌控数据** |
-| SolarOS 1.8 潮光剧场设计，适配桌面与手机，自动跟随深色/浅色；iPhone Safari 可由系统 Face ID 解锁密码自动填充。 | 自托管、独立身份验证，不记录提问、回答或明文 API Key；上游模型供应商另有数据处理政策。 |
+| SolarOS 1.9 潮光剧场设计，适配桌面与手机，自动跟随深色/浅色；iPhone Safari 可由系统 Face ID 解锁密码自动填充。 | 自托管、独立身份验证，不记录提问、回答或明文 API Key；上游模型供应商另有数据处理政策。 |
 
 基础注册表包含 **57 条固定路线**；三家聚合付费迁移方案覆盖 **43 条路线**，其中硅基流动 9、TackleKey 21、AIHubMix 13。实际可用性以账号、配置及测试结果为准；并非所有模型均免费或已启用。
 
@@ -115,7 +115,7 @@ SolarOS 是标准 MCP 服务，不是新的聊天模型。**下面是连接 MCP 
 | [Siri 快捷指令](docs/SIRI.md) | [统一视觉规范](docs/SOLAR-UI-V1.md) |
 | [AI 辅助部署提示词](docs/AI-PROMPTS.md) | [安全政策](SECURITY.md) |
 
-**当前源码版本 SolarOS 1.8 / 1.8.0**。升级时保留原域名、访问口令、加密密钥、数据库与 API 设置，只应用缺失迁移。[版本变更](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/commits/main/) · [MIT License](LICENSE)
+**当前源码版本 SolarOS 1.9 / 1.9.0**。升级时保留原域名、访问口令、加密密钥、数据库与 API 设置，只应用缺失迁移。[版本变更](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/commits/main/) · [MIT License](LICENSE)
 
 开发者验证：`npm ci`、`npm run build`、`npm test`、`npm run test:worker`。CI 使用模拟请求，不消耗真实模型余额；模拟通过不是线上推理可用性的保证。
 
@@ -138,7 +138,7 @@ SolarOS 的源码与核心功能始终开放。如果它为你节省了时间、
 
 ## English
 
-**SolarOS 1.8** is a self-hosted BYOK MCP gateway, with 57 model routes in its base registry and an optional 43-route paid consolidation profile. Deploy your own Cloudflare Worker or local Node/Docker instance; use your own API accounts and credentials. The dashboard supports real call telemetry, model routing, balances and optional Siri shortcuts. No shared endpoint, automatic top-ups or paid inference by default.
+**SolarOS 1.9** is a self-hosted BYOK MCP gateway, with 57 model routes in its base registry and an optional 43-route paid consolidation profile. Deploy your own Cloudflare Worker or local Node/Docker instance; use your own API accounts and credentials. The dashboard supports real call telemetry, model routing, balances and optional Siri shortcuts. No shared endpoint, automatic top-ups or paid inference by default.
 
 Deploy with Cloudflare without an AI subscription. Connecting an AI client may require separate plan permissions; protocol compatibility is not an end-to-end test result.
 

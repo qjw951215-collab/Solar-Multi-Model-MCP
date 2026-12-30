@@ -47,4 +47,4 @@ English: Deploy your own Cloudflare Worker and configure your own keys at /setup
 
 ### TackleKey 长文本与超时
 
-普通已授权的 Claude 文本请求默认使用同一个 OpenAI 兼容流式请求，最长等待 90 秒；输出 Token 上限保持不变，只有完整正文与上游实际返回的用量才进入结果。服务不输出推理原文，不重发超时、不完整流或未知计费结果。上游返回非流式 JSON 时解析该同一个响应；若特定渠道不兼容，可由部署者在自己的私有配置中设置 `TACKLEKEY_CLAUDE_STREAM=false`，后续文本调用恢复非流式（仍有 90 秒上限）。Siri、cross_check、媒体和后台短测试保留原有较短截止与非流式策略。ChatGPT/MCP 客户端或上游可能自行截断长请求；延长服务器等待时间不保证对方通道成功。参考 [TackleKey API](https://tacklekey.com/examples/curl)、[流式 Chat Completions 协议](https://developers.openai.com/api/reference/resources/chat/subresources/completions/streaming-events)。
+普通已授权的 Claude 文本请求默认使用同一个 OpenAI 兼容流式请求，总等待上限 300 秒（含连接、上游推理与流接收；不额外用短空闲时限误断正常长推理）；输出 Token 上限保持不变，只有完整正文与上游实际返回的用量才进入结果。服务不输出推理原文，不重发超时、不完整流或未知计费结果。上游返回非流式 JSON 时解析该同一个响应；若特定渠道不兼容，可由部署者在自己的私有配置中设置 `TACKLEKEY_CLAUDE_STREAM=false`，后续文本调用恢复非流式（仍有 300 秒上限）。Siri、cross_check、媒体和后台短测试保留原有较短截止与非流式策略。ChatGPT/MCP 客户端或上游可能自行截断长请求；延长服务器等待时间不保证对方通道成功。参考 [TackleKey API](https://tacklekey.com/examples/curl)、[流式 Chat Completions 协议](https://developers.openai.com/api/reference/resources/chat/subresources/completions/streaming-events)。
