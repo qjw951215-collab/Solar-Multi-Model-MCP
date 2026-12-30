@@ -222,12 +222,25 @@ using Half=Ort::Float16_t;
 template<class T>void append(std::vector<T>&o,const std::vector<T>&x){o.insert(o.end(),x.begin(),x.end());}
 void addHalf(std::vector<Half>&o,const float* p,size_t n){for(size_t i=0;i<n;++i)o.emplace_back(p[i]);}
 void finite(const std::vector<float>&s){for(float v:s)if(!std::isfinite(v))fail(kRuntime);}
-std::vector<float> synth(const std::string&dir,const std::string&text,Cancel cancel,int32_t threads,int32_t flowSteps){
+struct Clause {
+    std::vector<int64_t> target,speech;
+    std::vector<float> textEmb,mu,spks,cond,mask,x;
+    int64_t F=0,T=0;
+    // A separate generator and distribution per clause; no shared autoregressive
+    // cache, sampling state or acoustic tensors. Gaussian distribution state
+    // persists across the flow/vocoder phases exactly as in the single path.
+    std::mt19937 gen{std::random_device{}()};
+    std::normal_distribution<float> gaussian{0,1};
+};
+std::vector<std::vector<float>> synthMany(const std::string&dir,const std::vector<std::string>&texts,Cancel cancel,int32_t threads,int32_t flowSteps){
+    if(texts.empty()||texts.size()>2)fail(kUnsupported);
     ProfileSpan total("native_total");
     auto path=[&](const char*f){return dir+"/"+f;};
     cancel.check();
     Tokenizer tokenizer(path("tokenizer/multilingual.tiktoken"));
-    auto target=tokenizer.encode(text);
+    std::vector<Clause> clauses;
+    clauses.reserve(texts.size());
+    for(const auto& text:texts){cancel.check();clauses.emplace_back();clauses.back().target=tokenizer.encode(text);}
     std::string voice=file(path("voices/female_zh.json"),262144);
     auto prompt=integs(voice,"prompt_speech_token",2000,EOS-1);
     auto ptext=integs(voice,"prompt_text",2000,60000);
@@ -239,21 +252,27 @@ std::vector<float> synth(const std::string&dir,const std::string&text,Cancel can
     auto feat=bin<Half>(path("voices/female_zh.feat.f16"),MEL*P);
     auto sos=bin<float>(path("sos_task.f32"),2*D);
     auto emb=bin<Half>(path("speech_embedding.f16"),EOS*D);
-    Runtime rt(threads);std::vector<float> textEmb;
+    Runtime rt(threads);
     {
         ProfileSpan phaseTimer("text_encoder_total");cancel.check();auto model=rt.load(path("text_encoder.onnx"));
+        for(auto& clause:clauses){
+            cancel.check();auto& target=clause.target;auto& textEmb=clause.textEmb;
         auto tokens=ptext;append(tokens,target);
         std::vector<Ort::Value> in;in.emplace_back(rt.tensor(tokens,{1,static_cast<int64_t>(tokens.size())}));
         auto out=rt.run(model,{"text"},in,{"text_emb"});
         textEmb=rt.result<float>(out[0],tokens.size()*D);finite(textEmb);
+        }
     }
-    std::vector<int64_t> speech;
-    std::mt19937 gen(std::random_device{}());
     {
         ProfileSpan phaseTimer("llm_total");cancel.check();
-        const size_t estimatedKV=prompt.size()+ptext.size()+target.size()+4+std::min(kMaxSpeechTokens,target.size()*30);
-        const bool shortLLMArena=threads>=3 && estimatedKV<=900;
+        bool shortLLMArena=threads>=3;
+        for(const auto& clause:clauses){
+            const size_t estimatedKV=prompt.size()+ptext.size()+clause.target.size()+4+std::min(kMaxSpeechTokens,clause.target.size()*30);
+            shortLLMArena=shortLLMArena && estimatedKV<=900;
+        }
         auto llm=rt.load(path("llm_step.onnx"),false,shortLLMArena);
+        for(auto& clause:clauses){
+            cancel.check();auto& target=clause.target;auto& textEmb=clause.textEmb;auto& speech=clause.speech;auto& gen=clause.gen;
         std::vector<std::string> nameStorage,outputStorage;
         nameStorage.reserve(1+LAYERS*2);outputStorage.reserve(1+LAYERS*2);
         nameStorage.push_back("xs");outputStorage.push_back("logp");
@@ -303,27 +322,40 @@ std::vector<float> synth(const std::string&dir,const std::string&text,Cancel can
             logp=run(row);
         }
         if(!ended||speech.empty())fail(kRuntime);
+            textEmb.clear();textEmb.shrink_to_fit();
+        }
     }
-    emb.clear();emb.shrink_to_fit();textEmb.clear();textEmb.shrink_to_fit();
-    const int64_t F=static_cast<int64_t>(speech.size())*SR/(50*256), T=P+F;
-    if(F<=0||T>4096)fail(kRuntime);
-    std::vector<float> mu(2*MEL*T),spks(2*MEL),cond(2*MEL*T),mask(2*T,1);
+    emb.clear();emb.shrink_to_fit();
     {
         ProfileSpan phaseTimer("flow_encoder_total");cancel.check();auto model=rt.load(path("flow_encoder.onnx"));
+        for(auto& clause:clauses){
+            cancel.check();auto& speech=clause.speech;auto& T=clause.T;auto& F=clause.F;
+            F=static_cast<int64_t>(speech.size())*SR/(50*256); T=P+F;
+            if(F<=0||T>4096)fail(kRuntime);
+            auto& mu=clause.mu;auto& spks=clause.spks;auto& cond=clause.cond;auto& mask=clause.mask;
+            mu.resize(2*MEL*T);spks.resize(2*MEL);cond.resize(2*MEL*T);mask.resize(2*T,1);
         auto all=prompt;append(all,speech);std::vector<float> frame(static_cast<size_t>(T));
         std::vector<Ort::Value>in;
         in.emplace_back(rt.tensor(all,{1,static_cast<int64_t>(all.size())}));in.emplace_back(rt.tensor(voiceEmb,{1,192}));in.emplace_back(rt.tensor(frame,{T}));
         auto out=rt.run(model,{"token","embedding","frame_ref"},in,{"mu","spks"});
         auto m=rt.result<float>(out[0],MEL*T);auto s=rt.result<float>(out[1],MEL);
         finite(m);finite(s);std::copy(m.begin(),m.end(),mu.begin());std::copy(s.begin(),s.end(),spks.begin());
+            for(int64_t c=0;c<MEL;++c)for(int64_t p=0;p<P;++p)cond[c*T+p]=feat[c*P+p].ToFloat();
+            finite(cond);
+        }
     }
-    for(int64_t c=0;c<MEL;++c)for(int64_t p=0;p<P;++p)cond[c*T+p]=feat[c*P+p].ToFloat();
-    finite(cond);
-    std::normal_distribution<float> gaussian(0,1);
-    std::vector<float>x(MEL*T),xx(2*MEL*T);
-    for(auto&v:x)v=gaussian(gen);
     {
-        ProfileSpan phaseTimer("flow_estimator_total");cancel.check();auto model=rt.load(path("flow_estimator.onnx"),T<=1200);
+        ProfileSpan phaseTimer("flow_estimator_total");cancel.check();
+        // Fixed-shape pattern caching is safe when every sequential clause has
+        // the same bounded shape. Differing shapes use the conservative path.
+        const bool fixed=clauses.front().T<=1200 && std::all_of(clauses.begin(),clauses.end(),[&](const Clause& c){return c.T==clauses.front().T;});
+        auto model=rt.load(path("flow_estimator.onnx"),fixed);
+        for(auto& clause:clauses){
+            cancel.check();const int64_t T=clause.T;
+            auto& mu=clause.mu;auto& spks=clause.spks;auto& cond=clause.cond;auto& mask=clause.mask;
+            auto& gen=clause.gen;auto& gaussian=clause.gaussian;auto& x=clause.x;
+            x.resize(MEL*T);std::vector<float> xx(2*MEL*T);
+            for(auto&v:x)v=gaussian(gen);
         const int steps=flowSteps == 5 ? 5 : 10;constexpr float pi=3.1415926535897932f;
         for(int i=0;i<steps;++i){
             cancel.check();float t=1-std::cos((static_cast<float>(i)/steps)*(pi/2));
@@ -338,12 +370,22 @@ std::vector<float> synth(const std::string&dir,const std::string&text,Cancel can
             for(size_t j=0;j<x.size();++j)x[j]+=dt*(1.7f*d[j]-.7f*d[x.size()+j]);
             finite(x);
         }
+            // Release acoustics that the vocoder does not need before the
+            // next clause. Only one graph/session is resident at any time.
+            for(auto* v:{&mu,&spks,&cond,&mask}){v->clear();v->shrink_to_fit();}
+        }
     }
+    std::vector<std::vector<float>> waves;waves.reserve(clauses.size());
+    {
+        ProfileSpan phaseTimer("vocoder_total");cancel.check();auto model=rt.load(path("hift.onnx"));
+        for(auto& clause:clauses){
+            cancel.check();const int64_t F=clause.F,T=clause.T;
+            auto& x=clause.x;auto& gen=clause.gen;auto& gaussian=clause.gaussian;
     std::vector<float> mel(MEL*F),phase(9),noise(256*F);
     for(int64_t c=0;c<MEL;++c)std::copy(x.begin()+c*T+P,x.begin()+(c+1)*T,mel.begin()+c*F);
     std::uniform_real_distribution<float> uniform(-3.14159265f,3.14159265f);
     for(auto&v:phase)v=uniform(gen);for(auto&v:noise)v=gaussian(gen);
-    ProfileSpan phaseTimer("vocoder_total");cancel.check();auto model=rt.load(path("hift.onnx"));
+    cancel.check();
     std::vector<Ort::Value>in;
     in.emplace_back(rt.tensor(mel,{1,MEL,F}));in.emplace_back(rt.tensor(phase,{1,9,1}));in.emplace_back(rt.tensor(noise,{1,1,256*F}));
     auto out=rt.run(model,{"mel","phase","noise"},in,{"wav"});
@@ -352,7 +394,16 @@ std::vector<float> synth(const std::string&dir,const std::string&text,Cancel can
     auto wav=rt.result<float>(out[0],n);finite(wav);
     float peak=0;for(auto& v:wav){peak=std::max(peak,std::abs(v));v=std::clamp(v,-1.f,1.f);}
     if(peak<.001f)fail(kRuntime);
-    cancel.check();return wav;
+
+            cancel.check();waves.emplace_back(std::move(wav));
+            x.clear();x.shrink_to_fit();
+        }
+    }
+    cancel.check();return waves;
+}
+std::vector<float> synth(const std::string&dir,const std::string&text,Cancel cancel,int32_t threads,int32_t flowSteps){
+    auto waves=synthMany(dir,{text},cancel,threads,flowSteps);
+    return std::move(waves.front());
 }
 }
 extern "C" int32_t solar_breeze_synthesize_with_options(const char* d,const char* t,int32_t threads,int32_t flowSteps,SolarBreezeCancellation callback,void* context,SolarBreezeAudio*out){
@@ -364,6 +415,29 @@ extern "C" int32_t solar_breeze_synthesize_with_options(const char* d,const char
         auto wav=synth(d,std::string(t,len),cancel,threads,flowSteps);
         cancel.check();auto* p=static_cast<float*>(std::malloc(wav.size()*sizeof(float)));if(!p)return kRuntime;
         std::copy(wav.begin(),wav.end(),p);*out={p,wav.size(),SR};return 0;
+    }catch(const Failure& f){return f.code;}catch(...){return kRuntime;}
+}
+extern "C" int32_t solar_breeze_synthesize_group(const char* d,const char* first,const char* second,int32_t threads,int32_t flowSteps,SolarBreezeCancellation callback,void* context,SolarBreezeAudio* firstOut,SolarBreezeAudio* secondOut){
+    if(!firstOut||!secondOut||firstOut==secondOut)return kData;
+    *firstOut={nullptr,0,0};*secondOut={nullptr,0,0};
+    if(!d||!first||!second)return kData;
+    try{
+        Cancel cancel{callback,context};cancel.check();
+        std::vector<std::string> texts;
+        for(const char* t:{first,second}){
+            const size_t len=strnlen(t,kMaxInputBytes+1);
+            if(!len||len>kMaxInputBytes)return kUnsupported;
+            texts.emplace_back(t,len);
+        }
+        auto waves=synthMany(d,texts,cancel,threads,flowSteps);
+        cancel.check();
+        auto* a=static_cast<float*>(std::malloc(waves[0].size()*sizeof(float)));
+        auto* b=static_cast<float*>(std::malloc(waves[1].size()*sizeof(float)));
+        if(!a||!b){std::free(a);std::free(b);return kRuntime;}
+        std::copy(waves[0].begin(),waves[0].end(),a);
+        std::copy(waves[1].begin(),waves[1].end(),b);
+        if(callback&&callback(context)){std::free(a);std::free(b);return kCancelled;}
+        *firstOut={a,waves[0].size(),SR};*secondOut={b,waves[1].size(),SR};return 0;
     }catch(const Failure& f){return f.code;}catch(...){return kRuntime;}
 }
 extern "C" int32_t solar_breeze_synthesize_with_threads(const char*d,const char*t,int32_t threads,SolarBreezeCancellation callback,void*context,SolarBreezeAudio*out){

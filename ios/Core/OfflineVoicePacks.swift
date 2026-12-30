@@ -53,6 +53,16 @@ enum VoicePackError:LocalizedError{
  }
 }
 enum VoicePackPolicy{
+ // Group only the tail on a roomy, unconstrained device. Never group the first
+ // clause, which has its own real PCM timing. Each group remains in source order.
+ static func canGroupTaiwan(activeCores:Int,memoryBytes:UInt64,constrained:Bool)->Bool{
+  !constrained && activeCores>=3 && memoryBytes>=6_000_000_000
+ }
+ static func synthesisGroup(start:Int,count:Int,canGroup:Bool)->Range<Int>{
+  guard start>=0,start<count else{return max(0,count)..<max(0,count)}
+  let size=canGroup && start>0 ? 2:1
+  return start..<min(count,start+size)
+ }
  // Use available CPU cores without oversubscribing, up to four threads.
  // Keep the existing conservative two-thread ceiling for hot, low-power,
  // or low-memory devices. Three-core systems should not be forced to two.

@@ -20,6 +20,11 @@ int32_t solar_breeze_synthesize_with_threads(const char *model_directory, const 
 /* flow_steps=5 only for explicit speed preference; otherwise use ten. */
 int32_t solar_breeze_synthesize_with_options(const char *model_directory, const char *utf8_text,
     int32_t threads, int32_t flow_steps, SolarBreezeCancellation cancellation, void *context, SolarBreezeAudio *out);
+/* Synthesize two independent clauses in order, reusing one graph per phase.
+   Both outputs are initialized empty and owned by the caller only on success. */
+int32_t solar_breeze_synthesize_group(const char *model_directory, const char *first_text, const char *second_text,
+    int32_t threads, int32_t flow_steps, SolarBreezeCancellation cancellation, void *context,
+    SolarBreezeAudio *first_out, SolarBreezeAudio *second_out);
 void solar_breeze_free(float *samples);
 #ifdef __cplusplus
 }

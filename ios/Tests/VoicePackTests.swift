@@ -56,6 +56,20 @@ final class VoicePackTests:XCTestCase{
   let separate=VoicePackPolicy.continuousChunks("你好\n這是另一段",pack:.taiwan)
   XCTAssertEqual(separate.count,2,"Do not merge paragraph pauses.")
  }
+ func testTailSynthesisGroupsKeepFirstStandaloneAndOrder(){
+  XCTAssertTrue(VoicePackPolicy.canGroupTaiwan(activeCores:4,memoryBytes:8_000_000_000,constrained:false))
+  XCTAssertFalse(VoicePackPolicy.canGroupTaiwan(activeCores:4,memoryBytes:4_000_000_000,constrained:false))
+  XCTAssertFalse(VoicePackPolicy.canGroupTaiwan(activeCores:4,memoryBytes:8_000_000_000,constrained:true))
+  var order:[Int]=[],groups:[Range<Int>]=[],start=0
+  while start<6{
+   let group=VoicePackPolicy.synthesisGroup(start:start,count:6,canGroup:true)
+   groups.append(group);order.append(contentsOf:group);start=group.upperBound
+  }
+  XCTAssertEqual(groups,[0..<1,1..<3,3..<5,5..<6])
+  XCTAssertEqual(order,Array(0..<6))
+  XCTAssertEqual(VoicePackPolicy.synthesisGroup(start:1,count:6,canGroup:false),1..<2)
+  XCTAssertTrue(VoicePackPolicy.synthesisGroup(start:6,count:6,canGroup:true).isEmpty)
+ }
  func testContinuousPCMEncodesOneWaveWithOnlyNaturalSilence()throws{
   var accumulator=try ContinuousOfflinePCM(sampleRate:8000,byteLimit:64)
   let a=Data([1,0,2,0]),b=Data([3,0,4,0])

@@ -225,7 +225,7 @@ struct VoiceChoice:Identifiable,Equatable{
     }
     private func runOffline(_ pack:OfflineVoicePack,parts:[SpeechSegment],locale:String,id:UUID,runID:UUID,fast:Bool,started:Double)async{
         var kokoro:KokoroVoiceEngine?
-        var pending:Task<OfflineAudioBuffer,Error>?
+        var pending:Task<[OfflineAudioBuffer],Error>?
         var beganPlayback=false
         do{
             let spec=pack.manifest
@@ -234,26 +234,34 @@ struct VoiceChoice:Identifiable,Equatable{
             if pack == .mandarin{kokoro=KokoroVoiceEngine(directory:dir)}
             let threads=OfflineSynthesis.preferredThreads()
             var continuous=try ContinuousOfflinePCM(sampleRate:Int(pack.sampleRate))
-            // Native fragments are generated sequentially but playback starts
-            // only when the whole waveform is ready. No buffering gaps.
-            for index in parts.indices{
+            // First fragment always runs alone: its PCM timing is measured
+            // independently. Subsequent Taiwan clauses share only one loaded
+            // graph per inference phase, at most two clauses at a time.
+            var index=0
+            while index<parts.count{
                 try Task.checkCancellation()
                 guard generation==runID else{throw CancellationError()}
                 isPreparingOffline=true
                 offlinePhase="正在完整合成语音（\(index+1)/\(parts.count)）…"
-                let task=OfflineSynthesis.buffer(pack:pack,directory:dir,text:parts[index].text,kokoro:kokoro,threads:threads,fast:fast)
+                let group=VoicePackPolicy.synthesisGroup(start:index,count:parts.count,canGroup:pack == .taiwan && OfflineSynthesis.canGroupTaiwan())
+                let task=OfflineSynthesis.buffers(pack:pack,directory:dir,texts:group.map{parts[$0].text},kokoro:kokoro,threads:threads,fast:fast)
                 pending=task
                 let rendered=try await withTaskCancellationHandler(operation:{try await task.value},onCancel:{task.cancel()})
                 pending=nil
                 try Task.checkCancellation()
                 guard generation==runID else{throw CancellationError()}
-                try continuous.append(rendered.pcm,frames:rendered.frames,pauseAfter:index+1<parts.count ? parts[index].pauseAfter:0)
-                #if DEBUG
-                if index==0{
-                    debugVoiceSamples=rendered.frames;debugVoicePack=pack.rawValue
-                    debugVoiceFirstPCMSeconds=ProcessInfo.processInfo.systemUptime-started
+                guard rendered.count==group.count else{throw VoicePackError.engine}
+                for (position,buffer) in zip(group,rendered){
+                    try Task.checkCancellation()
+                    try continuous.append(buffer.pcm,frames:buffer.frames,pauseAfter:position+1<parts.count ? parts[position].pauseAfter:0)
+                    #if DEBUG
+                    if position==0{
+                        debugVoiceSamples=buffer.frames;debugVoicePack=pack.rawValue
+                        debugVoiceFirstPCMSeconds=ProcessInfo.processInfo.systemUptime-started
+                    }
+                    #endif
                 }
-                #endif
+                index=group.upperBound
             }
             if let engine=kokoro{await engine.close();kokoro=nil}
             try Task.checkCancellation()
