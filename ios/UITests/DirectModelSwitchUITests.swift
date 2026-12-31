@@ -28,9 +28,13 @@ final class DirectModelSwitchUITests:XCTestCase {
         let switchTo=app.buttons["solar.direct.quick.apply"]
         bringIntoView(switchTo,app);switchTo.tap()
 
-        let current=app.buttons["solar.chat.connection"]
-        XCTAssertTrue(current.waitForExistence(timeout:5))
-        XCTAssertTrue(current.label.contains("模拟供应商 B") && current.label.contains("mock-b-next"))
+        let closed=app.navigationBars["切换 API 模型"].waitForNonExistence(timeout:12)
+        if !closed{print("MODEL_SWITCH_FAILURE",app.debugDescription)}
+        XCTAssertTrue(closed,"The picker must close after saving a model.")
+        let current=app.descendants(matching:.any).matching(identifier:"solar.chat.connection").firstMatch
+        XCTAssertTrue(current.waitForExistence(timeout:10))
+        let selectedLabel=NSPredicate(format:"label CONTAINS %@ AND label CONTAINS %@","模拟供应商 B","mock-b-next")
+        XCTAssertEqual(XCTWaiter.wait(for:[XCTNSPredicateExpectation(predicate:selectedLabel,object:current)],timeout:8),.completed)
         // A different profile/model starts a fresh chat, keeping old content
         // in local history. This fixture never reads Keychain or sends network.
         XCTAssertTrue(app.staticTexts["今天想聊什么？"].waitForExistence(timeout:5))

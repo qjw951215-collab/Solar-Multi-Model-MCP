@@ -216,7 +216,8 @@ struct DirectAPIModelSwitchView:View {
         run{
             let selected=try await worker.activate(id,choice:choice)
             model.applyQuickDirectSelection(selected)
-            dismiss()
+            // Dismiss the exact root sheet, even after switching the conversation ID.
+            model.showDirectModelSwitch=false
         }
     }
     private func authenticate()async throws{

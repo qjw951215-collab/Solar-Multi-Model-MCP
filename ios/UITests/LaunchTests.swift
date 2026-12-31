@@ -43,9 +43,10 @@ final class LaunchTests:XCTestCase {
         if !save.isHittable{app.swipeUp()}
         save.tap()
         XCTAssertTrue(app.staticTexts["solar.connection.error"].waitForExistence(timeout:5))
-        let manual=app.switches["solar.connection.manual"]
+        let manual=app.buttons["solar.connection.manual"]
         if !manual.isHittable{app.swipeDown()}
         XCTAssertTrue(manual.waitForExistence(timeout:5));manual.tap()
+        XCTAssertTrue(app.secureTextFields["solar.connection.code"].waitForNonExistence(timeout:6),"Manual entry must replace the code field.")
         let endpoint=app.textFields["solar.connection.endpoint"],token=app.secureTextFields["solar.connection.token"]
         if !endpoint.isHittable{app.swipeUp()}
         XCTAssertTrue(endpoint.waitForExistence(timeout:5));XCTAssertTrue(token.exists)
@@ -175,7 +176,7 @@ final class LaunchTests:XCTestCase {
             XCTAssertTrue(connection.waitForExistence(timeout:5));connection.tap()
             XCTAssertTrue(app.navigationBars["连接设置"].waitForExistence(timeout:5))
             XCTAssertTrue(app.secureTextFields["solar.connection.code"].exists)
-            XCTAssertTrue(app.switches["solar.connection.manual"].exists)
+            XCTAssertTrue(app.buttons["solar.connection.manual"].exists)
             capture("Solar-Connection-"+style,app)
             app.buttons["取消"].tap()
             app.buttons["新对话"].tap()

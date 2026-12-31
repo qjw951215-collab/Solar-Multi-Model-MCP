@@ -9,6 +9,8 @@ struct ConnectionSetupView:View {
     @State private var token=""
     @State private var code=""
     @State private var manual=false
+    private enum Field:Hashable {case code,endpoint,token}
+    @FocusState private var focused:Field?
     @State private var busy=false
     @State private var failure:String?
     var body:some View {
@@ -28,24 +30,28 @@ struct ConnectionSetupView:View {
                     }
                 } footer:{Text("两种连接均支持 Siri「问问星语」。MCP 模型由控制台管理；API 模型在本机切换。切换时开始新对话，保留未发送文字但移除附件。")}
                 Section {
+                    if !manual {
                     SecureField("粘贴 XT 专用连接码",text:$code)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                         .accessibilityLabel("XT 专用连接码").accessibilityIdentifier("solar.connection.code")
-                        .disabled(manual)
-                    if !manual, let decoded=try? XTConnectionCode.decode(code) {
+                        .focused($focused,equals:.code)
+                    if let decoded=try? XTConnectionCode.decode(code) {
                         LabeledContent("连接服务器",value:decoded.endpoint.host ?? "")
                             .accessibilityIdentifier("solar.connection.codeHost")
                     }
-                    Toggle("手动填写地址与密钥",isOn:$manual)
-                        .accessibilityIdentifier("solar.connection.manual")
-                        .onChange(of:manual){_,_ in code="";token="";failure=nil}
+                    }
+                    Button {
+                        focused=nil;manual.toggle();code="";token="";failure=nil
+                    } label:{
+                        Label(manual ? "使用 XT 专用连接码":"手动填写地址与密钥",systemImage:manual ? "chevron.up":"chevron.down")
+                    }.buttonStyle(.plain).accessibilityIdentifier("solar.connection.manual")
                     if manual {
                     TextField("https://YOUR-SERVER/api/dialogue",text:$endpoint)
                         .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
-                        .accessibilityLabel("服务器地址").accessibilityIdentifier("solar.connection.endpoint")
+                        .accessibilityLabel("服务器地址").accessibilityIdentifier("solar.connection.endpoint").focused($focused,equals:.endpoint)
                     SecureField("64 位 APP 访问密钥",text:$token)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        .accessibilityLabel("APP 访问密钥").accessibilityIdentifier("solar.connection.token")
+                        .accessibilityLabel("APP 访问密钥").accessibilityIdentifier("solar.connection.token").focused($focused,equals:.token)
                     }
                 } header:{Text("MCP 连接（控制台选模）")}
                   footer:{Text("从可信的 MCP 控制台生成连接码，私下复制到这里；连接码等同密钥，勿公开。验证设备身份后仅检查服务状态，不调用模型。原地址及密钥方式仍可用。连接后对 Siri 说“问问星语”，问答可能产生供应商费用；说“结束”可停止。")}
@@ -53,7 +59,7 @@ struct ConnectionSetupView:View {
                     if let failure{Text(failure).foregroundStyle(.secondary).accessibilityIdentifier("solar.connection.error")}
                     Button {
                         let url=endpoint,secret=token,connectionCode=code,useManual=manual
-                        failure=nil;busy=true
+                        focused=nil;failure=nil;busy=true
                         Task {
                             do {
                                 let authenticate:() async throws -> Void = {
