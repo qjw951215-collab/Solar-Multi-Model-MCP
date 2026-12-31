@@ -14,7 +14,7 @@ concurrency:
 jobs:
   verify:
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 75
     defaults:
       run:
         working-directory: ios
@@ -42,7 +42,7 @@ jobs:
           xcodebuild -project SolarDialogue.xcodeproj -scheme SolarDialogue -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build/simulator SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build
           xcodebuild -project SolarDialogue.xcodeproj -scheme SolarDialogue -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/device CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
       - name: Native simulator UI launch, input and system appearance
-        timeout-minutes: 30
+        timeout-minutes: 55
         shell: bash
         run: |
           set -euo pipefail
@@ -59,8 +59,12 @@ jobs:
           xcodebuild -project SolarDialogue.xcodeproj -scheme SolarDialogue -configuration Release -destination "platform=iOS Simulator,id=$udid" -derivedDataPath build/simulator -resultBundlePath build/ui/SolarUI.xcresult -parallel-testing-enabled NO SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- test
           test_result=$?
           set -e
-          test "$test_result" -eq 0
           mkdir -p build/preview/interaction
+          if [ "$test_result" -ne 0 ]; then
+            xcrun xcresulttool export attachments --path build/ui/SolarUI.xcresult --output-path build/preview/interaction || true
+            xcrun simctl io "$udid" screenshot build/preview/failure-screen.png || true
+            exit "$test_result"
+          fi
           xcrun xcresulttool export attachments --path build/ui/SolarUI.xcresult --output-path build/preview/interaction
           xcrun simctl terminate "$udid" org.solar.dialogue || true
           xcrun simctl install "$udid" build/simulator/Build/Products/Release-iphonesimulator/SolarDialogue.app
@@ -74,6 +78,16 @@ jobs:
           test "$(shasum -a 256 build/preview/light.png | cut -d' ' -f1)" != "$(shasum -a 256 build/preview/dark.png | cut -d' ' -f1)"
           xcrun simctl terminate "$udid" org.solar.dialogue
           xcrun simctl shutdown "$udid" || true
+      - name: Preserve synthetic simulator diagnostics if a test fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SolarDialogue-native-diagnostics
+          path: |
+            ios/build/preview/interaction/
+            ios/build/preview/failure-screen.png
+          if-no-files-found: ignore
+          retention-days: 3
       - name: Package and verify unsigned IPA
         shell: bash
         run: |

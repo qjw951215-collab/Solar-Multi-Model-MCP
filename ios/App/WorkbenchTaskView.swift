@@ -28,12 +28,30 @@ import SwiftUI
     private var generation=UUID()
     private var previewID:UUID?
     private var driverActive=false
+    private let recentStore:WorkbenchRecentTaskStore
+    private var recentID:UUID?
+    private var recentKind=WorkbenchRecentTaskKind.other
+    private var recentStartedAt=Date()
+    private var recentSequence:UInt64=0
+    private var lastRecentPhase:WorkbenchRecentTaskPhase?
+    init(recentStore:WorkbenchRecentTaskStore = .shared){self.recentStore=recentStore}
+    private func recordRecent(_ phase:WorkbenchRecentTaskPhase){
+        guard let id=recentID,lastRecentPhase != phase else{return}
+        recentSequence += 1;lastRecentPhase=phase
+        let store=recentStore,kind=recentKind,startedAt=recentStartedAt,sequence=recentSequence,updatedAt=Date()
+        // Persist only this non-sensitive summary off MainActor. Independent
+        // of the cancelled driver so stopping cannot drop the final event.
+        Task{try? await store.record(id:id,kind:kind,phase:phase,startedAt:startedAt,updatedAt:updatedAt,sequence:sequence)}
+    }
     var active:Bool {starting || [.ready,.planning,.awaitingApproval,.executing,.paused,.handoff].contains(state.phase)}
     func start(task:String,scope:WorkbenchScope,routeLabel:String,
                makeModel:@escaping @MainActor () async throws -> any WorkbenchModel,
                makeTools:@escaping @MainActor (WorkbenchScope) async throws -> WorkbenchTaskServices) {
         guard !active else{return}
         generation=UUID();let run=generation
+        recentID=run;recentKind=WorkbenchRecentTaskKind(scope:scope);recentStartedAt=Date();recentSequence=0;lastRecentPhase=nil
+        recordRecent(.starting)
+        coordinator=nil;services=nil
         starting=true;driverActive=true;state=WorkbenchTaskState();boundRoute=routeLabel;statusMessage=""
         approvalText="";approvalReadyID=nil;previewID=nil
         driver=Task{[weak self] in
@@ -48,7 +66,7 @@ import SwiftUI
                 let engine=WorkbenchCoordinator(model:model,executor:tools.executor)
                 try await engine.start(task:task,scope:scope,consent:true)
                 guard generation==run else{await engine.cancel();return}
-                coordinator=engine;services=tools;starting=false
+                coordinator=engine;services=tools;starting=false;recordRecent(.ready)
                 startPolling(engine,run:run)
                 await engine.runUntilPause()
                 await refresh(engine,run:run)
@@ -56,7 +74,7 @@ import SwiftUI
             } catch {
                 guard generation==run else{return}
                 starting=false;driverActive=false;statusMessage="无法开始工作台任务，请核实当前连接、仓库授权，以及浏览器中是否已经明确授权 AI 读取公开页面。未自动重试。"
-                poller?.cancel();poller=nil
+                recordRecent(.failed);poller?.cancel();poller=nil
             }
         }
     }
@@ -79,6 +97,7 @@ import SwiftUI
         let snapshot=await engine.state()
         guard generation==run else{return}
         if state != snapshot {state=snapshot}
+        if let phase=WorkbenchRecentTaskPhase(snapshot.phase){recordRecent(phase)}
         if snapshot.phase == .awaitingApproval,let p=snapshot.proposal {
             if previewID != p.id {loadPreview(p,run:run)}
         } else if previewID != nil {
@@ -160,12 +179,14 @@ import SwiftUI
         let engine=coordinator
         // Immediate local UI feedback; the actor invalidates late replies
         // and cancels actual adapter tasks, without pretending server rollback.
-        state.phase = .cancelled;state.proposal=nil
+        state.phase = .cancelled;state.proposal=nil;recordRecent(.cancelled)
         state.message="已停止等待。服务端已提交操作的结果可能仍未知，不会自动重试。"
         if let engine {Task{await engine.cancel();await refresh(engine,run:run)}}
     }
     func reset() {
         guard ![.planning,.executing,.awaitingApproval,.ready,.paused].contains(state.phase),!starting else{return}
+        if state.phase == .handoff {recordRecent(.cancelled);if let coordinator{Task{await coordinator.cancel()}}}
+        recentID=nil;lastRecentPhase=nil
         generation=UUID();driver?.cancel();poller?.cancel();previewTask?.cancel();driver=nil;poller=nil;previewTask=nil
         coordinator=nil;services=nil;driverActive=false;state=WorkbenchTaskState();approvalText="";approvalReadyID=nil;previewID=nil;statusMessage=""
     }
@@ -179,11 +200,14 @@ import SwiftUI
     var browserRelease:(() -> Void)? = nil
     init(routeLabel:String,makeModel:@escaping @MainActor () async throws -> any WorkbenchModel,
          makeTools:@escaping @MainActor (WorkbenchScope) async throws -> WorkbenchTaskServices,
-         browserSurface:(() -> AnyView)?=nil,browserRelease:(() -> Void)?=nil) {
+         browserSurface:(() -> AnyView)?=nil,browserRelease:(() -> Void)?=nil,
+         recentStore:WorkbenchRecentTaskStore = .shared) {
         self.routeLabel=routeLabel;self.makeModel=makeModel;self.makeTools=makeTools
         self.browserSurface=browserSurface;self.browserRelease=browserRelease
+        _presentation=StateObject(wrappedValue:WorkbenchTaskPresentation(recentStore:recentStore))
     }
-    @StateObject private var presentation=WorkbenchTaskPresentation()
+    @StateObject private var presentation:WorkbenchTaskPresentation
+    @Environment(\.scenePhase) private var scenePhase
     @State private var task=""
     @State private var hosts=""
     @State private var repos=""
@@ -234,6 +258,9 @@ import SwiftUI
         }
         .navigationTitle("对话工作台")
         .onDisappear{presentation.stop();releaseBrowser()}
+        .onChange(of:scenePhase){_,phase in
+            if phase == .background {presentation.stop();releaseBrowser();browserRead=false;publicBrowserShare=false}
+        }
         .onChange(of:routeLabel){_,_ in presentation.stop();releaseBrowser();browserRead=false;publicBrowserShare=false}
         .onChange(of:browserRead){_,enabled in
             if enabled {showBrowserSurface=browserSurface != nil}
@@ -475,7 +502,7 @@ extension WorkbenchTaskView {
                 guard p.tool == .githubPublishPatch else{throw WorkbenchCoordinatorError.invalidProposal}
                 return "--- README.md\n+++ README.md\n-Old line\n+Fixture change"
             },authorize:{p in await executor.authorize(p)})
-        })
+        },recentStore:WorkbenchRecentTaskStore(directory:FileManager.default.temporaryDirectory.appendingPathComponent("XTWorkbenchFixture-"+UUID().uuidString,isDirectory:true)))
     }
 }
 #endif

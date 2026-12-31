@@ -73,4 +73,92 @@ final class XTWorkbenchShellUITests:XCTestCase {
         workbench.tap()
         let capture=XCTAttachment(screenshot:app.screenshot());capture.name="XT-Workbench-Native";capture.lifetime = .keepAlways;add(capture)
     }
+    private func capture(_ app:XCUIApplication,name:String){
+        let image=XCTAttachment(screenshot:app.screenshot())
+        image.name=name;image.lifetime = .keepAlways;add(image)
+    }
+
+    /// Native screenshot evidence and accessibility/layout assertions. These
+    /// checks never send a prompt, open a website, or read real account data.
+    func testNativeHomeWorkbenchSidebarLightAndDark()throws{
+        continueAfterFailure=false
+        for style in ["light","dark"]{
+            let app=XCUIApplication()
+            app.launchEnvironment["SOLAR_UI_TEST_WORKBENCH"]="1"
+            app.launchEnvironment["SOLAR_UI_TEST_FIXTURE"]="1"
+            app.launchEnvironment["SOLAR_UI_TEST_STYLE"]=style
+            app.launch()
+            defer{if app.state == .runningForeground || app.state == .runningBackground{app.terminate()}}
+            let home=app.buttons["xt.tab.home"],chat=app.buttons["xt.tab.chat"],workbench=app.buttons["xt.tab.workbench"]
+            XCTAssertTrue(home.waitForExistence(timeout:10))
+            for item in [home,chat,workbench]{
+                XCTAssertTrue(item.isHittable)
+                XCTAssertGreaterThanOrEqual(item.frame.height,44)
+            }
+            let newChat=app.buttons["xt.home.newChat"],task=app.buttons["xt.home.task"]
+            XCTAssertTrue(newChat.isHittable && task.isHittable)
+            XCTAssertGreaterThanOrEqual(newChat.frame.height,44)
+            XCTAssertGreaterThanOrEqual(task.frame.height,44)
+            XCTAssertEqual(newChat.frame.width,task.frame.width,accuracy:3)
+            capture(app,name:"XT-Home-"+style)
+
+            workbench.tap()
+            let tiles=["browser","github","development","build","connections","settings"].map{app.buttons["xt.workbench."+$0]}
+            XCTAssertTrue(tiles[0].waitForExistence(timeout:5))
+            for item in tiles{
+                XCTAssertTrue(item.exists)
+                XCTAssertGreaterThanOrEqual(item.frame.width,44)
+                XCTAssertGreaterThanOrEqual(item.frame.height,44)
+            }
+            for pair in [(0,1),(2,3),(4,5)]{
+                XCTAssertEqual(tiles[pair.0].frame.width,tiles[pair.1].frame.width,accuracy:3)
+                XCTAssertEqual(tiles[pair.0].frame.height,tiles[pair.1].frame.height,accuracy:4)
+            }
+            capture(app,name:"XT-Workbench-"+style)
+            let openSidebar=app.buttons["xt.sidebar.open"]
+            XCTAssertTrue(openSidebar.isHittable);openSidebar.tap()
+            let close=app.buttons["xt.sidebar.close"],projects=app.buttons["xt.sidebar.项目"]
+            XCTAssertTrue(close.waitForExistence(timeout:5))
+            XCTAssertGreaterThanOrEqual(close.frame.height,44)
+            XCTAssertTrue(projects.isHittable);XCTAssertGreaterThanOrEqual(projects.frame.height,44)
+            capture(app,name:"XT-Sidebar-"+style)
+            close.tap()
+
+            if style=="light"{
+                // Full-screen browser must own one navigation surface and
+                // leave no redundant, clickable outer tab bar underneath.
+                tiles[0].tap()
+                XCTAssertTrue(app.buttons["xt.workbench.browser.open"].waitForExistence(timeout:5))
+                XCTAssertFalse(workbench.isHittable)
+                XCTAssertEqual(app.navigationBars.count,1)
+                let back=app.buttons["xt.navigation.back"]
+                XCTAssertTrue(back.waitForExistence(timeout:5));back.tap()
+                let visible=XCTNSPredicateExpectation(predicate:NSPredicate(format:"hittable == true"),object:workbench)
+                XCTAssertEqual(XCTWaiter.wait(for:[visible],timeout:5),.completed)
+            }
+            app.terminate()
+        }
+    }
+
+    func testAccessibilitySizeCanReachWorkbenchControls()throws{
+        continueAfterFailure=false
+        let app=XCUIApplication()
+        app.launchEnvironment["SOLAR_UI_TEST_WORKBENCH"]="1"
+        app.launchEnvironment["SOLAR_UI_TEST_FIXTURE"]="1"
+        // Request an accessibility content-size category for the simulator.
+        // The test asserts usable controls, not a specific rendered point size.
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName","UICTContentSizeCategoryAccessibilityM"]
+        app.launch()
+        defer{if app.state == .runningForeground || app.state == .runningBackground{app.terminate()}}
+        let workbench=app.buttons["xt.tab.workbench"]
+        XCTAssertTrue(workbench.waitForExistence(timeout:10));workbench.tap()
+        let settings=app.buttons["xt.workbench.settings"]
+        reveal(settings,app)
+        XCTAssertGreaterThanOrEqual(settings.frame.height,44)
+        capture(app,name:"XT-Workbench-Accessibility")
+        settings.tap()
+        let back=app.buttons["xt.navigation.back"]
+        XCTAssertTrue(back.waitForExistence(timeout:5));XCTAssertGreaterThanOrEqual(back.frame.height,44)
+    }
+
 }

@@ -256,7 +256,7 @@ struct ChatView:View{
             HStack(spacing:10){
                 Button{focus=false;model.showConnection=true}label:{
                     Label(model.serviceLabel,systemImage:"point.3.connected.trianglepath.dotted").font(.caption).lineLimit(1)
-                }.buttonStyle(.plain).foregroundStyle(.secondary).accessibilityIdentifier("solar.chat.connection")
+                }.buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel(model.serviceLabel).accessibilityIdentifier("solar.chat.connection")
                 if model.connectionMode == .direct {
                     Button{focus=false;model.showDirectModelSwitch=true}label:{
                         Label("切换模型",systemImage:"chevron.up.chevron.down").font(.caption.weight(.semibold)).fixedSize()

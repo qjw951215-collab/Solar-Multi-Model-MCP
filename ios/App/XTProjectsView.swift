@@ -11,6 +11,7 @@ struct XTProjectsView:View{
     @State private var deleting:XTLocalProject?
     @State private var linking=false
     @State private var projection=XTProjectProjection.empty
+    @ScaledMetric(relativeTo:.body) private var rowIconBox:CGFloat=36
     private struct ProjectionKey:Equatable{
         let projects:Int
         let history:Int
@@ -21,31 +22,58 @@ struct XTProjectsView:View{
     var body:some View{
         List{
             if let item=selected {
-                Section(item.name) {
-                    Button("返回项目列表"){selectedID=nil}.accessibilityIdentifier("xt.projects.back")
-                    Button("关联已有对话",systemImage:"link"){linking=true}.disabled(model.sessions.isEmpty || library.busy)
-                        .accessibilityIdentifier("xt.projects.link")
+                Section("已关联对话") {
+                    Button{
+                        linking=true
+                    }label:{
+                        Label("关联已有对话",systemImage:"link").font(.headline)
+                            .frame(maxWidth:.infinity,minHeight:44,alignment:.leading).contentShape(Rectangle())
+                    }.disabled(model.sessions.isEmpty || library.busy).accessibilityIdentifier("xt.projects.link")
                     if projection.projectID==item.id {
-                        if projection.linked.isEmpty{Text("尚未关联对话").font(.caption).foregroundStyle(.secondary)}
+                        if projection.linked.isEmpty{
+                            Label("尚未关联对话",systemImage:"bubble.left").font(.subheadline).foregroundStyle(.secondary)
+                                .padding(.vertical,6)
+                        }
                         ForEach(projection.linked){dialogue in
-                            Button{openChat(dialogue.id)}label:{Label(dialogue.title,systemImage:"bubble.left").lineLimit(2)}
+                            Button{openChat(dialogue.id)}label:{
+                                HStack(alignment:.center,spacing:10){
+                                    Image(systemName:"bubble.left").foregroundStyle(.secondary)
+                                    Text(dialogue.title).font(.body).lineLimit(3)
+                                    Spacer(minLength:4)
+                                    Image(systemName:"chevron.right").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                                }.frame(maxWidth:.infinity,minHeight:44,alignment:.leading).contentShape(Rectangle())
+                            }.buttonStyle(.plain)
                                 .swipeActions{Button("取消关联",role:.destructive){library.unlink(dialogue.id,from:item.id)}}
                         }
                     }else{ProgressView("正在读取…")}
                 } footer:{Text("项目只组织本机对话，不会自动向模型或第三方发送其他会话内容。")}
             }else{
-                Section {
-                    Button("新建项目",systemImage:"plus"){
+                Section("本机项目") {
+                    Button{
                         editingName="";creating=true
+                    }label:{
+                        Label("新建项目",systemImage:"plus").font(.headline)
+                            .frame(maxWidth:.infinity,minHeight:44,alignment:.leading).contentShape(Rectangle())
                     }.accessibilityIdentifier("xt.projects.create").disabled(library.busy)
-                    if library.projects.isEmpty{Text("尚未创建项目").foregroundStyle(.secondary)}
+                    if library.projects.isEmpty{
+                        VStack(alignment:.leading,spacing:5){
+                            Label("尚未创建项目",systemImage:"folder").font(.subheadline.weight(.medium))
+                            Text("创建项目后可关联本机对话，方便再次打开。").font(.caption)
+                        }.foregroundStyle(.secondary).padding(.vertical,6)
+                    }
                     ForEach(library.projects){item in
                         Button{selectedID=item.id}label:{
-                            VStack(alignment:.leading,spacing:4){
-                                Label(item.name,systemImage:"folder")
-                                Text(projection.counts[item.id].map{"\($0) 个关联对话"} ?? "正在读取…").font(.caption).foregroundStyle(.secondary)
-                            }
-                        }.accessibilityIdentifier("xt.projects.item."+item.id.uuidString)
+                            HStack(spacing:12){
+                                Image(systemName:"folder").foregroundStyle(.secondary).font(.body)
+                                    .frame(width:rowIconBox,height:rowIconBox)
+                                    .background(Color.primary.opacity(0.06),in:RoundedRectangle(cornerRadius:11))
+                                VStack(alignment:.leading,spacing:4){
+                                    Text(item.name).font(.body.weight(.medium)).lineLimit(3)
+                                    Text(projection.counts[item.id].map{"\($0) 个关联对话"} ?? "正在读取…").font(.caption).foregroundStyle(.secondary)
+                                }.frame(maxWidth:.infinity,alignment:.leading)
+                                Image(systemName:"chevron.right").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                            }.frame(minHeight:44).contentShape(Rectangle())
+                        }.buttonStyle(.plain).accessibilityIdentifier("xt.projects.item."+item.id.uuidString)
                         .contextMenu{
                             Button("重命名",systemImage:"pencil"){editingName=item.name;renaming=item}
                             Button("删除项目",systemImage:"trash",role:.destructive){deleting=item}
@@ -92,7 +120,10 @@ struct XTProjectsView:View{
                         if projection.projectID==item.id{
                             if projection.choices.isEmpty{Text("所有可用对话均已关联").foregroundStyle(.secondary)}
                             ForEach(projection.choices){dialogue in
-                                Button(dialogue.title){library.link(dialogue.id,to:item.id);linking=false}
+                                Button{library.link(dialogue.id,to:item.id);linking=false}label:{
+                                    Text(dialogue.title).font(.body).lineLimit(3)
+                                        .frame(maxWidth:.infinity,minHeight:44,alignment:.leading).contentShape(Rectangle())
+                                }
                             }
                         }else{ProgressView("正在读取…")}
                     }

@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Combine
 
 /// Modules are injected by the composition root, so the shell neither owns
 /// credentials/browser sessions nor pretends to run tools on its own.
@@ -85,8 +86,13 @@ private enum XTPrimaryTab:String,CaseIterable,Identifiable {
 private extension View {
     @ViewBuilder func xtWorkbenchSurface<S:Shape>(_ shape:S,interactive:Bool=false)->some View{
         if #available(iOS 26.0, *){
-            if interactive{self.glassEffect(.clear.interactive(),in:shape)}
-            else{self.glassEffect(.clear,in:shape)}
+            if interactive{
+                self.glassEffect(.clear.interactive(),in:shape)
+                    .overlay(shape.stroke(Color.primary.opacity(0.10),lineWidth:0.7))
+            }else{
+                self.glassEffect(.clear,in:shape)
+                    .overlay(shape.stroke(Color.primary.opacity(0.10),lineWidth:0.7))
+            }
         }else{
             self.background(.thinMaterial,in:shape)
                 .overlay(shape.stroke(Color.primary.opacity(0.10),lineWidth:0.7))
@@ -104,9 +110,33 @@ private extension View {
     @State private var selectedProjectID:UUID?
     @State private var showingHistory=false
     @State private var destination:XTWorkbenchDestination?
-    @State private var activeModule:AnyView?
+    // The selected external module owns the full screen and its lifecycle.
+    // GitHub already provides a NavigationStack; Browser and Task do not.
+    private struct ExpandedModule:Identifiable{
+        let route:XTWorkbenchDestination
+        let content:AnyView
+        var id:String{route.id}
+        var ownsNavigation:Bool{[.github,.development,.build].contains(route)}
+    }
+    @State private var expanded:ExpandedModule?
     @State private var keyboardVisible=false
+    // Read only the coordinator's actual local lifecycle summaries; the
+    // shell never invents a task record or persists a second task database.
+    @State private var recentTasks:[WorkbenchRecentTask]=[]
+    @State private var recentTaskError=false
+    @State private var recentTasksLoaded=false
+    @State private var recentTaskGeneration=UUID()
+    @State private var refreshRecentOnDismiss=false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicType
+    @Environment(\.colorScheme) private var colorScheme
+    @ScaledMetric(relativeTo:.body) private var cardMinimum:CGFloat=112
+    @ScaledMetric(relativeTo:.headline) private var actionMinimum:CGFloat=74
+    @ScaledMetric(relativeTo:.title3) private var cardIconBox:CGFloat=38
+    @ScaledMetric(relativeTo:.body) private var rowIconBox:CGFloat=36
+    @ScaledMetric(relativeTo:.caption) private var tabIcon:CGFloat=20
+    private var grids:[GridItem]{Array(repeating:GridItem(.flexible(minimum:0),spacing:12,alignment:.top),
+        count:dynamicType.isAccessibilitySize ? 1:2)}
 
     var body:some View{
         ZStack(alignment:.leading){
@@ -114,16 +144,50 @@ private extension View {
                 screen
                 if !keyboardVisible{tabBar}
             }
+            .allowsHitTesting(!sidebar).accessibilityHidden(sidebar)
             if sidebar {
-                Color.black.opacity(0.25).ignoresSafeArea().onTapGesture{closeSidebar()}.accessibilityHidden(true)
+                Color.black.opacity(colorScheme == .dark ? 0.40:0.28)
+                    .ignoresSafeArea().contentShape(Rectangle()).onTapGesture{closeSidebar()}.accessibilityHidden(true)
                 GeometryReader{geometry in
-                    drawer.frame(width:min(300,geometry.size.width*0.84),alignment:.leading)
+                    drawer.frame(width:min(dynamicType.isAccessibilitySize ? 360:312,geometry.size.width*0.89),alignment:.leading)
                 }
                 .transition(.move(edge:.leading))
                 .zIndex(1)
             }
         }
         .task{await projects.refresh()}
+        .fullScreenCover(item:$expanded,onDismiss:{
+            if refreshRecentOnDismiss{
+                refreshRecentOnDismiss=false
+                Task{await loadRecentTasks()}
+            }
+        }){module in
+            if module.ownsNavigation{
+                // Its own Done action can now dismiss the actual presentation.
+                module.content
+            }else{
+                NavigationStack{
+                    module.content.frame(maxWidth:.infinity,maxHeight:.infinity)
+                        .navigationTitle(module.route.title)
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar{
+                            ToolbarItem(placement:.cancellationAction){
+                                Button("返回"){expanded=nil}
+                                    .accessibilityIdentifier("xt.navigation.back")
+                            }
+                        }
+                }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for:WorkbenchRecentTaskStore.didChange).receive(on:RunLoop.main)){_ in
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["SOLAR_UI_TEST_WORKBENCH"]=="1"{return}
+            #endif
+            // Coalesce via generation guard and don't reread while a module
+            // owns the screen; Home refreshes after real task dismissal.
+            guard tab == .home,!showingProjects,expanded==nil else{return}
+            Task{await loadRecentTasks()}
+        }
         .onReceive(NotificationCenter.default.publisher(for:UIResponder.keyboardWillShowNotification)){_ in keyboardVisible=true}
         .onReceive(NotificationCenter.default.publisher(for:UIResponder.keyboardWillHideNotification)){_ in keyboardVisible=false}
     }
@@ -133,7 +197,9 @@ private extension View {
         case .home:
             if showingProjects{
                 VStack(spacing:0){
-                    strip(title:"项目",back:{showingProjects=false})
+                    strip(title:projects.projects.first{$0.id==selectedProjectID}?.name ?? "项目",back:{
+                        if selectedProjectID != nil{selectedProjectID=nil}else{showingProjects=false}
+                    })
                     XTProjectsView(library:projects,model:model,selectedID:$selectedProjectID,openChat:openChat)
                 }
             }else{
@@ -151,9 +217,8 @@ private extension View {
             if let destination{
                 VStack(spacing:0){
                     strip(title:destination.title,back:clearActiveModule)
-                    if destination == .settings {XTWorkbenchSettings(model:model)}
-                    else if let activeModule{activeModule.frame(maxWidth:.infinity,maxHeight:.infinity)}
-                    else{Text("该模块尚未接入。").foregroundStyle(.secondary).frame(maxWidth:.infinity,maxHeight:.infinity)}
+                    // Only settings remains inline; other modules use one full-screen navigation owner.
+                    XTWorkbenchSettings(model:model)
                 }
             }else{workbench}
         }
@@ -168,7 +233,7 @@ private extension View {
         if next == .home{showingProjects=false}
         clearActiveModule()
     }
-    private func clearActiveModule(){destination=nil;activeModule=nil}
+    private func clearActiveModule(){destination=nil;expanded=nil}
     private func openChat(_ id:UUID){
         guard !model.sending else{return}
         closeSidebar();clearActiveModule();showingHistory=false;tab = .chat
@@ -192,12 +257,28 @@ private extension View {
         model.dictation.stop()
         switch target{
         case .connections:model.showConnection=true
-        case .settings:tab = .workbench;destination=target;activeModule=nil
+        case .settings:tab = .workbench;destination=target;expanded=nil
         default:
-            // Only instantiate the one explicit destination and retain its
-            // view across unrelated ObservableObject/draft publications.
+            // Instantiate once on explicit open. Full screen provides room
+            // for browser/code tools and restores the originating tab on exit.
             guard let value=modules.view(for:target) else{return}
-            activeModule=value;tab = .workbench;destination=target
+            refreshRecentOnDismiss=target == .task
+            expanded=ExpandedModule(route:target,content:value)
+        }
+    }
+    private func loadRecentTasks()async{
+        #if DEBUG
+        // Mock shell screenshots do not read actual user task metadata.
+        if ProcessInfo.processInfo.environment["SOLAR_UI_TEST_WORKBENCH"]=="1"{recentTasks=[];recentTaskError=false;recentTasksLoaded=true;return}
+        #endif
+        let generation=UUID();recentTaskGeneration=generation
+        do{
+            let loaded=try await WorkbenchRecentTaskStore.shared.loadRecent()
+            guard !Task.isCancelled,recentTaskGeneration==generation else{return}
+            recentTasks=Array(loaded.prefix(3));recentTaskError=false;recentTasksLoaded=true
+        }catch{
+            guard !Task.isCancelled,recentTaskGeneration==generation else{return}
+            recentTaskError=true;recentTasksLoaded=true
         }
     }
     private func openSidebar(){
@@ -209,134 +290,208 @@ private extension View {
     }
 
     private var tabBar:some View{
-        HStack(spacing:3){
+        HStack(spacing:4){
             ForEach(XTPrimaryTab.allCases){item in
                 Button{changeTab(item)}label:{
                     VStack(spacing:4){
-                        Image(systemName:item.icon).font(.system(size:20,weight:tab==item ? .semibold:.regular))
-                        Text(item.title).font(.caption2.weight(tab==item ? .semibold:.medium))
-                    }.frame(maxWidth:.infinity,minHeight:48)
+                        Image(systemName:item.icon).font(.system(size:tabIcon,weight:tab==item ? .semibold:.regular))
+                        Text(item.title).font(.caption.weight(tab==item ? .semibold:.medium))
+                            .lineLimit(1).minimumScaleFactor(0.8)
+                    }.frame(maxWidth:.infinity,minHeight:48).padding(.vertical,3)
                     .foregroundStyle(tab==item ? Color.primary:Color.secondary)
                     .background{
-                        if tab==item {Capsule().fill(Color.primary.opacity(0.09))}
+                        if tab==item {Capsule().fill(Color.primary.opacity(0.10))}
                     }
+                    .contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityLabel(item.title)
                     .accessibilityAddTraits(tab==item ? [.isSelected]:[])
                     .accessibilityIdentifier("xt.tab."+item.rawValue)
             }
         }
-        .padding(5)
+        .padding(4)
         .xtWorkbenchSurface(Capsule())
-        .padding(.horizontal,20).padding(.top,5).padding(.bottom,5)
+        .padding(.horizontal,16).padding(.top,3).padding(.bottom,4)
         .disabled(model.sending)
     }
 
-    private func strip(title:String,back:(()->Void)?=nil)->some View{
-        HStack(spacing:12){
+    private func strip(title:String,back:(()->Void)?=nil,showBrand:Bool=true)->some View{
+        HStack(spacing:8){
             Button(action:back ?? {openSidebar()}) {
                 Image(systemName:back==nil ? "sidebar.left":"chevron.left")
-                    .font(.system(size:18,weight:.semibold)).frame(width:44,height:44).xtWorkbenchSurface(Circle(),interactive:true)
+                    .font(.body.weight(.semibold)).frame(width:44,height:44)
+                    .xtWorkbenchSurface(Circle(),interactive:true).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityLabel(back==nil ? "打开侧栏":"返回")
               .accessibilityIdentifier(back==nil ? "xt.sidebar.open":"xt.navigation.back")
-            Spacer()
-            Text(title).font(.system(size:22,weight:.semibold)).lineLimit(1)
-            Spacer()
-            SolarMark().scaleEffect(0.30).frame(width:44,height:44)
-        }.padding(.horizontal,20).padding(.vertical,8)
+            Text(title).font(.title3.weight(.semibold)).lineLimit(2)
+                .multilineTextAlignment(.center).frame(maxWidth:.infinity)
+            if showBrand{
+                SolarMark().scaleEffect(0.26).frame(width:44,height:44)
+            }else{Color.clear.frame(width:44,height:44)}
+        }.padding(.horizontal,18).padding(.vertical,3)
     }
 
     private var home:some View{
         VStack(spacing:0){
-            strip(title:"首页")
+            strip(title:"首页",showBrand:false)
             ScrollView{
-                VStack(alignment:.leading,spacing:18){
-                    VStack(spacing:4){
-                        SolarMark(prominent:true).frame(height:118).scaleEffect(0.78)
-                        Text("XT").font(.system(size:37,weight:.semibold,design:.rounded))
-                        Text("你的智能协作空间").font(.subheadline).foregroundStyle(.secondary)
-                    }.frame(maxWidth:.infinity)
-                    Button(action:newChat){
-                        Label("新对话",systemImage:"plus.message")
-                            .font(.headline).frame(maxWidth:.infinity).padding(15)
-                            .xtWorkbenchSurface(RoundedRectangle(cornerRadius:22),interactive:true)
-                    }.buttonStyle(.plain).accessibilityIdentifier("xt.home.newChat")
-                    Button{open(.task)}label:{
-                        Label("执行任务",systemImage:"list.bullet.clipboard")
-                            .font(.headline).frame(maxWidth:.infinity).padding(13)
-                            .xtWorkbenchSurface(RoundedRectangle(cornerRadius:20),interactive:true)
-                    }.buttonStyle(.plain).disabled(!modules.available(.task))
-                     .accessibilityIdentifier("xt.home.task")
+                LazyVStack(alignment:.leading,spacing:15){
+                    HStack(alignment:.center,spacing:10){
+                        VStack(alignment:.leading,spacing:4){
+                            Text("XT").font(.system(.largeTitle,design:.rounded).weight(.semibold))
+                            Text("对话、任务与工作台").font(.subheadline).foregroundStyle(.secondary)
+                        }.frame(maxWidth:.infinity,alignment:.leading).layoutPriority(1)
+                        SolarMark(prominent:true).scaleEffect(0.53).frame(width:86,height:74)
+                    }.padding(.top,3)
+                    LazyVGrid(columns:grids,spacing:12){
+                        primaryAction("新对话",icon:"plus.message",detail:"开始聊天",emphasized:true,action:newChat)
+                            .accessibilityIdentifier("xt.home.newChat")
+                        primaryAction("执行任务",icon:"list.bullet.clipboard",detail:modules.available(.task) ? "独立工作空间":"尚未接入",emphasized:false){
+                            open(.task)
+                        }.disabled(!modules.available(.task)).accessibilityIdentifier("xt.home.task")
+                    }
                     if model.selected != nil{
-                        Button{changeTab(.chat)}label:{Label("继续当前对话",systemImage:"arrow.uturn.forward")}
-                            .buttonStyle(.plain).font(.subheadline.weight(.medium)).frame(maxWidth:.infinity)
+                        rowButton(title:"继续当前对话",detail:nil,icon:"arrow.uturn.forward"){changeTab(.chat)}
+                            .accessibilityIdentifier("xt.home.continue")
                     }
                     Button{model.showConnection=true}label:{
                         HStack(spacing:12){
                             Image(systemName:"point.3.connected.trianglepath.dotted").font(.title3)
                             VStack(alignment:.leading,spacing:3){
                                 Text("当前模型连接").font(.subheadline.weight(.semibold))
-                                Text(model.configured ? model.serviceLabel:"尚未连接").font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                                Text(model.configured ? model.serviceLabel:"尚未连接").font(.caption).foregroundStyle(.secondary).lineLimit(3)
                             }
-                            Spacer()
-                            Image(systemName:"chevron.right").font(.caption).foregroundStyle(.secondary)
-                        }.padding(14).frame(maxWidth:.infinity,alignment:.leading)
-                        .xtWorkbenchSurface(RoundedRectangle(cornerRadius:20),interactive:true)
+                            Spacer(minLength:4)
+                            Image(systemName:"chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        }.padding(12).frame(maxWidth:.infinity,minHeight:44,alignment:.leading)
+                        .xtWorkbenchSurface(RoundedRectangle(cornerRadius:18),interactive:true).contentShape(Rectangle())
                     }.buttonStyle(.plain).accessibilityIdentifier("xt.home.connection")
-                    HStack(spacing:12){
-                        homeLink("项目",detail:"\(projects.projects.count) 个本机项目",icon:"folder",action:{project()})
-                        homeLink("历史",detail:"\(model.sessions.count) 个对话",icon:"clock",action:history)
-                    }
-                    if !model.sessions.isEmpty {
-                        Text("最近对话").font(.headline)
-                        ForEach(Array(model.sessions.prefix(3))){dialogue in
-                            Button{openChat(dialogue.id)}label:{
-                                HStack{
-                                    Image(systemName:"bubble.left").foregroundStyle(.secondary)
-                                    Text(dialogue.title).lineLimit(1)
-                                    Spacer()
-                                    Image(systemName:"chevron.right").font(.caption).foregroundStyle(.secondary)
-                                }.padding(.vertical,7)
-                            }.buttonStyle(.plain).accessibilityIdentifier("xt.home.recent."+dialogue.id.uuidString)
+
+                    VStack(alignment:.leading,spacing:6){
+                        Text("最近任务").font(.headline).accessibilityAddTraits(.isHeader)
+                        if !recentTasksLoaded{
+                            ProgressView("正在读取本机任务…").font(.caption)
+                        }else if recentTaskError{
+                            Text("暂时无法读取本机任务摘要。").font(.caption).foregroundStyle(.secondary)
+                        }else if recentTasks.isEmpty{
+                            Text("当前没有本机任务记录。").font(.caption).foregroundStyle(.secondary)
+                        }else{
+                            ForEach(recentTasks,id:\.id){task in
+                                HStack(spacing:11){
+                                    Image(systemName:"list.bullet.clipboard").font(.body.weight(.medium))
+                                        .frame(width:rowIconBox,height:rowIconBox).background(Color.primary.opacity(0.06),in:RoundedRectangle(cornerRadius:12))
+                                    VStack(alignment:.leading,spacing:4){
+                                        Text(task.title).font(.subheadline.weight(.medium)).lineLimit(2)
+                                        Text(task.updatedAt,style:.relative).font(.caption2).foregroundStyle(.secondary)
+                                    }.frame(maxWidth:.infinity,alignment:.leading)
+                                    Text(task.phase.label).font(.caption.weight(.medium))
+                                        .multilineTextAlignment(.trailing).foregroundStyle(.secondary)
+                                }.padding(.vertical,6).frame(minHeight:44)
+                                 .accessibilityElement(children:.combine)
+                                 .accessibilityIdentifier("xt.home.recentTask."+task.id.uuidString)
+                            }
+                            Text("本机任务摘要仅供回顾，不自动恢复旧任务。").font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }.padding(.top,1)
+
+                    VStack(alignment:.leading,spacing:4){
+                        sectionHeading("最近项目",count:projects.projects.count,actionTitle:"全部项目",identifier:"xt.home.projects"){project()}
+                        if projects.projects.isEmpty{
+                            rowButton(title:"尚未创建项目",detail:"进入项目管理",icon:"folder.badge.plus"){project()}
+                        }else{
+                            ForEach(Array(projects.projects.prefix(2))){item in
+                                rowButton(title:item.name,detail:"本机项目",icon:"folder"){project(item.id)}
+                                    .accessibilityIdentifier("xt.home.recentProject."+item.id.uuidString)
+                            }
                         }
                     }
-                }.padding(.horizontal,22).padding(.bottom,16)
+                    VStack(alignment:.leading,spacing:4){
+                        sectionHeading("最近对话",count:model.sessions.count,actionTitle:"全部历史",identifier:"xt.home.history",action:history)
+                        if model.sessions.isEmpty{
+                            Text("没有历史对话。").font(.caption).foregroundStyle(.secondary)
+                        }else{
+                            ForEach(Array(model.sessions.prefix(3))){dialogue in
+                                rowButton(title:dialogue.title,detail:nil,icon:"bubble.left"){openChat(dialogue.id)}
+                                    .accessibilityIdentifier("xt.home.recent."+dialogue.id.uuidString)
+                            }
+                        }
+                    }
+                }.padding(.horizontal,20).padding(.bottom,16)
             }.scrollBounceBehavior(.basedOnSize)
+        }
+        .task{await loadRecentTasks()}
+    }
+
+    private func sectionHeading(_ title:String,count:Int,actionTitle:String,identifier:String,action:@escaping ()->Void)->some View{
+        HStack(alignment:.center,spacing:8){
+            VStack(alignment:.leading,spacing:1){
+                Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+                Text("\(count) 项").font(.caption2).foregroundStyle(.secondary)
+            }
+            Spacer(minLength:4)
+            Button(action:action){
+                Label(actionTitle,systemImage:"chevron.right").labelStyle(.titleAndIcon)
+                    .font(.caption.weight(.semibold)).multilineTextAlignment(.trailing)
+                    .frame(minHeight:44).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityIdentifier(identifier)
         }
     }
 
-    private func homeLink(_ title:String,detail:String,icon:String,action:@escaping ()->Void)->some View{
+    private func rowButton(title:String,detail:String?,icon:String,action:@escaping ()->Void)->some View{
         Button(action:action){
-            VStack(alignment:.leading,spacing:7){
-                Image(systemName:icon).font(.system(size:21,weight:.medium))
-                Text(title).font(.headline)
-                Text(detail).font(.caption).foregroundStyle(.secondary)
-            }.padding(14).frame(maxWidth:.infinity,alignment:.leading)
+            HStack(spacing:12){
+                Image(systemName:icon).font(.body.weight(.medium)).frame(width:rowIconBox,height:rowIconBox)
+                    .background(Color.primary.opacity(0.06),in:RoundedRectangle(cornerRadius:12))
+                VStack(alignment:.leading,spacing:3){
+                    Text(title).font(.subheadline.weight(.medium)).lineLimit(2)
+                    if let detail{Text(detail).font(.caption2).foregroundStyle(.secondary)}
+                }.frame(maxWidth:.infinity,alignment:.leading)
+                Image(systemName:"chevron.right").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            }.padding(.vertical,5).frame(minHeight:44).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+
+    private func primaryAction(_ title:String,icon:String,detail:String,emphasized:Bool,action:@escaping ()->Void)->some View{
+        Button(action:action){
+            VStack(alignment:.leading,spacing:5){
+                Label(title,systemImage:icon).font(.headline).lineLimit(2,reservesSpace:true)
+                Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            }.padding(12).frame(maxWidth:.infinity,minHeight:actionMinimum,alignment:.leading)
+             .background{
+                 if emphasized{RoundedRectangle(cornerRadius:20).fill(Color.primary.opacity(0.08))}
+             }
              .xtWorkbenchSurface(RoundedRectangle(cornerRadius:20),interactive:true)
-        }.buttonStyle(.plain).accessibilityIdentifier(title=="项目" ? "xt.home.projects":"xt.home.history")
+             .contentShape(Rectangle())
+        }.buttonStyle(.plain)
     }
 
     private var workbench:some View{
         VStack(spacing:0){
             strip(title:"工作台")
             ScrollView{
-                VStack(alignment:.leading,spacing:14){
-                    Text("工具与开发").font(.title2.weight(.semibold))
-                    Text("从同一个空间进入网页、仓库和开发任务。").font(.subheadline).foregroundStyle(.secondary)
-                    LazyVGrid(columns:[GridItem(.flexible(),spacing:12),GridItem(.flexible(),spacing:12)],spacing:12){
+                VStack(alignment:.leading,spacing:12){
+                    VStack(alignment:.leading,spacing:3){
+                        Text("工具与开发").font(.headline)
+                        Text("按需进入一个工具，保持当前对话独立。").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    LazyVGrid(columns:grids,spacing:12){
                         ForEach(XTWorkbenchDestination.workbenchTiles){target in
                             Button{open(target)}label:{
-                                VStack(alignment:.leading,spacing:8){
-                                    Image(systemName:target.icon).font(.system(size:23,weight:.medium))
-                                    Text(target.title).font(.headline).lineLimit(1)
+                                VStack(alignment:.leading,spacing:6){
+                                    Image(systemName:target.icon).font(.title3.weight(.medium))
+                                        .frame(width:cardIconBox,height:cardIconBox)
+                                        .background(Color.primary.opacity(0.06),in:RoundedRectangle(cornerRadius:12))
+                                    Text(target.title).font(.headline).lineLimit(2,reservesSpace:true)
                                     Text(modules.available(target) ? target.subtitle:"模块尚未接入")
-                                        .font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                                }.padding(15).frame(maxWidth:.infinity,minHeight:104,alignment:.leading)
-                                .xtWorkbenchSurface(RoundedRectangle(cornerRadius:24),interactive:true)
+                                        .font(.caption).foregroundStyle(.secondary).lineLimit(2,reservesSpace:true)
+                                }.padding(12).frame(maxWidth:.infinity,minHeight:cardMinimum,alignment:.leading)
+                                .xtWorkbenchSurface(RoundedRectangle(cornerRadius:22),interactive:true)
+                                .contentShape(Rectangle())
                             }.buttonStyle(.plain).disabled(!modules.available(target))
                              .accessibilityIdentifier("xt.workbench."+target.rawValue)
+                             .accessibilityHint(modules.available(target) ? "打开"+target.title:"模块尚未接入")
                         }
                     }
-                }.padding(.horizontal,22).padding(.bottom,20)
+                }.padding(.horizontal,20).padding(.bottom,16)
             }.scrollBounceBehavior(.basedOnSize)
         }
     }
@@ -344,50 +499,62 @@ private extension View {
     private var drawer:some View{
         VStack(alignment:.leading,spacing:10){
             HStack{
-                SolarMark().scaleEffect(0.34).frame(width:48,height:48)
+                SolarMark().scaleEffect(0.30).frame(width:44,height:44)
                 Text("XT").font(.title2.weight(.semibold))
-                Spacer()
-                Button(action:closeSidebar){Image(systemName:"xmark").font(.system(size:18,weight:.medium)).frame(width:42,height:42)}
+                Spacer(minLength:6)
+                Button(action:closeSidebar){Image(systemName:"xmark").font(.body.weight(.medium))
+                    .frame(width:44,height:44).contentShape(Rectangle())}
                     .buttonStyle(.plain).accessibilityLabel("关闭侧栏").accessibilityIdentifier("xt.sidebar.close")
             }
-            Button(action:newChat){Label("新对话",systemImage:"plus.message").frame(maxWidth:.infinity,alignment:.leading).padding(12)
+            Button(action:newChat){Label("新对话",systemImage:"plus.message").font(.headline)
+                .frame(maxWidth:.infinity,minHeight:44,alignment:.leading).padding(.horizontal,12).contentShape(Rectangle())
                 .xtWorkbenchSurface(RoundedRectangle(cornerRadius:16),interactive:true)}
                 .buttonStyle(.plain).accessibilityIdentifier("xt.sidebar.newChat")
             ScrollView{
-                LazyVStack(alignment:.leading,spacing:8){
-                    sideRow("首页","house"){changeTab(.home)}
-                    sideRow("XT 对话","sparkle"){changeTab(.chat)}
-                    sideRow("项目","folder"){project()}
-                    sideRow("历史","clock"){history()}
-                    sideRow("工作台","square.grid.2x2"){changeTab(.workbench)}
+                LazyVStack(alignment:.leading,spacing:3){
+                    sideRow("首页","house",selected:tab == .home && !showingProjects){changeTab(.home)}
+                    sideRow("XT 对话","sparkle",selected:tab == .chat && !showingHistory){changeTab(.chat)}
+                    sideRow("项目","folder",selected:tab == .home && showingProjects){project()}
+                    sideRow("历史","clock",selected:tab == .chat && showingHistory){history()}
+                    sideRow("工作台","square.grid.2x2",selected:tab == .workbench){changeTab(.workbench)}
                     Divider().padding(.vertical,5)
                     Text("本机项目").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        .accessibilityAddTraits(.isHeader)
                     if projects.projects.isEmpty{Text("尚未创建项目").font(.caption).foregroundStyle(.secondary).padding(.vertical,6)}
                     ForEach(projects.projects){item in
                         Button{project(item.id)}label:{
-                            Label(item.name,systemImage:"folder").font(.subheadline).lineLimit(1)
-                                .frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,8)
-                        }.buttonStyle(.plain)
+                            Label(item.name,systemImage:"folder").font(.subheadline).lineLimit(2)
+                                .frame(maxWidth:.infinity,minHeight:44,alignment:.leading)
+                                .padding(.horizontal,9).contentShape(Rectangle())
+                        }.buttonStyle(.plain).accessibilityIdentifier("xt.sidebar.project."+item.id.uuidString)
                     }
                 }.padding(.top,4)
             }
             Button{
                 closeSidebar();open(.settings)
-            }label:{Label("设置",systemImage:"gearshape").frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,9)}
+            }label:{Label("设置",systemImage:"gearshape")
+                .frame(maxWidth:.infinity,minHeight:44,alignment:.leading).padding(.horizontal,9).contentShape(Rectangle())}
                 .buttonStyle(.plain).accessibilityIdentifier("xt.sidebar.settings")
         }
         .padding(17)
         .frame(maxHeight:.infinity)
         .background(.regularMaterial)
-        .clipShape(RoundedRectangle(cornerRadius:28))
+        .clipShape(RoundedRectangle(cornerRadius:26))
+        .overlay(RoundedRectangle(cornerRadius:26).stroke(Color.primary.opacity(0.13),lineWidth:0.8))
         .padding(.vertical,8).padding(.leading,8)
         .accessibilityIdentifier("xt.sidebar")
         .accessibilityAddTraits(.isModal)
     }
-    private func sideRow(_ title:String,_ icon:String,action:@escaping ()->Void)->some View{
+    private func sideRow(_ title:String,_ icon:String,selected:Bool=false,action:@escaping ()->Void)->some View{
         Button(action:action){
-            Label(title,systemImage:icon).font(.body).frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,10)
+            Label(title,systemImage:icon).font(.body.weight(selected ? .semibold:.regular))
+                .frame(maxWidth:.infinity,minHeight:44,alignment:.leading).padding(.horizontal,9)
+                .background{
+                    if selected{RoundedRectangle(cornerRadius:12).fill(Color.primary.opacity(0.09))}
+                }
+                .contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityIdentifier("xt.sidebar."+title)
+         .accessibilityAddTraits(selected ? [.isSelected]:[])
     }
 }
 

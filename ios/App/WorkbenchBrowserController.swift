@@ -668,7 +668,7 @@ private struct WorkbenchWebSurface: UIViewRepresentable {
 
 /// The shell may supply a shared controller to its tool dispatcher. A
 /// default controller is cheap; no WKWebView exists until onAppear.
-@MainActor @MainActor struct WorkbenchBrowserView:View {
+@MainActor struct WorkbenchBrowserView:View {
     @StateObject private var controller:WorkbenchBrowserController
     @Environment(\.scenePhase) private var scenePhase
     @FocusState private var addressFocused:Bool
