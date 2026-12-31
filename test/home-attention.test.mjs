@@ -52,7 +52,7 @@ test('state category rows use exactly the same snapshot subsets and filter only 
  assert.equal(pending.find(r=>r.model.tool==='catalog').badge,'待验证');
  assert.equal(pending.find(r=>r.model.tool==='cool').badge,'等待');
  for(const tab of modelStateTabs){assert.ok(isModelStateTab(tab));assert.equal(parseTab('/monitor?tab='+tab),tab);assert.equal(navigationTab(tab),'overview');}
- assert.equal(parseTab('/monitor?tab=forged-state'),'overview');assert.equal(navigationTab('models'),'models');
+ assert.equal(parseTab('/monitor?tab=forged-state'),'overview');assert.equal(navigationTab('models'),'models');assert.equal(parseTab('/monitor?tab=xt'),'xt');assert.equal(navigationTab('xt'),'xt');
 });
 
 test('unknown completion does not invent a new failure or verify previously untested configuration',()=>{

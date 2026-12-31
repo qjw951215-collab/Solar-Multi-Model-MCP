@@ -18,6 +18,8 @@ import {nativeOutput} from '../lib/output-policy.mjs';
 import {migratedActive} from '../lib/verified-providers.mjs';
 import {INTERNAL_PAID_DISPATCH} from "../lib/gemini-mcp.mjs";
 import {siriApi} from "../lib/siri-api.mjs";
+import {manageDialogueCodes} from "../lib/dialogue-connection-codes.mjs";
+import {readBoundedJson} from "../lib/request-limits.mjs";
 import {clientFamily} from '../lib/client-display.mjs';
 import {OAuthProvider,AuthorizationError} from '@cloudflare/workers-oauth-provider';
 import {monitoredMcp,monitorSnapshot,quotaSnapshot,resetMonitorFailures} from '../lib/mcp-monitor.mjs';
@@ -82,7 +84,7 @@ const defaultHandler={async fetch(req,env,ctx){
   if(!env.DB||!env.OAUTH_KV)return unavailable();
   try{
    // Binding/schema/readability probe only; no provider inference, writes or secret values.
-   for(const table of ['mcp_invocations','solar_provider_settings','route_health','route_preferences','panel_preferences','route_budget_limits','route_daily_usage','mcp_client_display','siri_preferences','sf_balance_snapshot','official_quota_snapshots','monitor_failure_reset','dialogue_preferences','app_release_manifest'])await env.DB.prepare('SELECT 1 FROM '+table+' LIMIT 0').all();
+   for(const table of ['mcp_invocations','solar_provider_settings','route_health','route_preferences','panel_preferences','route_budget_limits','route_daily_usage','mcp_client_display','siri_preferences','sf_balance_snapshot','official_quota_snapshots','monitor_failure_reset','dialogue_preferences','app_release_manifest','dialogue_connection_codes'])await env.DB.prepare('SELECT 1 FROM '+table+' LIMIT 0').all();
    await env.OAUTH_KV.get('solar-readiness-v1');
    const state=await loadProviderSettings(env);
    return state.error==='storage_unavailable'?unavailable():respond('READY',200,{'Content-Type':'text/plain'});
@@ -125,6 +127,16 @@ const defaultHandler={async fetch(req,env,ctx){
  if(path==='/hub'&&m==='GET'){
   if(!await session(req,env))return respond('Unauthorized',401);
   const destination=hubDestination(env);return destination?respond(null,303,{Location:destination}):respond('Not configured',404);
+ }
+ if(path==='/api/dialogue-codes'){
+  if(!await session(req,env))return respond('Unauthorized',401);
+  if(m!=='POST')return respond('Method not allowed',405,{Allow:'POST'});
+  if(req.headers.get('Origin')!==url.origin||req.headers.get('Sec-Fetch-Site')==='cross-site')return respond('Forbidden',403);
+  if(req.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()!=='application/json')return respond('JSON required',415);
+  try{
+   const result=await manageDialogueCodes(env,await readBoundedJson(req,2048),url.origin);
+   return respond(JSON.stringify(result.body),result.status,{'Content-Type':'application/json','Referrer-Policy':'no-referrer'});
+  }catch(e){return respond('Invalid request',e?.status===413?413:400)}
  }
  if(path==='/api/app-release'&&m==='GET'){
   if(!await session(req,env)||!sameOrigin(req))return respond('Unauthorized',401);

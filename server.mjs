@@ -22,6 +22,7 @@ import {updateRouteBudget} from "./lib/route-budgets.mjs";
 import {updateRoutePreference,updatePanelPreference} from './lib/route-preferences.mjs';
 import {validAccessToken} from './lib/config-schema.mjs';
 import {siriApi,siriAuthorized,dialogueConfigured,dialogueAuthorized} from './lib/siri-api.mjs';
+import {manageDialogueCodes} from './lib/dialogue-connection-codes.mjs';
 import {maxSiriBody,maxMcpBody,RequestBodyError} from './lib/request-limits.mjs';
 import {createDB} from './lib/sqlite.mjs';
 const localFile=(path)=>fileURLToPath(new URL(path,import.meta.url));
@@ -77,7 +78,7 @@ export function makeServer(config=process.env,{fetcher=fetch,DB:providedDB}={}){
    if(path==='/ready'&&method==='GET'){
      if(!browserAuth&&!bearerAuth)return respond(401,'Unauthorized');
      try{
-       for(const table of ['mcp_invocations','route_health','route_preferences','route_budget_limits','route_daily_usage','panel_preferences','mcp_client_display','monitor_failure_reset','dialogue_preferences','app_release_manifest'])await env.DB.prepare('SELECT 1 FROM '+table+' LIMIT 0').bind().all();
+       for(const table of ['mcp_invocations','route_health','route_preferences','route_budget_limits','route_daily_usage','panel_preferences','mcp_client_display','monitor_failure_reset','dialogue_preferences','app_release_manifest','dialogue_connection_codes'])await env.DB.prepare('SELECT 1 FROM '+table+' LIMIT 0').bind().all();
        return respond(200,'READY',{'Content-Type':'text/plain'});
      }catch{return respond(503,'UNAVAILABLE',{'Content-Type':'text/plain'})}
    }
@@ -143,6 +144,18 @@ export function makeServer(config=process.env,{fetcher=fetch,DB:providedDB}={}){
    if(path==='/hub'&&method==='GET'){
      if(!browserAuth)return respond(401,'Unauthorized');
      const destination=hubDestination(env);return destination?respond(303,'',{Location:destination}):respond(404,'Not configured');
+   }
+   if(path==='/api/dialogue-codes'){
+     if(!browserAuth)return respond(401,'Unauthorized');
+     if(method!=='POST')return respond(405,'Method not allowed',{Allow:'POST'});
+     let origin;try{origin=new URL(req.headers.origin)}catch{return respond(403,'Forbidden')}
+     if(origin.origin!==req.headers.origin||origin.host!==req.headers.host||!sameOrigin()||req.headers['sec-fetch-site']==='cross-site')return respond(403,'Forbidden');
+     if(String(req.headers['content-type']||'').split(';')[0].trim().toLowerCase()!=='application/json')return respond(415,'JSON required');
+     try{
+       const payload=JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(await bodyOf(req,2048)));
+       const result=await manageDialogueCodes(env,payload,origin.origin);
+       return respond(result.status,JSON.stringify(result.body),{'Content-Type':'application/json'});
+     }catch(e){return respond(e?.status===413?413:400,'Invalid request')}
    }
    if(path==='/api/app-release'&&method==='GET'){
      if(!browserAuth||!sameOrigin())return respond(401,'Unauthorized');

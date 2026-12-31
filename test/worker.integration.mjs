@@ -44,6 +44,7 @@ try{
  await db.prepare("DELETE FROM mcp_client_display WHERE scope='migration-test'").run();
  await db.prepare((await readFile('drizzle/0014_dialogue_preferences.sql','utf8')).replace(/^--[^\n]*\n/,'')).run();
  await db.prepare((await readFile('drizzle/0015_app_release_manifest.sql','utf8')).replace(/^--[^\n]*\n/,'')).run();
+ await db.prepare(await readFile('drizzle/0018_dialogue_connection_codes.sql','utf8')).run();
  assert.equal(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='miniapp_read_sessions'").first(),null);
  assert.equal((await r('/health')).status,200);
  assert.equal(await(await r('/ready',{headers:readyHeaders})).text(),'READY');assert.equal(mockCalls,0);
@@ -338,6 +339,34 @@ try{
  assert.equal(sfLedger.n,0);
 
  // Dedicated app endpoint with an independent bearer and metadata label.
+ // XT pairing codes: authenticated console origin only, zero inference on
+ // issuance/list/status, scoped revocation and no legacy/master disclosure.
+ const codeOwner={cookie:sess,Origin:origin},codeBefore=mockCalls;
+ const issueCode={action:"issue",label:"XT fixture",confirmed:true};
+ const codePost=(payload,headers=codeOwner)=>json('/api/dialogue-codes',payload,headers);
+ assert.equal((await codePost(issueCode,{Origin:origin})).status,401);
+ assert.equal((await codePost(issueCode,{Authorization:'Bearer '+owner,Origin:origin})).status,401);
+ assert.equal((await codePost(issueCode,{cookie:sess})).status,403);
+ assert.equal((await codePost(issueCode,{cookie:sess,Origin:'https://bad.example'})).status,403);
+ assert.equal((await codePost({...issueCode,custom_token:"qjw951215"})).status,400);
+ const issuedResponse=await codePost(issueCode);assert.equal(issuedResponse.status,200);assert.match(issuedResponse.headers.get('cache-control'),/no-store/);
+ const issuedCode=await issuedResponse.json();assert.match(issuedCode.code,/^XT1\.[A-Za-z0-9_-]+$/);
+ const scoped=JSON.parse(Buffer.from(issuedCode.code.slice(4),'base64url').toString('utf8'));assert.equal(scoped.endpoint,origin+'/api/dialogue');assert.match(scoped.token,/^[a-f0-9]{64}$/);assert.notEqual(scoped.token,dialogueToken);
+ const codeAuth={Authorization:'Bearer '+scoped.token};
+ const codeList=await(await codePost({action:'list'})).json();assert.equal(codeList.codes[0].id,issuedCode.entry.id);assert.ok(!JSON.stringify(codeList).includes(scoped.token));assert.ok(!JSON.stringify(codeList).includes(dialogueToken));
+ const digestRow=await db.prepare("SELECT token_hash FROM dialogue_connection_codes WHERE id=?").bind(issuedCode.entry.id).first();assert.equal(digestRow.token_hash,createHash('sha256').update('xt-dialogue-code-v1:'+scoped.token).digest('hex'));
+ assert.equal((await json('/api/dialogue',{mode:'status'},codeAuth)).status,200);
+ const codeVoice=await(await json('/api/dialogue',{mode:'status'},{...codeAuth,'X-Solar-Dialogue-Protocol':'2','X-XT-Client-Hint':'voice'})).json();assert.equal(codeVoice.voice_capabilities,true);
+ assert.equal((await json('/api/dialogue',{mode:'ask',model:'gemini',prompt:'synthetic forbidden override'},codeAuth)).status,400);
+ assert.equal((await json('/api/siri',{mode:'status'},codeAuth)).status,401);
+ assert.equal((await json('/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'},codeAuth)).status,401);
+ assert.equal((await codePost({action:'list'},codeAuth)).status,401);
+ assert.equal((await json('/api/dialogue-settings',{mode:'auto',model:null,fallback:false},codeAuth)).status,401);
+ assert.equal((await r('/api/monitor',{headers:codeAuth})).status,401);
+ assert.equal((await codePost({action:'revoke',id:issuedCode.entry.id})).status,200);
+ assert.equal((await json('/api/dialogue',{mode:'status'},codeAuth)).status,401);
+ assert.equal((await json('/api/dialogue',{mode:'status'},{Authorization:'Bearer '+dialogueToken})).status,200);
+ assert.equal(mockCalls,codeBefore);
  const dialogueAuth={Authorization:'Bearer '+dialogueToken},beforeDialogue=mockCalls;
  for(const h of [{},siriAuth,{Authorization:'Bearer '+owner}])assert.equal((await json('/api/dialogue',{mode:'status'},h)).status,401);
  assert.equal((await json('/api/siri',{mode:'status'},dialogueAuth)).status,401);
@@ -453,6 +482,18 @@ try{
  for(const f of (await readdir('drizzle')).filter(f=>f.endsWith('.sql')).sort())for(const stmt of (await readFile('drizzle/'+f,'utf8')).replaceAll('--> statement-breakpoint','').replace(/^--[^\n]*\n/gm,'').split(';'))if(stmt.trim())await db.prepare(stmt).run();
  assert.equal((await paidJson('/api/dialogue',{mode:'status'},{Authorization:'Bearer '+siriToken})).status,503);
  const login=await paidPost('/login',{token:owner},{Origin:origin}),cookie=login.headers.get('set-cookie').split(';')[0],auth={cookie,Origin:origin};
+ // This independent Worker has no SOLAR_DIALOGUE_TOKEN: a console-created
+ // scoped key activates access; revoking the last key disables it again.
+ const freshList=await(await paidJson('/api/dialogue-codes',{action:'list'},auth)).json();
+ assert.equal(freshList.configured,false);assert.equal(freshList.can_issue,true);
+ const fresh=await(await paidJson('/api/dialogue-codes',{action:'issue',label:'fresh XT',confirmed:true},auth)).json();assert.ok(fresh.ok);
+ const freshToken=JSON.parse(Buffer.from(fresh.code.slice(4),'base64url').toString('utf8')).token;
+ const freshAuth={Authorization:'Bearer '+freshToken};
+ assert.equal((await paidJson('/api/dialogue',{mode:'status'},freshAuth)).status,200);
+ assert.equal((await paidJson('/api/dialogue-codes',{action:'revoke',id:fresh.entry.id},auth)).status,200);
+ assert.equal((await paidJson('/api/dialogue',{mode:'status'},freshAuth)).status,503);
+ assert.equal(visionCalls,0);assert.deepEqual(sfNativeCalls,[]);
+
  const save=await paidPost('/setup/save',{provider:'tacklekey',action:'save',confirmed:'yes',key:'sk-synthetic-vision-worker-key',token:owner },auth);
  assert.match(save.headers.get('location'),/saved/);
  const sfSave=await paidPost('/setup/save',{provider:'siliconflow',action:'save',confirmed:'yes',paid:'yes',key:'sk-synthetic-siliconflow-test-not-real',token:owner},auth);

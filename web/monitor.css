@@ -179,7 +179,7 @@ h2{font-size:26px;letter-spacing:-.025em}h3{font-size:18px}
 .settings-card h3{font-size:18px}.settings-card p{font-size:14px}.settings-card .status-label{color:var(--blue);font-size:14px;font-weight:650}
 .history-item>summary,.quota-row>summary{min-height:76px;gap:10px}.history-list,.quota-list{overflow:hidden}
 .history-item summary>div{min-width:0}.history-item .tag{max-width:28%}
-.navigation{position:fixed;inset:auto 0 0;transform:none;width:100%;padding:6px max(8px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;background:var(--panel);z-index:5}
+.navigation{position:fixed;inset:auto 0 0;transform:none;width:100%;padding:6px max(8px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0;background:var(--panel);z-index:5}
 .navigation button{min-height:54px;border-radius:12px;padding:6px 3px;gap:3px;font-size:12px}
 .navigation .nav-active{color:var(--blue);background:transparent;box-shadow:none}.navigation .desktop-nav-settings{display:none}
 .controls button[aria-current]{background:var(--tint);box-shadow:none;color:var(--blue)}
@@ -576,3 +576,21 @@ body{background-color:var(--bg);background-image:var(--canvas);background-attach
 .hub-switch .nav-icon{width:16px;height:16px}
 @media(min-width:760px){.hero-head.centered-tide-header .controls{justify-self:center}.centered-tide-brand .tide-ribbon{width:240px}}
 @media(max-width:350px){.centered-tide-brand{max-width:calc(100% - 112px)}}
+
+/* Scoped, one-time XT pairing credential management. */
+.xt-code-manager{border-top:1px solid var(--line);padding-top:12px;min-width:0}
+.xt-code-expand{background:transparent;color:var(--text);width:100%;min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:10px;text-align:left}
+.xt-code-expand span{color:var(--muted);font-size:var(--caption)}
+.xt-code-content,.xt-code-secret{display:grid;gap:12px;min-width:0;margin-top:10px}
+.xt-code-content input:not([type=checkbox]),.xt-code-secret textarea{box-sizing:border-box;width:100%;min-width:0;padding:10px;border:1px solid var(--line);border-radius:var(--control-radius);background:var(--panel);color:var(--text);font:inherit}
+.xt-code-secret textarea{word-break:break-all;resize:vertical}
+.xt-code-secret small,.xt-code-list small{display:block;color:var(--muted);overflow-wrap:anywhere}
+.xt-code-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.xt-code-list li{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;min-width:0;border-top:1px solid var(--line);padding:8px 0}
+.xt-code-list li>span{min-width:0;overflow-wrap:anywhere}
+.xt-code-list li b{display:block}
+.xt-code-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.xt-code-actions button,.xt-code-list button{min-height:44px;padding:6px 12px}
+
+.xt-connect-card .xt-code-manager{border-top:0;padding-top:0}
+@media(max-width:759px){.navigation button{white-space:nowrap;font-size:10px}}
