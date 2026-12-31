@@ -115,6 +115,24 @@ final class NativePerformanceAcceptanceUITests:XCTestCase {
         // 100–200ms is the local UX goal, not an arbitrary runner failure
         // threshold; unexpected latency triggers diagnosis/retest on device.
     }
+    func testNativeDraftWhileWaitingDoesNotDispatchAnotherRequest(){
+        continueAfterFailure=false
+        let app=fixture(),input=open(app)
+        defer{app.terminate()}
+        _=send(app,input)
+        // Regular sends retain the keyboard so a follow-up draft can be
+        // prepared; Stop remains the only dispatch control while pending.
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout:3))
+        input.typeText("next draft")
+        XCTAssertTrue((input.value as? String ?? "").contains("next draft"))
+        XCTAssertTrue(app.buttons["停止等待"].exists)
+        let reply=app.descendants(matching:.any).matching(identifier:"solar.chat.reply").firstMatch
+        XCTAssertTrue(reply.waitForExistence(timeout:30))
+        let m=fields(app,needs:["finished","replySaved"])
+        XCTAssertEqual(m["requests"],1)
+        XCTAssertTrue((input.value as? String ?? "").contains("next draft"))
+        report("draft-while-waiting",m)
+    }
     func testNativeCancellationAndWeakNetworkNoReplay(){
         continueAfterFailure=false
         for scenario in ["cancel-before","cancel-during","disconnect"]{
@@ -157,7 +175,8 @@ final class NativePerformanceAcceptanceUITests:XCTestCase {
         let first=app.descendants(matching:.any).matching(identifier:"solar.chat.reply.chunk.0").firstMatch
         XCTAssertTrue(first.waitForExistence(timeout:30))
         XCTAssertTrue(first.label.contains("合成超长回答开头"))
-        var m=fields(app,needs:["replyFrame","replyValidated","replySaved","finished"])
+        var m=fields(app,needs:["replyFrame","replyValidated","replySaved","finished","replySlicesStarted","replySlicesReady"])
+        XCTAssertGreaterThanOrEqual(m["replySlicesReady"]!,m["replySlicesStarted"]!)
         XCTAssertEqual(m["chars"],50000);XCTAssertEqual(m["savedChars"],50000)
         XCTAssertEqual(m["requests"],1);m["xcuiTapAndPromptObservedMs"]=ax
         report("long-reply",m)
@@ -180,6 +199,17 @@ final class NativePerformanceAcceptanceUITests:XCTestCase {
         let after=fields(app,needs:["finished"])
         XCTAssertEqual(after["requests"],1)
         report("long-scroll-composer",after)
+        // Reach the genuine final displayed slice (not merely the saved count).
+        // Fast gestures are viewport-only; no new model request or shortening.
+        let scroll=app.scrollViews.firstMatch
+        var reachedEnd=false
+        for _ in 0..<64{
+            let endings=app.staticTexts.matching(NSPredicate(format:"identifier BEGINSWITH %@ AND label CONTAINS %@","solar.chat.reply.chunk.","合成超长回答末尾"))
+            if endings.firstMatch.exists,endings.firstMatch.isHittable{reachedEnd=true;break}
+            scroll.swipeUp(velocity:.fast)
+        }
+        XCTAssertTrue(reachedEnd,"The original 50,000-character reply must remain fully reachable.")
+        XCTAssertEqual(fields(app,needs:["finished"])["requests"],1)
     }
     func testNativeLaunchMetrics(){
         let app=fixture()

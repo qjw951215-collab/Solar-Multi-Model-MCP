@@ -32,10 +32,14 @@ struct ChatTimeline: View, Equatable {
         GeometryReader{viewport in
             ScrollViewReader{proxy in
                 ScrollView{
-                    LazyVStack(alignment:.leading,spacing:23){
+                    LazyVStack(alignment:.leading,spacing:0){
                         ForEach(dialogue.turns){turn in
-                            ChatTurnRow(turn:turn,inProgress:pendingID==turn.id,preparing:preparingID==turn.id,
-                                saving:savingID==turn.id,reader:reader,dictation:dictation).equatable().id(turn.id)
+                            if let response=turn.reply,response.utf8.count>ReplyDisplayChunks.smallByteCount{
+                                LongChatTurnRows(turn:turn,response:response,saving:savingID==turn.id,reader:reader,dictation:dictation)
+                            }else{
+                                ChatTurnRow(turn:turn,inProgress:pendingID==turn.id,preparing:preparingID==turn.id,
+                                    saving:savingID==turn.id,reader:reader,dictation:dictation).equatable().id(turn.id).padding(.bottom,23)
+                            }
                         }
                         Color.clear.frame(height:1)
                             .background{GeometryReader{geometry in
@@ -73,6 +77,7 @@ private struct ChatTurnRow:View,Equatable {
     let saving:Bool
     let reader:Reader
     let dictation:Dictation
+    var showsReplyBody=true
     @Environment(\.colorScheme) private var scheme
     nonisolated static func ==(lhs:Self,rhs:Self)->Bool {
         // Turn UUID identifies immutable prompt; history only transitions a
@@ -80,7 +85,7 @@ private struct ChatTurnRow:View,Equatable {
         // cover the raw draft -> normalized prompt and preview -> durable reply.
         lhs.turn.id==rhs.turn.id && lhs.turn.state==rhs.turn.state &&
         (lhs.turn.reply != nil)==(rhs.turn.reply != nil) &&
-        lhs.inProgress==rhs.inProgress && lhs.preparing==rhs.preparing && lhs.saving==rhs.saving
+        lhs.inProgress==rhs.inProgress && lhs.preparing==rhs.preparing && lhs.saving==rhs.saving && lhs.showsReplyBody==rhs.showsReplyBody
     }
     var body:some View{
         VStack(alignment:.leading,spacing:14){
@@ -107,9 +112,15 @@ private struct ChatTurnRow:View,Equatable {
                 }else if let provider=turn.provider,!provider.isEmpty {
                     Text("服务商 · "+provider).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                 }
-                ReplyBody(response:response)
-                if saving{ProgressView("正在安全保存…").font(.caption).accessibilityIdentifier("solar.chat.saving")}
-                else{ReplyActions(turn:turn,reader:reader,dictation:dictation)}
+                if showsReplyBody{
+                    Text(response).font(.body).lineSpacing(6).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading)
+                        .accessibilityIdentifier("solar.chat.reply")
+                        #if DEBUG
+                        .background { if NativePerfProbe.enabled { NativePerfFrameProbe(stage:"replyFrame") } }
+                        #endif
+                    if saving{ProgressView("正在安全保存…").font(.caption).accessibilityIdentifier("solar.chat.saving")}
+                    else{ReplyActions(turn:turn,reader:reader,dictation:dictation)}
+                }
             }else if turn.state == .pending && inProgress{
                 HStack(spacing:8){
                     ProgressView().accessibilityHidden(true)
@@ -126,44 +137,53 @@ private struct ChatTurnRow:View,Equatable {
     }
 }
 
-/// Small answers keep normal native selection. Long replies are broken into
-/// presentation-only pieces off the UI actor, so a single huge selectable
-/// Text does not monopolize the initial layout. Copy and speech retain full
-/// original text; no truncation or model-output restriction is introduced.
-private struct ReplyBody:View {
+/// Long replies are separate children of the outer lazy timeline rather than
+/// one enormous VStack nested inside a turn. The prompt keeps the original
+/// turn ID as a scroll anchor; each visible chunk keeps its own stable ID.
+/// The stored/copy/spoken response is still the complete original string.
+private struct LongChatTurnRows:View {
+    let turn:Turn
     let response:String
+    let saving:Bool
+    let reader:Reader
+    let dictation:Dictation
     @State private var chunks:[Substring]?
-    private func text<S:StringProtocol>(_ value:S)->some View{
-        Text(String(value)).font(.body).lineSpacing(6).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading)
-    }
+    private struct ChunkID:Hashable{let turn:UUID;let offset:Int}
     var body:some View{
-        if response.utf8.count<=ReplyDisplayChunks.smallByteCount{
-            text(response).accessibilityIdentifier("solar.chat.reply")
-            #if DEBUG
-            .background { if NativePerfProbe.enabled { NativePerfFrameProbe(stage:"replyFrame") } }
-            #endif
-        }else{
-            Group{
-                if let chunks {
-                    LazyVStack(alignment:.leading,spacing:0){
-                        ForEach(chunks.indices,id:\.self){index in
-                            text(chunks[index]).accessibilityIdentifier("solar.chat.reply.chunk."+String(index))
-                            #if DEBUG
-                            .background { if index == 0 && NativePerfProbe.enabled { NativePerfFrameProbe(stage:"replyFrame") } }
-                            #endif
-                        }
-                    }
-                }else{
-                    ProgressView("正在呈现长回答…").font(.caption)
+        Group{
+            ChatTurnRow(turn:turn,inProgress:false,preparing:false,saving:saving,reader:reader,dictation:dictation,showsReplyBody:false)
+                .equatable().id(turn.id).padding(.bottom,14)
+                .task(id:turn.id){
+                    guard chunks==nil else{return}
+                    #if DEBUG
+                    if NativePerfProbe.enabled { NativePerfProbe.shared.mark("replySlicesStarted") }
+                    #endif
+                    let original=response
+                    let worker=Task.detached(priority:.userInitiated){try ReplyDisplayChunks.slices(original)}
+                    let value=try? await withTaskCancellationHandler(operation:{try await worker.value},onCancel:{worker.cancel()})
+                    guard !Task.isCancelled,let value else{return}
+                    #if DEBUG
+                    if NativePerfProbe.enabled { NativePerfProbe.shared.mark("replySlicesReady") }
+                    #endif
+                    chunks=value
                 }
-            }.task{
-                guard chunks==nil else{return}
-                let original=response
-                let worker=Task.detached(priority:.userInitiated){try ReplyDisplayChunks.slices(original)}
-                let value=try? await withTaskCancellationHandler(operation:{try await worker.value},onCancel:{worker.cancel()})
-                guard !Task.isCancelled,let value else{return}
-                chunks=value
+            if let chunks{
+                ForEach(chunks.indices,id:\.self){index in
+                    Text(String(chunks[index])).font(.body).lineSpacing(6).textSelection(.enabled)
+                        .frame(maxWidth:.infinity,alignment:.leading)
+                        .accessibilityIdentifier("solar.chat.reply.chunk."+String(index))
+                        .id(ChunkID(turn:turn.id,offset:index))
+                        #if DEBUG
+                        .background { if index==0 && NativePerfProbe.enabled { NativePerfFrameProbe(stage:"replyFrame") } }
+                        #endif
+                }
+            }else{
+                ProgressView("正在呈现长回答…").font(.caption)
             }
+            Group{
+                if saving{ProgressView("正在安全保存…").font(.caption).accessibilityIdentifier("solar.chat.saving")}
+                else{ReplyActions(turn:turn,reader:reader,dictation:dictation)}
+            }.padding(.top,14).padding(.bottom,23)
         }
     }
 }
@@ -253,6 +273,7 @@ final class PerfViewportView:UIView {
         super.didMoveToWindow()
         link?.invalidate();link=nil;consecutive=0
         if window != nil {
+            NativePerfProbe.shared.mark(stage+"Mounted")
             let next=CADisplayLink(target:self,selector:#selector(sample(_:)))
             link=next;next.add(to:.main,forMode:.common)
         }

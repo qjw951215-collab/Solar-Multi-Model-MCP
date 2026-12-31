@@ -320,6 +320,8 @@ struct ChatView:View{
         }
         #if DEBUG
         .overlay(alignment:.topLeading){if NativePerfProbe.enabled {NativePerfDiagnostics()}}
+        .onReceive(NotificationCenter.default.publisher(for:UIResponder.keyboardWillHideNotification)){_ in if NativePerfProbe.enabled{NativePerfProbe.shared.mark("keyboardWillHide")}}
+        .onReceive(NotificationCenter.default.publisher(for:UIResponder.keyboardDidHideNotification)){_ in if NativePerfProbe.enabled{NativePerfProbe.shared.mark("keyboardDidHide")}}
         #endif
         .photosPicker(isPresented:$showPhotos,selection:$picker,matching:.images)
         .onChange(of:picker){_,selection in
@@ -489,7 +491,10 @@ struct ChatView:View{
                 .lineLimit(1...5).padding(.horizontal,15).padding(.vertical,12).frame(minHeight:48)
                 .background(XTVisual.surface(scheme),in:RoundedRectangle(cornerRadius:24))
                 .overlay(RoundedRectangle(cornerRadius:24).strokeBorder(XTVisual.border(scheme),lineWidth:0.8))
-                .focused($focus).disabled(model.sending).accessibilityIdentifier("solar.chat.input")
+                // Keep keyboard and draft responsive while an answer is pending.
+                // The send action is still replaced by Stop and the model rejects
+                // parallel sends; typing never dispatches a second request.
+                .focused($focus).accessibilityIdentifier("solar.chat.input")
                 #if DEBUG
                 .background { if NativePerfProbe.enabled && model.sending && model.draft.isEmpty { NativePerfFrameProbe(stage:"composerFrame") } }
                 #endif
@@ -501,7 +506,10 @@ struct ChatView:View{
                         #if DEBUG
                         if NativePerfProbe.enabled { NativePerfProbe.shared.start() }
                         #endif
-                        focus=false;model.send()
+                        // A regular text send clears the draft immediately without
+                        // synchronously dismissing the system keyboard. The user
+                        // can draft the next turn or swipe the keyboard away.
+                        model.send()
                     }
                 }
             }else{
