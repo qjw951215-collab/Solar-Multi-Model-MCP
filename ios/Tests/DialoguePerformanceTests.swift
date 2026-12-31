@@ -168,4 +168,98 @@ final class DialoguePerformanceTests:XCTestCase {
         XCTAssertTrue(slices.last?.hasSuffix("保留最后一行")==true)
     }
 
+    // Quantitative diagnostics only. No production telemetry, real prompts,
+    // secrets, provider calls or hard timing gates on shared macOS runners.
+    private func elapsedMS(_ start:Double)->Double {
+        (ProcessInfo.processInfo.systemUptime-start)*1000
+    }
+    private func timingSummary(_ values:[Double])->String {
+        let sorted=values.sorted()
+        guard !sorted.isEmpty else{return "n=0"}
+        return String(format:"n=%d min_ms=%.3f median_ms=%.3f max_ms=%.3f",
+            sorted.count,sorted[0],sorted[sorted.count/2],sorted[sorted.count-1])
+    }
+
+    /// Atomic begin must precede provider dispatch. Discover how this
+    /// local cost scales, without weakening durability or truncating history.
+    func testSyntheticHistoryDurabilityTimingBySize()async throws{
+        let now=Date(timeIntervalSince1970:1_800_000_000)
+        let storedReply=String(repeating:"合成历史内容🌞。",count:256)
+        let longReply=String(repeating:"合成完整回复中文🌞。\n",count:4000)
+        for size in [10,1500,5000] {
+            let dir=FileManager.default.temporaryDirectory.appendingPathComponent("XT-perf-history-"+UUID().uuidString)
+            defer{try? FileManager.default.removeItem(at:dir)}
+            try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
+            let sessions=(0..<size).map { i -> Dialogue in
+                let date=now.addingTimeInterval(Double(-i))
+                let turn=Turn(id:UUID(),createdAt:date,prompt:"合成问题 \(i)",reply:storedReply,
+                    model:"fixture",provider:"fixture",attachmentKind:nil,state:.completed)
+                return Dialogue(id:UUID(),createdAt:date,updatedAt:date,turns:[turn])
+            }
+            let data=try JSONEncoder().encode(HistoryStore.Snapshot(sessions:sessions))
+            try data.write(to:dir.appendingPathComponent("history.json"),options:.atomic)
+
+            let store=HistoryStore(directory:dir)
+            let coldStart=ProcessInfo.processInfo.systemUptime
+            let initial=try await store.listIfChanged(after:nil)
+            let cold=elapsedMS(coldStart)
+            XCTAssertEqual(initial.sessions?.count,size)
+            var warm:[Double]=[],begin:[Double]=[],complete:[Double]=[]
+            for _ in 0..<7 {
+                let start=ProcessInfo.processInfo.systemUptime
+                let result=try await store.listIfChanged(after:initial.revision)
+                warm.append(elapsedMS(start))
+                XCTAssertNil(result.sessions)
+            }
+            for i in 0..<7 {
+                let sid=UUID(),tid=UUID(),date=now.addingTimeInterval(Double(i+1))
+                let start=ProcessInfo.processInfo.systemUptime
+                let pending=try await store.begin(sessionID:sid,turnID:tid,prompt:"合成新问题",attachmentKind:nil,now:date)
+                begin.append(elapsedMS(start))
+                XCTAssertEqual(pending.first?.id,sid)
+                XCTAssertEqual(pending.first?.turns.last?.state,.pending)
+                let writeStart=ProcessInfo.processInfo.systemUptime
+                let completed=try await store.complete(sessionID:sid,turnID:tid,
+                    reply:DialogueReply(ok:true,reply:longReply,model:"fixture",provider:"fixture"),now:date)
+                complete.append(elapsedMS(writeStart))
+                XCTAssertEqual(completed.first?.id,sid)
+                XCTAssertEqual(completed.first?.turns.last?.state,.completed)
+                XCTAssertEqual(completed.first?.turns.last?.reply,longReply)
+            }
+            let durable=try await HistoryStore(directory:dir).list()
+            XCTAssertEqual(durable.count,size+7)
+            print("XT_HISTORY_PERF sessions=\(size) initial_bytes=\(data.count) cold_ms=\(String(format:"%.3f",cold)) warm{\(timingSummary(warm))} begin{\(timingSummary(begin))} complete{\(timingSummary(complete))}")
+        }
+    }
+
+    /// Measure the actual presentation overlay algorithm used synchronously
+    /// on the main actor, not pixels or accessibility polling. Preserve every
+    /// original turn and show the appended prompt immediately.
+    func testSyntheticTransientOverlayTimingByHistoryLength()async throws{
+        let now=Date(timeIntervalSince1970:1_800_000_000)
+        for size in [1,100,5000] {
+            let sid=UUID()
+            let turns=(0..<size).map { i in
+                Turn(id:UUID(),createdAt:now,prompt:"合成问题 \(i)",reply:"合成回答",
+                    model:"fixture",provider:"fixture",attachmentKind:nil,state:.completed)
+            }
+            let base=Dialogue(id:sid,createdAt:now,updatedAt:now,turns:turns)
+            let transient=DialogueSendPresentation.preparing(sessionID:sid,turnID:UUID(),prompt:"合成发送",attachmentKind:nil,now:now)
+            let samples=try await MainActor.run{() throws->[Double] in
+                var times:[Double]=[]
+                for _ in 0..<21 {
+                    let start=ProcessInfo.processInfo.systemUptime
+                    let visible=try XCTUnwrap(transient.overlay(base,selected:sid))
+                    times.append((ProcessInfo.processInfo.systemUptime-start)*1000)
+                    XCTAssertEqual(visible.turns.count,size+1)
+                    XCTAssertEqual(visible.turns.last?.id,transient.turn.id)
+                    XCTAssertEqual(visible.turns.last?.state,.pending)
+                    XCTAssertEqual(base.turns.count,size)
+                }
+                return times
+            }
+            print("XT_OVERLAY_PERF turns=\(size) \(timingSummary(samples))")
+        }
+    }
+
 }

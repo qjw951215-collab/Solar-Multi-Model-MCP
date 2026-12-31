@@ -229,15 +229,25 @@ import SwiftUI
             // real pending state and tap Stop. The second send and long-reply
             // fixture use finite synthetic delays; production is unaffected.
             let isLong=ProcessInfo.processInfo.environment["SOLAR_UI_TEST_CHAT_LONG_REPLY"]=="1"
-            let statusDelay:UInt64=isLong ? 15_000_000_000 : (performanceFixtureDispatches==1 ? 40_000_000_000 : 8_000_000_000)
+            let benchmark=NativePerfProbe.enabled
+            let scenario=ProcessInfo.processInfo.environment["SOLAR_UI_TEST_BENCH_SCENARIO"] ?? "success"
+            let statusDelay:UInt64=benchmark ? (scenario=="cancel-before" ? 40_000_000_000 : 3_000_000_000) : (isLong ? 15_000_000_000 : (performanceFixtureDispatches==1 ? 40_000_000_000 : 8_000_000_000))
             return try await worker.prepare(original:original,previous:prior,attachment:item,consent:consent,
                 loadCredential:{try DialogueCredential(endpoint:"https://example.invalid/api/dialogue",token:String(repeating:"a",count:64))},
                 transport:{request in
                     let body=try JSONSerialization.jsonObject(with:request.httpBody ?? Data()) as? [String:Any]
                     let status=(body?["mode"] as? String)=="status"
-                    try await Task.sleep(nanoseconds:status ? statusDelay : 300_000_000)
-                    let fixtureAnswer=ProcessInfo.processInfo.environment["SOLAR_UI_TEST_CHAT_LONG_REPLY"]=="1" ?
-                        "合成超长回答开头\n"+String(repeating:"完整回答中文🌞。\n",count:8000)+"合成超长回答末尾":"合成响应 · 已收到完整回答"
+                    if benchmark && !status { await MainActor.run { NativePerfProbe.shared.dispatched() } }
+                    try await Task.sleep(nanoseconds:status ? statusDelay : (benchmark ? (scenario=="cancel-during" ? 40_000_000_000 : 8_000_000_000) : 300_000_000))
+                    if benchmark && !status && scenario=="disconnect" { throw URLError(.networkConnectionLost) }
+                    let fixtureAnswer:String
+                    if status { fixtureAnswer="" }
+                    else if benchmark && isLong {
+                        let prefix="合成超长回答开头\n",suffix="合成超长回答末尾"
+                        fixtureAnswer=prefix+String(String(repeating:"完整回答中文。\n",count:8000).prefix(50000-prefix.count-suffix.count))+suffix
+                    }else{
+                        fixtureAnswer=isLong ? "合成超长回答开头\n"+String(repeating:"完整回答中文🌞。\n",count:8000)+"合成超长回答末尾":"合成响应 · 已收到完整回答"
+                    }
                     let reply=DialogueReply(ok:true,reply:status ? "" : fixtureAnswer,model:status ? nil : "模拟模型",provider:nil,
                         capabilities:status ? .localMaximum:nil)
                     return (try JSONEncoder().encode(reply),HTTPURLResponse(url:request.url!,statusCode:200,httpVersion:nil,headerFields:nil)!)
@@ -255,6 +265,9 @@ import SwiftUI
         guard unsavedReplies[sessionID]==nil else{notice="本轮已收到回答但尚未保存。请先重试保存或复制回答；不会重新调用模型。";return}
         guard configured else{showConnection=true;return}
         guard attachment==nil || attachment?.id==consentFor else{notice=DialogueError.consentRequired.localizedDescription;return}
+        #if DEBUG
+        if NativePerfProbe.enabled { NativePerfProbe.shared.mark("modelEntry") }
+        #endif
         let originalDraft=draft,item=attachment,turnID=UUID(),prior=current?.turns ?? [],now=Date()
         let consent=item != nil && item?.id==consentFor
         let mode=connectionMode,profileID=directSelection?.id
@@ -263,18 +276,31 @@ import SwiftUI
         activeTurnID=turnID;historyMutationGeneration+=1;notice=nil;contextNotice=nil
         sendPresentation = .preparing(sessionID:sessionID,turnID:turnID,
             prompt:hasQuestion ? originalDraft : "请分析附件。",attachmentKind:item?.mimeType,now:now)
-        sending=true;draft="";clearAttachment();dictation.stop();reader.stop()
+        sending=true;draft=""
+        #if DEBUG
+        if NativePerfProbe.enabled { NativePerfProbe.shared.mark("stateCleared") }
+        #endif
+        clearAttachment();dictation.stop();reader.stop()
+        #if DEBUG
+        if NativePerfProbe.enabled { NativePerfProbe.shared.mark("sendSyncFinished") }
+        #endif
         task=Task{[weak self] in
             guard let self else{return}
             var begun=false,dispatched=false,validatedReply=false
             do{
                 let prepared=try await prepareSend(original:originalDraft,prior:prior,item:item,consent:consent,mode:mode,profileID:profileID)
+                #if DEBUG
+                if NativePerfProbe.enabled { NativePerfProbe.shared.mark("preflightDone") }
+                #endif
                 capabilities=prepared.capabilities
                 contextNotice=prepared.omittedTurns>0 ? "服务器接入容量有限，本轮未发送 \(prepared.omittedTurns) 条较早对话；本地记录仍保留。" : nil
                 try Task.checkCancellation()
                 // Durably record the pending turn before any inference call.
                 let before=try await store.begin(sessionID:sessionID,turnID:turnID,prompt:prepared.original,attachmentKind:item?.mimeType,now:now)
                 begun=true
+                #if DEBUG
+                if NativePerfProbe.enabled { NativePerfProbe.shared.mark("pendingSaved") }
+                #endif
                 if activeTurnID==turnID{applySnapshot(before);sendPresentation=nil}
                 try Task.checkCancellation()
                 dispatched=true
@@ -283,11 +309,17 @@ import SwiftUI
                 // this moment. Show it while the atomic write is underway,
                 // and persist rather than discard or replay it.
                 validatedReply=true
+                #if DEBUG
+                if NativePerfProbe.enabled { NativePerfProbe.shared.mark("replyValidated");NativePerfProbe.shared.replyLength(reply.reply.count) }
+                #endif
                 if activeTurnID==turnID{
                     sendPresentation=DialogueSendPresentation.preparing(sessionID:sessionID,turnID:turnID,
                         prompt:prepared.original,attachmentKind:item?.mimeType,now:now).saving(reply)
                 }
                 let after=try await store.complete(sessionID:sessionID,turnID:turnID,reply:reply)
+                #if DEBUG
+                if NativePerfProbe.enabled { NativePerfProbe.shared.mark("replySaved");NativePerfProbe.shared.savedLength(after.first(where:{$0.id==sessionID})?.turns.first(where:{$0.id==turnID})?.reply?.count ?? 0) }
+                #endif
                 if activeTurnID==turnID{
                     applySnapshot(after);sendPresentation=nil
                     if !Task.isCancelled,selected==sessionID,autoRead,!isPerformanceFixture,
@@ -333,6 +365,9 @@ import SwiftUI
                 }
             }
             if activeTurnID==turnID{sendPresentation=nil;historyMutationGeneration+=1;activeTurnID=nil;sending=false;task=nil}
+            #if DEBUG
+            if NativePerfProbe.enabled { NativePerfProbe.shared.mark("finished") }
+            #endif
         }
     }
     func stop(){task?.cancel()}

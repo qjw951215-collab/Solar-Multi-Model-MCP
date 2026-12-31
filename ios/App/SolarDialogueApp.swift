@@ -318,6 +318,9 @@ struct ChatView:View{
             }
             composer
         }
+        #if DEBUG
+        .overlay(alignment:.topLeading){if NativePerfProbe.enabled {NativePerfDiagnostics()}}
+        #endif
         .photosPicker(isPresented:$showPhotos,selection:$picker,matching:.images)
         .onChange(of:picker){_,selection in
             guard let selection,let ticket=selectionTicket,let session=selectionSession,
@@ -487,11 +490,19 @@ struct ChatView:View{
                 .background(XTVisual.surface(scheme),in:RoundedRectangle(cornerRadius:24))
                 .overlay(RoundedRectangle(cornerRadius:24).strokeBorder(XTVisual.border(scheme),lineWidth:0.8))
                 .focused($focus).disabled(model.sending).accessibilityIdentifier("solar.chat.input")
+                #if DEBUG
+                .background { if NativePerfProbe.enabled && model.sending && model.draft.isEmpty { NativePerfFrameProbe(stage:"composerFrame") } }
+                #endif
             if model.sending{RoundButton(icon:"stop.fill",label:"停止等待",emphasized:true){model.stop()}}
             else if (model.draftHasQuestion || model.attachment != nil) && !dictation.recording{
                 RoundButton(icon:"arrow.up",label:"发送",emphasized:true){
                     if !model.configured{focus=false;model.showConnection=true}
-                    else if let a=model.attachment{consentID=a.id;showMediaConsent=true}else{focus=false;model.send()}
+                    else if let a=model.attachment{consentID=a.id;showMediaConsent=true}else{
+                        #if DEBUG
+                        if NativePerfProbe.enabled { NativePerfProbe.shared.start() }
+                        #endif
+                        focus=false;model.send()
+                    }
                 }
             }else{
                 RoundButton(icon:dictation.recording ? "stop.fill":"mic.fill",label:dictation.recording ? "停止听写":"语音输入"){

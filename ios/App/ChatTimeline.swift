@@ -89,6 +89,9 @@ private struct ChatTurnRow:View,Equatable {
                 VStack(alignment:.trailing,spacing:5){
                     if turn.attachmentKind != nil{Label("已选择附件",systemImage:"paperclip").font(.caption).foregroundStyle(.secondary)}
                     Text(turn.prompt).font(.body).textSelection(.enabled).accessibilityIdentifier("solar.chat.prompt")
+                    #if DEBUG
+                    .background { if preparing && NativePerfProbe.enabled { NativePerfFrameProbe(stage:"promptFrame") } }
+                    #endif
                 }.padding(.horizontal,16).padding(.vertical,12)
                     .background(XTVisual.userBubble(scheme),in:RoundedRectangle(cornerRadius:19))
                     .overlay(RoundedRectangle(cornerRadius:19).strokeBorder(XTVisual.border(scheme),lineWidth:0.65))
@@ -112,6 +115,9 @@ private struct ChatTurnRow:View,Equatable {
                     ProgressView().accessibilityHidden(true)
                     Text(preparing ? "正在准备…" : "正在请求…").font(.caption)
                         .accessibilityIdentifier(preparing ? "solar.chat.preparing" : "solar.chat.requesting")
+                        #if DEBUG
+                        .background { if preparing && NativePerfProbe.enabled { NativePerfFrameProbe(stage:"pendingFrame") } }
+                        #endif
                 }.foregroundStyle(.secondary)
             }else{
                 Text(turn.state == .pending || turn.state == .unknown ? "请求结果未知，可能已产生费用；未自动重发。":turn.state == .cancelledBeforeSend ? "发送前已取消。":"请求未完成，未自动重试。").font(.caption).foregroundStyle(.secondary)
@@ -133,12 +139,18 @@ private struct ReplyBody:View {
     var body:some View{
         if response.utf8.count<=ReplyDisplayChunks.smallByteCount{
             text(response).accessibilityIdentifier("solar.chat.reply")
+            #if DEBUG
+            .background { if NativePerfProbe.enabled { NativePerfFrameProbe(stage:"replyFrame") } }
+            #endif
         }else{
             Group{
                 if let chunks {
                     LazyVStack(alignment:.leading,spacing:0){
                         ForEach(chunks.indices,id:\.self){index in
                             text(chunks[index]).accessibilityIdentifier("solar.chat.reply.chunk."+String(index))
+                            #if DEBUG
+                            .background { if index == 0 && NativePerfProbe.enabled { NativePerfFrameProbe(stage:"replyFrame") } }
+                            #endif
                         }
                     }
                 }else{
@@ -177,3 +189,106 @@ private struct ReplyActions:View {
         }
     }
 }
+
+
+#if DEBUG
+/// Synthetic test only. No prompt, model response, key, identifier or user
+/// data is emitted. Monotonic timestamps are milliseconds since Send.
+@MainActor final class NativePerfProbe: ObservableObject {
+    static var enabled:Bool {
+        let e=ProcessInfo.processInfo.environment
+        return e["SOLAR_UI_TEST_CHAT_PERF"]=="1" && e["SOLAR_UI_TEST_NATIVE_BENCH"]=="1"
+    }
+    static let shared=NativePerfProbe()
+    @Published private(set) var value="idle"
+    private var t0:CFTimeInterval?
+    private var times:[String:Double]=[:]
+    private var requests=0
+    private var characters=0
+    private var durableCharacters=0
+    private var samples=0
+    private var missed=0
+    private var longest:Double=0
+    private var prior:CFTimeInterval?
+    private var link:CADisplayLink?
+    func start(){
+        t0=CACurrentMediaTime();times=[:];requests=0;characters=0;durableCharacters=0
+        samples=0;missed=0;longest=0;prior=nil
+        link?.invalidate()
+        let new=CADisplayLink(target:self,selector:#selector(tick(_:)))
+        link=new;new.add(to:.main,forMode:.common);publish()
+    }
+    func mark(_ stage:String){
+        guard let t0,times[stage]==nil else{return}
+        times[stage]=(CACurrentMediaTime()-t0)*1000;publish()
+    }
+    func dispatched(){requests+=1;mark("requestDispatched")}
+    func replyLength(_ count:Int){characters=count;publish()}
+    func savedLength(_ count:Int){durableCharacters=count;publish()}
+    @objc private func tick(_ sender:CADisplayLink){
+        if let prior{
+            let gap=(sender.timestamp-prior)*1000
+            samples+=1;longest=max(longest,gap)
+            if gap>1.5*sender.duration*1000{missed+=1}
+        }
+        prior=sender.timestamp
+        // Update diagnostics sparsely so its AX label does not redraw
+        // the conversation every display callback.
+        if samples>0 && samples%120==0{publish()}
+    }
+    private func publish(){
+        let ordered=times.keys.sorted().map{"\($0)=\(String(format:"%.3f",times[$0]!))"}.joined(separator:" ")
+        value="\(ordered) requests=\(requests) chars=\(characters) savedChars=\(durableCharacters) frameSamples=\(samples) frameGaps=\(missed) maxGapMs=\(String(format:"%.3f",longest))"
+    }
+}
+/// Background attached to the actual visible SwiftUI text. Require a
+/// nonempty window/ancestor-clipped rect over two display callbacks; this
+/// bounds the on-screen rendering opportunity, not a GPU pixel readback.
+/// XCUI separately asserts prompt/pending text and captures its screenshot.
+final class PerfViewportView:UIView {
+    var stage=""
+    private var link:CADisplayLink?
+    private var consecutive=0
+    override func didMoveToWindow(){
+        super.didMoveToWindow()
+        link?.invalidate();link=nil;consecutive=0
+        if window != nil {
+            let next=CADisplayLink(target:self,selector:#selector(sample(_:)))
+            link=next;next.add(to:.main,forMode:.common)
+        }
+    }
+    @objc private func sample(_ sender:CADisplayLink){
+        guard let window,!window.isHidden,!bounds.isEmpty else{consecutive=0;return}
+        var visible=convert(bounds,to:window).intersection(window.bounds)
+        var ancestor:UIView?=self
+        while let view=ancestor {
+            if view.isHidden || view.alpha<0.01{visible = .null;break}
+            if view.clipsToBounds{visible=visible.intersection(view.convert(view.bounds,to:window))}
+            ancestor=view.superview
+        }
+        guard !visible.isNull,visible.width>1,visible.height>1 else{consecutive=0;return}
+        consecutive+=1
+        if consecutive>=2{
+            NativePerfProbe.shared.mark(stage)
+            sender.invalidate();link=nil
+        }
+    }
+}
+struct NativePerfFrameProbe:UIViewRepresentable {
+    let stage:String
+    func makeUIView(context:Context)->PerfViewportView{
+        let view=PerfViewportView();view.stage=stage;view.isUserInteractionEnabled=false
+        view.backgroundColor = .clear;return view
+    }
+    func updateUIView(_ view:PerfViewportView,context:Context){}
+}
+struct NativePerfDiagnostics:View {
+    @ObservedObject private var probe=NativePerfProbe.shared
+    var body:some View{
+        // Test-only overlay (1pt label, existing UI space unaffected).
+        Text("metrics").font(.system(size:1)).foregroundStyle(.secondary)
+            .accessibilityIdentifier("solar.chat.benchmark").accessibilityLabel(probe.value)
+            .allowsHitTesting(false)
+    }
+}
+#endif
