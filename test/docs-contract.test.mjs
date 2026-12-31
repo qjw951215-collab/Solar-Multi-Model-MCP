@@ -58,7 +58,7 @@ test("JT display names, stable SolarOS MCP identity, and public docs retain the 
  // point to the actual release index, not an unpublished candidate asset.
  const releaseBuild=/MARKETING_VERSION = 1\.0\.0; CURRENT_PROJECT_VERSION = 17;/g;
  assert.equal([...project.matchAll(releaseBuild)].length,2);
- assert.match(native,/XT 1\.0\.0（构建 16/);
+ assert.match(native,/XT 1\.0\.0（构建 17/);
  assert.match(native,/双模式 Siri、快捷接入与原生工作台/);
  assert.match(native,/独立 API 直连/);
  assert.match(native,/让 Siri 问 XT/);
