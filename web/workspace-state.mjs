@@ -3,7 +3,7 @@ import {modelDisplayState,actualModelVerification,historicalModelVerification,mo
 export const modelStateTabs=Object.freeze(['state-enabled','state-verified','state-pending']);
 export const isModelStateTab=tab=>modelStateTabs.includes(tab);
 export const navigationTab=tab=>isModelStateTab(tab)?'overview':tab;
-const tabs=new Set(['overview','models','siri','quota','history','settings',...modelStateTabs]);
+const tabs=new Set(['overview','models','siri','xt','quota','history','settings',...modelStateTabs]);
 const aliases={home:'overview',tasks:'siri',task:'siri',balance:'quota',records:'history'};
 export function parseTab(url){
  const u=new URL(url,'https://solar.invalid');

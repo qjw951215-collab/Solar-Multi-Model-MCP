@@ -1,3 +1,4 @@
+import {embedAdminHtml,embeddedAdminRequest} from '../lib/hub-embed.mjs';
 import {readRouteHealth} from '../lib/route-health.mjs';
 import {SolarModelJob,workflowScheduler,cleanupBackgroundJobs} from "./background-jobs.mjs";
 export {SolarModelJob};
@@ -18,6 +19,8 @@ import {nativeOutput} from '../lib/output-policy.mjs';
 import {migratedActive} from '../lib/verified-providers.mjs';
 import {INTERNAL_PAID_DISPATCH} from "../lib/gemini-mcp.mjs";
 import {siriApi} from "../lib/siri-api.mjs";
+import {manageDialogueCodes} from "../lib/dialogue-connection-codes.mjs";
+import {readBoundedJson} from "../lib/request-limits.mjs";
 import {clientFamily} from '../lib/client-display.mjs';
 import {OAuthProvider,AuthorizationError} from '@cloudflare/workers-oauth-provider';
 import {monitoredMcp,monitorSnapshot,quotaSnapshot,resetMonitorFailures} from '../lib/mcp-monitor.mjs';
@@ -68,7 +71,7 @@ async function siri(req,env,ctx,dialogue=false){
  const result=await siriApi(req,env,{dialogue,load:async e=>(await loadProviderSettings(e)).env,defer:p=>ctx.waitUntil(p)});
  return new Response(result.body,{status:result.status,headers:secure(result.headers)});
 }
-const defaultHandler={async fetch(req,env,ctx){
+const rawDefaultHandler={async fetch(req,env,ctx){
  const url=new URL(req.url),path=url.pathname,m=req.method;
  if(path==='/health')return respond('OK',200,{'Content-Type':'text/plain'});
  if(path==='/ready'){
@@ -82,7 +85,7 @@ const defaultHandler={async fetch(req,env,ctx){
   if(!env.DB||!env.OAUTH_KV)return unavailable();
   try{
    // Binding/schema/readability probe only; no provider inference, writes or secret values.
-   for(const table of ['mcp_invocations','solar_provider_settings','route_health','route_preferences','panel_preferences','route_budget_limits','route_daily_usage','mcp_client_display','siri_preferences','sf_balance_snapshot','official_quota_snapshots','monitor_failure_reset','dialogue_preferences','app_release_manifest'])await env.DB.prepare('SELECT 1 FROM '+table+' LIMIT 0').all();
+   for(const table of ['mcp_invocations','solar_provider_settings','route_health','route_preferences','panel_preferences','route_budget_limits','route_daily_usage','mcp_client_display','siri_preferences','sf_balance_snapshot','official_quota_snapshots','monitor_failure_reset','dialogue_preferences','app_release_manifest','dialogue_connection_codes'])await env.DB.prepare('SELECT 1 FROM '+table+' LIMIT 0').all();
    await env.OAUTH_KV.get('solar-readiness-v1');
    const state=await loadProviderSettings(env);
    return state.error==='storage_unavailable'?unavailable():respond('READY',200,{'Content-Type':'text/plain'});
@@ -125,6 +128,16 @@ const defaultHandler={async fetch(req,env,ctx){
  if(path==='/hub'&&m==='GET'){
   if(!await session(req,env))return respond('Unauthorized',401);
   const destination=hubDestination(env);return destination?respond(null,303,{Location:destination}):respond('Not configured',404);
+ }
+ if(path==='/api/dialogue-codes'){
+  if(!await session(req,env))return respond('Unauthorized',401);
+  if(m!=='POST')return respond('Method not allowed',405,{Allow:'POST'});
+  if(req.headers.get('Origin')!==url.origin||req.headers.get('Sec-Fetch-Site')==='cross-site')return respond('Forbidden',403);
+  if(req.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()!=='application/json')return respond('JSON required',415);
+  try{
+   const result=await manageDialogueCodes(env,await readBoundedJson(req,2048),url.origin);
+   return respond(JSON.stringify(result.body),result.status,{'Content-Type':'application/json','Referrer-Policy':'no-referrer'});
+  }catch(e){return respond('Invalid request',e?.status===413?413:400)}
  }
  if(path==='/api/app-release'&&m==='GET'){
   if(!await session(req,env)||!sameOrigin(req))return respond('Unauthorized',401);
@@ -205,6 +218,7 @@ const defaultHandler={async fetch(req,env,ctx){
  }
  return respond('Not found',404);
 }};
+const defaultHandler={async fetch(req,env,ctx){const out=await rawDefaultHandler.fetch(req,env,ctx),u=new URL(req.url);if(['/','/monitor','/setup','/setup/aihub-test','/setup/tackle-test','/setup/sf-test'].includes(u.pathname)&&embeddedAdminRequest(req,env,u.origin)&&await session(req,env))return await embedAdminHtml(req,out,env,u.origin);return out}};
 export default {scheduled(_controller,env,ctx){ctx.waitUntil(cleanupBackgroundJobs(env))},fetch(req,env,ctx){
  const url=new URL(req.url),origin=url.origin;
  if(env.PUBLIC_ORIGIN&&env.PUBLIC_ORIGIN!==origin)return respond('Unknown host',421);

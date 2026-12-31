@@ -1,23 +1,21 @@
-/* SOLAR OS 1.6 — owner-approved 潮光剧场 / Tide Script. System-adaptive.
-   Opaque text tokens retain contrast on translucent surfaces; no backdrop blur. */
-:root {
+/* JT unified visual system: pearl/titanium in light, near-black OLED in dark.
+   Ice-blue is the interface accent; green is reserved for verified success. */
+:root{
  color-scheme:light dark;
- --bg:#d9c3dc;--canvas:linear-gradient(155deg,#D9C3DC 0%,#E7C8BC 52%,#B8D8D1 100%);
- --panel:rgb(235 213 226 / .48);--panel-solid:#ebd5e2;--panel-hi:rgb(245 224 235 / .68);--line:#5e396c33;--line-hi:#75547e55;
- --text:#241532;--muted:#4d385b;--tint:rgb(235 213 226 / .70);--blue:#37245c;--green:#244f49;
- --amber:#743e27;--red:#8d234d;--accent:var(--blue);--selected:#e8ccdf;--button-ink:#fff;
- --shadow:0 10px 28px #68477c16,inset 0 1px 0 #fff6;--radius:28px;--control-radius:16px;--badge-radius:10px;
- --space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:24px;
- --page-title:28px;--section-title:16px;--row-title:14px;--caption:12px;--row-height:70px;--tap:44px;
+ --bg:#F2F5FA;--canvas:none;--panel:#FFFFFF;--panel-solid:#FFFFFF;--panel-hi:#E9EEF6;
+ --line:#D9E1ED;--line-hi:#BCCADB;--text:#131B2B;--muted:#55647B;--tint:#E8EDF5;
+ --blue:#075BBF;--accent:#075BBF;--green:#08764B;--amber:#825B12;--red:#A4233C;
+ --selected:#DCEBFC;--button-ink:#FFFFFF;--shadow:none;--radius:12px;--control-radius:9px;--badge-radius:8px;
+ --nav:rgba(245,248,253,.92);--nav-solid:#F5F8FD;--ice:#DDEAFB;--violet:#6254AA;--focus-ring:#0068D2;
+ --space-1:4px;--space-2:8px;--space-3:12px;--space-4:20px;--space-5:32px;
+ --page-title:26px;--section-title:16px;--row-title:15px;--caption:13px;--row-height:58px;--tap:44px;
 }
-@media(prefers-color-scheme:dark){
- :root{
- --bg:#070b18;--canvas:linear-gradient(155deg,#070B18 0%,#111027 55%,#09191F 100%);
- --panel:rgb(40 36 64 / .52);--panel-solid:#282440;--panel-hi:rgb(56 44 75 / .72);--line:#e0d2ff29;--line-hi:#e0d2ff4d;
- --text:#f5ebdd;--muted:#b9b0c9;--tint:rgb(48 40 70 / .72);--blue:#a9e7e0;--green:#a9e7e0;
- --amber:#f0d4ad;--red:#ff9bc4;--selected:#39304d;--button-ink:#101b24;
- --shadow:0 10px 28px #00000c42,inset 0 1px 0 #ffffff19;
- }
-}
-@media(prefers-reduced-transparency:reduce){:root{--panel:var(--panel-solid);--panel-hi:var(--panel-solid);--tint:var(--panel-solid);--canvas:none;--shadow:none}}
-@media(forced-colors:active){:root{--bg:Canvas;--canvas:none;--panel:Canvas;--panel-solid:Canvas;--panel-hi:Canvas;--tint:Canvas;--text:CanvasText;--muted:CanvasText;--blue:LinkText;--green:CanvasText;--amber:CanvasText;--red:CanvasText;--line:CanvasText;--line-hi:CanvasText;--selected:Highlight;--shadow:none}}
+@media(prefers-color-scheme:dark){:root{
+ --bg:#090C11;--canvas:none;--panel:#121923;--panel-solid:#121923;--panel-hi:#1A2331;
+ --line:#273342;--line-hi:#3A495B;--text:#EDF2FA;--muted:#A1AFC3;--tint:#1B2533;
+ --blue:#80B9FF;--accent:#80B9FF;--green:#5BDDA0;--amber:#F0C674;--red:#FF9AAE;
+ --selected:#192C45;--button-ink:#090F1D;--shadow:none;
+ --nav:rgba(14,20,29,.94);--nav-solid:#0E141D;--ice:#203653;--violet:#B6A7FF;--focus-ring:#81B8FF;
+}}
+@media(prefers-reduced-transparency:reduce){:root{--panel:var(--panel-solid);--nav:var(--nav-solid);--canvas:none;--shadow:none}}
+@media(forced-colors:active){:root{--bg:Canvas;--canvas:none;--panel:Canvas;--panel-solid:Canvas;--panel-hi:Canvas;--tint:Canvas;--text:CanvasText;--muted:CanvasText;--blue:LinkText;--accent:LinkText;--green:CanvasText;--amber:CanvasText;--red:CanvasText;--line:CanvasText;--line-hi:CanvasText;--selected:Highlight;--button-ink:HighlightText;--nav:Canvas;--nav-solid:Canvas;--ice:Canvas;--violet:LinkText;--focus-ring:Highlight;--shadow:none}}

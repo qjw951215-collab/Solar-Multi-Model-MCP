@@ -39,4 +39,66 @@ final class SystemVoiceTests:XCTestCase {
         XCTAssertTrue(tracker.finished(11))
         XCTAssertTrue(tracker.pending.isEmpty)
     }
+    func testIdleRecoveryRequiresNativeIdleAndNeverCompletesSpeech(){
+        var cold=SpeechQueueIdleDetector()
+        XCTAssertFalse(cold.observe(now:0,speaking:false,enginePaused:false,userPaused:false,pending:2))
+        XCTAssertFalse(cold.observe(now:14,speaking:false,enginePaused:false,userPaused:false,pending:2))
+        XCTAssertTrue(cold.observe(now:15,speaking:false,enginePaused:false,userPaused:false,pending:2))
+
+        var active=SpeechQueueIdleDetector()
+        XCTAssertFalse(active.observe(now:0,speaking:true,enginePaused:false,userPaused:false,pending:4))
+        // Arbitrarily long actual speech has no watchdog time limit.
+        XCTAssertFalse(active.observe(now:100_000,speaking:true,enginePaused:false,userPaused:false,pending:4))
+        XCTAssertFalse(active.observe(now:100_001,speaking:false,enginePaused:true,userPaused:true,pending:4))
+        XCTAssertFalse(active.observe(now:200_000,speaking:false,enginePaused:true,userPaused:true,pending:4))
+        XCTAssertFalse(active.observe(now:200_001,speaking:false,enginePaused:false,userPaused:false,pending:4))
+        XCTAssertFalse(active.observe(now:200_004,speaking:false,enginePaused:false,userPaused:false,pending:4))
+        // Resumed work invalidates the idle observation; a stale native
+        // snapshot never completes or stops the newly active queue.
+        XCTAssertFalse(active.observe(now:200_005,speaking:true,enginePaused:false,userPaused:false,pending:4))
+        XCTAssertFalse(active.observe(now:200_010,speaking:false,enginePaused:false,userPaused:false,pending:4))
+        XCTAssertTrue(active.observe(now:200_014,speaking:false,enginePaused:false,userPaused:false,pending:4))
+        XCTAssertFalse(active.observe(now:200_020,speaking:false,enginePaused:false,userPaused:false,pending:0))
+    }
+
+    func testSerialAudioSessionOwnerRejectsLateActivationAndRelease()async throws{
+        final class Events:@unchecked Sendable{
+            private let lock=NSLock()
+            private var values:[String]=[]
+            func add(_ text:String){lock.lock();defer{lock.unlock()};values.append(text)}
+            func snapshot()->[String]{lock.lock();defer{lock.unlock()};return values}
+        }
+        let events=Events()
+        let gate=NativeAudioSessionGate(activate:{ mode in
+            switch mode{case .playback:events.add("play");case .recording:events.add("record")}
+        },deactivate:{events.add("release")})
+        let canceled=gate.reserveOwner()
+        // Stop during queued permissions/planning, before actual system activation.
+        gate.release(owner:canceled)
+        do{
+            try await gate.activate(owner:canceled,mode:.playback)
+            XCTFail("canceled owner silently revived")
+        }catch{XCTAssertTrue(error is CancellationError)}
+        XCTAssertTrue(events.snapshot().isEmpty)
+
+        let reader=gate.reserveOwner()
+        try await gate.activate(owner:reader,mode:.playback)
+        gate.release(owner:reader)
+        let recorder=gate.reserveOwner()
+        try await gate.activate(owner:recorder,mode:.recording)
+        // An old finished callback and an obsolete activation must not
+        // deactivate or restart the newly active recording.
+        gate.release(owner:reader)
+        do{
+            try await gate.activate(owner:reader,mode:.playback)
+            XCTFail("superseded reader activated")
+        }catch{XCTAssertTrue(error is CancellationError)}
+        await gate.drain()
+        XCTAssertEqual(events.snapshot(),["play","release","record"])
+        gate.release(owner:recorder)
+        gate.release(owner:recorder)
+        await gate.drain()
+        XCTAssertEqual(events.snapshot(),["play","release","record","release"])
+    }
+
 }

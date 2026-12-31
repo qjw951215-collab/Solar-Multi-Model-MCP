@@ -36,6 +36,21 @@ struct VoiceChoice:Identifiable,Equatable{
 private struct SpeechUtteranceReference:@unchecked Sendable {
     let value:AVSpeechUtterance
 }
+/// Both modules use the same serial audio-session owner. AVAudioSession may
+/// need to wait for system audio services; the UI must not wait synchronously
+/// for session activation or release.
+private enum NativeAudioSessions {
+    static let shared=NativeAudioSessionGate(activate:{ mode in
+        let session=AVAudioSession.sharedInstance()
+        switch mode{
+        case .playback:try session.setCategory(.playback,mode:.spokenAudio,options:[.duckOthers])
+        case .recording:try session.setCategory(.record,mode:.measurement,options:[])
+        }
+        try session.setActive(true)
+    },deactivate:{
+        try? AVAudioSession.sharedInstance().setActive(false,options:.notifyOthersOnDeactivation)
+    })
+}
 @MainActor final class Reader: NSObject,ObservableObject,AVSpeechSynthesizerDelegate {
     @Published private(set) var activeID:UUID?
     @Published private(set) var paused=false
@@ -53,6 +68,7 @@ private struct SpeechUtteranceReference:@unchecked Sendable {
     @Published private(set) var debugSpeechTotal=0
     @Published private(set) var debugSpeechElapsed:Double?
     @Published private(set) var debugSpeechStopped=false
+    @Published private(set) var debugSpeechInterrupted=false
     private var debugSpeechRequestedAt:Double=0
     #endif
     var testSpeechValue:String{
@@ -61,13 +77,24 @@ private struct SpeechUtteranceReference:@unchecked Sendable {
             let start=debugSpeechStart.map{String(format:"%.3f",$0)} ?? "pending"
             let word=debugSpeechFirstWord.map{String(format:"%.3f",$0)} ?? "pending"
             let elapsed=debugSpeechElapsed.map{String(format:"%.3f",$0)} ?? "pending"
-            let status=debugSpeechStopped ? "stopped":(debugSpeechFinished==debugSpeechTotal ? "completed":"active")
+            let status=debugSpeechInterrupted ? "interrupted":(debugSpeechStopped ? "stopped":(debugSpeechFinished==debugSpeechTotal ? "completed":"active"))
             return "SYSTEM start=\(start) word=\(word) finished=\(debugSpeechFinished)/\(debugSpeechTotal) elapsed=\(elapsed) status=\(status)"
         }
         #endif
         return ""
     }
-    private let engine=AVSpeechSynthesizer()
+    // One stable synthesizer per reader, warmed when voice settings are
+    // opened or first requested. Destroying it on didFinish can make the
+    // speech service reinitialize and stall accessibility/UI processing.
+    private var engine:AVSpeechSynthesizer?
+    private var audioOwner:UInt64?
+    private var idleTask:Task<Void,Never>?
+    private func ensureEngine(){
+        guard engine==nil else{return}
+        let created=AVSpeechSynthesizer()
+        created.delegate=self
+        engine=created
+    }
     private var playback=SpeechPlaybackTracker<ObjectIdentifier>()
     private var queued:[ObjectIdentifier:AVSpeechUtterance]=[:]
     private var planTask:Task<Void,Never>?
@@ -82,9 +109,10 @@ private struct SpeechUtteranceReference:@unchecked Sendable {
     var isPreviewing:Bool{activeID==previewID}
     override init(){
         preferredVoiceID=SystemVoicePreference.migrate(UserDefaults.standard)
-        super.init();engine.delegate=self
+        super.init()
     }
     func refreshVoices(){
+        ensureEngine()
         let voices=AVSpeechSynthesisVoice.speechVoices().filter{SpeechPlanner.baseLanguage($0.language)=="zh"}
         let ordered=voices.sorted{
             if $0.solarFemale != $1.solarFemale{return $0.solarFemale}
@@ -121,14 +149,15 @@ private struct SpeechUtteranceReference:@unchecked Sendable {
             if planTask != nil{paused.toggle();return}
             if paused{
                 if playback.pending.isEmpty{paused=false;fillSpeechQueue()}
-                else if engine.continueSpeaking(){paused=false}
-            }else if engine.pauseSpeaking(at:.word){paused=true}
+                else if engine?.continueSpeaking()==true{paused=false}
+            }else if engine?.pauseSpeaking(at:.word)==true{paused=true}
             return
         }
         speak(text:text,id:turn.id)
     }
     private func speak(text:String,id:UUID){
         stop();notice=nil;noticeID=nil
+        ensureEngine()
         activeID=id;paused=false
         let runID=generation,requestedAt=ProcessInfo.processInfo.systemUptime
         // Long replies must not perform regex cleanup/segmentation on the UI
@@ -144,12 +173,11 @@ private struct SpeechUtteranceReference:@unchecked Sendable {
         planTask=Task{[weak self] in
             let result=await withTaskCancellationHandler(operation:{await worker.value},onCancel:{worker.cancel()})
             guard let self,self.generation==runID,!Task.isCancelled else{return}
-            self.planTask=nil
             guard !result.1.isEmpty else{self.releasePlayback();return}
-            self.speakSystem(result.1,locale:result.0,id:id,requestedAt:requestedAt)
+            await self.speakSystem(result.1,locale:result.0,id:id,runID:runID,requestedAt:requestedAt)
         }
     }
-    private func speakSystem(_ segments:[SpeechSegment],locale:String,id:UUID,requestedAt:Double){
+    private func speakSystem(_ segments:[SpeechSegment],locale:String,id:UUID,runID:UUID,requestedAt:Double)async{
         let voices=AVSpeechSynthesisVoice.speechVoices()
         let preferred=SpeechPlanner.baseLanguage(locale)=="zh" && !preferredVoiceID.isEmpty ? preferredVoiceID:nil
         let choice=SpeechPlanner.chooseVoice(voices.map{$0.solarCandidate},language:locale,preferred:preferred)
@@ -158,24 +186,58 @@ private struct SpeechUtteranceReference:@unchecked Sendable {
         speechQueue=segments;nextSegment=0
         #if DEBUG
         debugSpeechStart=nil;debugSpeechFirstWord=nil;debugSpeechElapsed=nil
-        debugSpeechFinished=0;debugSpeechTotal=segments.count;debugSpeechStopped=false
+        debugSpeechFinished=0;debugSpeechTotal=segments.count;debugSpeechStopped=false;debugSpeechInterrupted=false
         debugSpeechRequestedAt=requestedAt
         #endif
+        let owner=NativeAudioSessions.shared.reserveOwner()
+        audioOwner=owner
         do{
-            let session=AVAudioSession.sharedInstance()
-            try session.setCategory(.playback,mode:.spokenAudio,options:[.duckOthers])
-            try session.setActive(true)
+            try await NativeAudioSessions.shared.activate(owner:owner,mode:.playback)
         }catch{
+            NativeAudioSessions.shared.release(owner:owner)
+            guard generation==runID,!Task.isCancelled else{return}
+            #if DEBUG
+            debugSpeechInterrupted=true
+            #endif
             releasePlayback()
             notice="本机系统朗读暂不可用，请稍后重试。";noticeID=id
             return
         }
+        guard generation==runID,!Task.isCancelled,audioOwner==owner else{
+            NativeAudioSessions.shared.release(owner:owner)
+            return
+        }
+        planTask=nil
         fillSpeechQueue()
+        monitorNativeIdle(runID:runID)
+    }
+    private func monitorNativeIdle(runID:UUID){
+        idleTask?.cancel()
+        idleTask=Task{[weak self] in
+            var detector=SpeechQueueIdleDetector()
+            while !Task.isCancelled{
+                do{try await Task.sleep(nanoseconds:750_000_000)}catch{return}
+                guard let self,self.generation==runID,let active=self.activeID,let engine=self.engine else{return}
+                // Do not stop a valid long answer, paused voice or engine
+                // that still reports queued playback. An idle native queue
+                // with unacknowledged utterances is an error, never success.
+                if detector.observe(now:ProcessInfo.processInfo.systemUptime,speaking:engine.isSpeaking,
+                    enginePaused:engine.isPaused,userPaused:self.paused,pending:self.playback.pending.count){
+                    #if DEBUG
+                    self.debugSpeechInterrupted=true
+                    #endif
+                    self.generation=UUID()
+                    self.releasePlayback()
+                    self.notice="系统朗读已停止，但未确认全部片段完成，可手动再次朗读。";self.noticeID=active
+                    return
+                }
+            }
+        }
     }
     /// Native queue always has look-ahead, but does not create thousands of
     /// AVSpeechUtterance objects at once for a very long answer.
     private func fillSpeechQueue(){
-        guard !paused else{return}
+        guard !paused,let engine else{return}
         while playback.pending.count<queueDepth,nextSegment<speechQueue.count{
             let part=speechQueue[nextSegment];nextSegment+=1
             let speech=AVSpeechUtterance(string:part.text)
@@ -188,23 +250,26 @@ private struct SpeechUtteranceReference:@unchecked Sendable {
     }
     private func releasePlayback(){
         planTask=nil
+        idleTask?.cancel();idleTask=nil
         activeID=nil;paused=false;playback.stop();queued.removeAll();speechQueue=[];nextSegment=0;speechVoice=nil
-        try? AVAudioSession.sharedInstance().setActive(false,options:.notifyOthersOnDeactivation)
+        // Render real idle immediately. The serialized system session
+        // release is independent of the UI and cannot affect a newer owner.
+        if let owner=audioOwner{audioOwner=nil;NativeAudioSessions.shared.release(owner:owner)}
     }
     func stop(){
-        let owned=activeID != nil || engine.isSpeaking
-        // Most text sends have no active audio. Do not synchronously call
-        // AVSpeechSynthesizer or publish redundant state for that idle path.
-        guard owned || planTask != nil || !queued.isEmpty else{return}
+        // Holding a warmed synthesizer is not owning an audio session.
+        // Do not synchronously query it or publish redundant idle state.
+        guard activeID != nil || audioOwner != nil || planTask != nil || !queued.isEmpty else{return}
+        let hadQueuedAudio = !queued.isEmpty
         #if DEBUG
         if activeID != nil && !playback.pending.isEmpty{debugSpeechStopped=true}
         #endif
-        // Clear identifiers before cancel so stale callbacks cannot stop a
-        // newer reply or deactivate its audio session.
         generation=UUID();planTask?.cancel();planTask=nil
+        // Invalidate identifiers before stopping actual speech. Any late
+        // callbacks belong to an empty queue, never the next generation.
         activeID=nil;paused=false;playback.stop();queued.removeAll();speechQueue=[];nextSegment=0;speechVoice=nil
-        engine.stopSpeaking(at:.immediate)
-        if owned{try? AVAudioSession.sharedInstance().setActive(false,options:.notifyOthersOnDeactivation)}
+        if hadQueuedAudio{engine?.stopSpeaking(at:.immediate)}
+        releasePlayback()
     }
     nonisolated func speechSynthesizer(_ synthesizer:AVSpeechSynthesizer,didStart utterance:AVSpeechUtterance){
         #if DEBUG
@@ -249,7 +314,7 @@ private struct SpeechUtteranceReference:@unchecked Sendable {
             #if DEBUG
             self.debugSpeechStopped=true
             #endif
-            self.engine.stopSpeaking(at:.immediate)
+            self.engine?.stopSpeaking(at:.immediate)
             self.releasePlayback()
         }
     }
@@ -323,15 +388,18 @@ private struct SpeechUtteranceReference:@unchecked Sendable {
 @MainActor final class Dictation:ObservableObject{
     @Published private(set) var recording=false
     @Published private(set) var error:String?
-    private let audio=AVAudioEngine()
+    private var audio:AVAudioEngine?
+    private var audioOwner:UInt64?
+    private var starting=false
     private var request:SFSpeechAudioBufferRecognitionRequest?
     private var recognition:SFSpeechRecognitionTask?
     private var tapInstalled=false
     private var generation=UUID()
     func begin(update:@escaping (String)->Void)async{
-        guard !recording else{return}
+        guard !recording,!starting else{return}
         error=nil
-        let id=UUID();generation=id
+        let id=UUID();generation=id;starting=true
+        defer{if id==generation{starting=false}}
         let speech=await withCheckedContinuation{(c:CheckedContinuation<SFSpeechRecognizerAuthorizationStatus,Never>) in SFSpeechRecognizer.requestAuthorization{c.resume(returning:$0)}}
         guard id==generation else{return}
         guard speech == .authorized else{error="未授权语音识别，请在系统设置中开启。";return}
@@ -339,10 +407,15 @@ private struct SpeechUtteranceReference:@unchecked Sendable {
         guard id==generation else{return}
         guard mic else{error="未授权麦克风。";return}
         guard let recognizer=SFSpeechRecognizer(locale:Locale(identifier:"zh-CN")),recognizer.isAvailable,recognizer.supportsOnDeviceRecognition else{error="此设备当前不支持中文离线识别，可使用系统键盘听写。";return}
+        let owner=NativeAudioSessions.shared.reserveOwner()
+        audioOwner=owner
         do{
-            let session=AVAudioSession.sharedInstance()
-            try session.setCategory(.record,mode:.measurement,options:[])
-            try session.setActive(true)
+            try await NativeAudioSessions.shared.activate(owner:owner,mode:.recording)
+            guard id==generation,!Task.isCancelled,audioOwner==owner else{
+                NativeAudioSessions.shared.release(owner:owner)
+                return
+            }
+            let audio=AVAudioEngine();self.audio=audio
             let r=SFSpeechAudioBufferRecognitionRequest();r.shouldReportPartialResults=true;r.requiresOnDeviceRecognition=true
             request=r
             let node=audio.inputNode,format=node.outputFormat(forBus:0)
@@ -357,17 +430,24 @@ private struct SpeechUtteranceReference:@unchecked Sendable {
                     if result?.isFinal==true || error != nil{self.stop();if error != nil && result==nil{self.error="语音识别已停止，请检查系统权限。"}}
                 }
             }
-        }catch{stop();self.error="无法启动麦克风。"}
+        }catch{
+            NativeAudioSessions.shared.release(owner:owner)
+            guard id==generation else{return}
+            stop();self.error="无法启动麦克风。"
+        }
     }
     func stop(){
-        let owned=recording || audio.isRunning || tapInstalled || request != nil
-        generation=UUID()
+        let owned=recording || audio != nil || tapInstalled || request != nil || audioOwner != nil
+        generation=UUID();starting=false
         // The generation still invalidates an outstanding permission prompt;
-        // avoid audio-session/observable-state work for an idle text send.
+        // avoid creating audio engines or publishing state for idle text sends.
         guard owned || recognition != nil else{return}
-        if audio.isRunning{audio.stop()}
-        if tapInstalled{audio.inputNode.removeTap(onBus:0);tapInstalled=false}
+        if let audio{
+            if audio.isRunning{audio.stop()}
+            if tapInstalled{audio.inputNode.removeTap(onBus:0)}
+        }
+        tapInstalled=false;audio=nil
         request?.endAudio();recognition?.cancel();recognition=nil;request=nil;recording=false
-        if owned{try? AVAudioSession.sharedInstance().setActive(false,options:.notifyOthersOnDeactivation)}
+        if let owner=audioOwner{audioOwner=nil;NativeAudioSessions.shared.release(owner:owner)}
     }
 }

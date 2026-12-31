@@ -39,7 +39,13 @@ assert 'saveSiri(' not in '\n'.join(p.read_text() for p in swift)
 assert '/api/siri' not in '\n'.join(p.read_text() for p in swift)
 assert 'dialogue-endpoint-v1' in (root/'Core/Credentials.swift').read_text()
 assert 'siri-endpoint-v1' not in (root/'Core/Credentials.swift').read_text()
-assert 'WKWebView' not in '\n'.join(p.read_text() for p in swift)
+# The former global WebKit prohibition is narrowed to the independent workbench browser.
+# Ordinary XT chat, credentials, transport and Siri remain native.
+for p in swift:
+ if p.name != 'WorkbenchBrowserController.swift':
+  assert 'WKWebView' not in p.read_text(),p
+assert 'import WebKit' in (root/'App/WorkbenchBrowserController.swift').read_text()
+assert '.nonPersistent()' in (root/'App/WorkbenchBrowserController.swift').read_text()
 assert 'SIRI_ACCESS_TOKEN=' not in '\n'.join(p.read_text() for p in swift)
 # System-only speech: the application must not download or link either
 # retired custom model/runtime and must not ship prerecorded voice samples.

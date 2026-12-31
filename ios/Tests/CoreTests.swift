@@ -82,6 +82,51 @@ final class CoreTests:XCTestCase{
             XCTAssertThrowsError(try DialogueCredential(endpoint:"https://example.invalid/api/dialogue",token:invalid))
         }
     }
+    private func connectionCode(_ value:[String:Any])throws->String {
+        let bytes=try JSONSerialization.data(withJSONObject:value,options:[.sortedKeys])
+        return "XT1."+bytes.base64EncodedString().replacingOccurrences(of:"+",with:"-").replacingOccurrences(of:"/",with:"_").replacingOccurrences(of:"=",with:"")
+    }
+    func testConnectionCodeLocalDecodeAndStatusOnlyActivation() async throws {
+        let endpoint="https://example.invalid/api/dialogue"
+        let code=try connectionCode(["endpoint":endpoint,"token":token])
+        let decoded=try XTConnectionCode.decode("  "+code+"\n")
+        XCTAssertEqual(decoded.endpoint.absoluteString,endpoint);XCTAssertEqual(decoded.token,token)
+        let server=MockServer()
+        var authenticated=false,writes=0
+        try await ConnectionSetup.activate(code:code,authenticate:{authenticated=true},transport:{request in
+            XCTAssertTrue(authenticated);return await server.receive(request)
+        },save:{credential in
+            XCTAssertTrue(authenticated);XCTAssertEqual(credential.endpoint.absoluteString,endpoint);XCTAssertEqual(credential.token,self.token);writes+=1
+        })
+        let requests=await server.all()
+        XCTAssertEqual(requests.count,1);XCTAssertEqual(writes,1)
+        XCTAssertEqual(requests.first?.url?.absoluteString,endpoint)
+        XCTAssertEqual(requests.first?.value(forHTTPHeaderField:"Authorization"),"Bearer "+token)
+        let body=try JSONSerialization.jsonObject(with:requests[0].httpBody!) as? [String:String]
+        XCTAssertEqual(body,["mode":"status"])
+    }
+    func testConnectionCodeInvalidBeforeAuthenticationOrTransport() async throws {
+        let server=MockServer()
+        let endpoint="https://example.invalid/api/dialogue"
+        let values:[[String:Any]]=[
+            ["endpoint":"http://example.invalid/api/dialogue","token":token],
+            ["endpoint":"https://example.invalid/mcp","token":token],
+            ["endpoint":endpoint+"?key=x","token":token],
+            ["endpoint":"https://alice@example.invalid/api/dialogue","token":token],
+            ["endpoint":endpoint,"token":"short"],
+            ["endpoint":endpoint,"token":token,"extra":true],
+            ["endpoint":endpoint],
+        ]
+        var invalid=["XT2.invalid","XT1.a","XT1.%%%",String(repeating:"x",count:5000)]
+        invalid += try values.map{try connectionCode($0)}
+        for value in invalid {
+            do {
+                try await ConnectionSetup.activate(code:value,authenticate:{XCTFail("Invalid code must not authenticate")},transport:{request in await server.receive(request)},save:{_ in XCTFail("Invalid code must not save")})
+                XCTFail("Invalid code accepted")
+            } catch {XCTAssertEqual(error as? DialogueError,.invalidConnectionCode)}
+        }
+        let requests=await server.all();XCTAssertTrue(requests.isEmpty)
+    }
     func testInAppSetupNormalizesAndSavesOnlyAfterStatus()async throws{
         let server=MockServer()
         var saved:DialogueCredential?
@@ -122,6 +167,20 @@ final class CoreTests:XCTestCase{
         XCTAssertTrue(reqs.allSatisfy{$0.value(forHTTPHeaderField:DialogueClient.protocolHeader)=="2"})
         XCTAssertNoThrow(try client.request(prompt:String(repeating:"长",count:20_000)))
         XCTAssertThrowsError(try client.request(prompt:String(repeating:"中",count:2001),capabilities:.legacy))
+    }
+    func testTransportOnlyHintIsNotVoiceOrFullStatus()async throws {
+        let server=MockServer(),client=DialogueClient(credential:try config(),transport:{request in await server.receive(request)})
+        _=try await client.fetchTransportCapabilities()
+        _=try await client.fetchCapabilities()
+        _=try await client.fetchCapabilitiesResponse(voice:true)
+        _=try await client.ask(prompt:"合成问题")
+        let reqs=await server.all()
+        XCTAssertEqual(reqs.count,4)
+        XCTAssertEqual(reqs[0].value(forHTTPHeaderField:DialogueClient.voiceHintHeader),"dialogue")
+        XCTAssertNil(reqs[1].value(forHTTPHeaderField:DialogueClient.voiceHintHeader))
+        XCTAssertEqual(reqs[2].value(forHTTPHeaderField:DialogueClient.voiceHintHeader),"voice")
+        XCTAssertNil(reqs[3].value(forHTTPHeaderField:DialogueClient.voiceHintHeader))
+        XCTAssertTrue(reqs.allSatisfy{$0.value(forHTTPHeaderField:"Authorization")=="Bearer "+token})
     }
     func testProtocolCapabilitiesAndFullReply()async throws {
         let capabilities=DialogueCapabilities.localMaximum

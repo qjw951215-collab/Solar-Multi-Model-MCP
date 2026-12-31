@@ -27,13 +27,17 @@ actor DialogueRequestWorker {
         if let id = profiles.selectedID { profiles.remove(id); try DirectAPICredentials.save(profiles) }
     }
     func loadCredential()throws->DialogueCredential?{try Credentials.load()}
+    func capabilities(for credential:DialogueCredential)async throws->DialogueCapabilities{
+        try Task.checkCancellation()
+        return try await DialogueClient(credential:credential).fetchCapabilities()
+    }
     func prepare(original:String,previous:[Turn],attachment:Attachment?,consent:Bool,
                  loadCredential:@Sendable ()throws->DialogueCredential?={try Credentials.load()},
                  transport:DialogueClient.Transport?=nil)async throws->Prepared {
         try Task.checkCancellation()
         guard let credential=try loadCredential() else{throw DialogueError.notConfigured}
         let client=DialogueClient(credential:credential,transport:transport)
-        let negotiated=try await client.fetchCapabilities()
+        let negotiated=try await client.fetchTransportCapabilities()
         try Task.checkCancellation()
         let trimmed=original.trimmingCharacters(in:.whitespacesAndNewlines)
         let question=trimmed.isEmpty && attachment != nil ? "请分析附件。" : trimmed

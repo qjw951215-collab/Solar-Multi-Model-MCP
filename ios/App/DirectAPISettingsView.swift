@@ -38,7 +38,11 @@ private actor DirectAPISetupWorker {
     }
     func discover(existing: UUID?, base: String, key: String, wire: DirectAPIProtocol) async throws -> [DirectAPIModel] {
         let secret = try resolve(existing: existing, base: base, key: key, wire: wire)
-        return try await DirectAPIClient.discover(base: base, key: secret, wireProtocol: wire)
+        let found=try await DirectAPIClient.discover(base: base, key: secret, wireProtocol: wire)
+        try Task.checkCancellation()
+        // Sorting a large provider catalog belongs to the worker, once per
+        // successful discovery, not SwiftUI's form body on every keystroke.
+        return found.sorted { $0.id.localizedStandardCompare($1.id) == .orderedAscending }
     }
     func save(existing: UUID?, name: String, base: String, key: String, model: String, wire: DirectAPIProtocol, images: Bool, tokens: Int?) throws {
         let secret = try resolve(existing: existing, base: base, key: key, wire: wire)
@@ -114,7 +118,7 @@ struct DirectAPISettingsView: View {
                 Button("添加 API 供应商", systemImage: "plus") { beginEdit(nil) }
                     .accessibilityIdentifier("solar.direct.add")
             } header: { Text("已保存供应商") }
-              footer: { Text("独立 API 直连仅在 XT App 内使用，Siri 仍使用原 MCP 服务。切换供应商或连接模式会开始新对话；手动打开旧会话继续提问时，会把该会话的文字历史发给当前供应商。") }
+              footer: { Text("独立 API 直连可以在 XT App 内聊天，也能通过 Siri「问问星语」使用当前选定模型。切换供应商或连接模式会开始新对话；手动打开旧会话继续提问时，会把该会话的文字历史发给当前供应商。") }
             if profileOpen {
                 Section {
                     Picker("预设", selection: $preset) {
@@ -162,7 +166,7 @@ struct DirectAPISettingsView: View {
                     if !catalog.isEmpty {
                         Picker("选择模型", selection: $model) {
                             Text("请选择模型").tag("")
-                            ForEach(catalog.sorted(by: { $0.id.localizedStandardCompare($1.id) == .orderedAscending })) { value in
+                            ForEach(catalog) { value in
                                 Text(value.id).tag(value.id)
                             }
                         }.accessibilityIdentifier("solar.direct.model")
@@ -211,7 +215,7 @@ struct DirectAPISettingsView: View {
                     .accessibilityIdentifier("solar.direct.save")
                     Button("取消编辑", role: .cancel) { key = ""; profileOpen = false; invalidateCatalog(); failure = nil }
                 } header: { Text(editingID == nil ? "添加供应商" : "编辑连接") }
-                  footer: { Text("Key 只保存在本机钥匙串；不会通过 MCP 或发给其他供应商。仅在点击发送后发起可能付费的请求。通用直连支持文字及确认兼容的图片；PDF、音频、视频仍通过 MCP。") }
+                  footer: { Text("Key 只保存在本机钥匙串；不会通过 MCP 或发给其他供应商。仅在主动发送或 Siri 提问后发起可能付费的请求。通用直连支持文字及确认兼容的图片；PDF、音频、视频仍通过 MCP。") }
             } else if let failure {
                 Section { Text(failure).foregroundStyle(.red).font(.caption) }
             }

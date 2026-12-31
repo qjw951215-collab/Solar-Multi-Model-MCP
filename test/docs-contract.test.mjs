@@ -42,7 +42,7 @@ test("JT display names, stable SolarOS MCP identity, and public docs retain the 
  const home=read("README.md"),guide=read("docs/DIALOGUE.md"),native=read("ios/README.md");
  assert.match(home,/iPhone Safari/);assert.match(home,/Face ID/);assert.match(home,/docs\/SIRI\.md/);
  for(const doc of [home,guide,native]){
-  assert.match(doc,/solar-ios-v1\.7\.0/);
+  assert.match(doc,/https:\/\/github\.com\/qjw951215-collab\/Solar-Multi-Model-MCP\/releases/);assert.doesNotMatch(doc,/releases\/tag\/solar-ios-v1\.[0-9]+\.[0-9]+/);
   assert.match(doc,/问问星语/);
   assert.match(doc,/未签名 IPA/);
   assert.match(doc,/自己.*(部署|签名|服务)/);
@@ -53,17 +53,21 @@ test("JT display names, stable SolarOS MCP identity, and public docs retain the 
  assert.match(guide,/2,000,000/);assert.match(guide,/8 MiB/);assert.match(guide,/transport_truncated/);
  assert.doesNotMatch(guide,/1–2000 字|单文件 512 KiB|图片最长边 2048 像素/);
  const project=read("ios/SolarDialogue.xcodeproj/project.pbxproj"),speech=read("ios/App/Speech.swift"),client=read("ios/Core/SiriClient.swift");
- // Public release and the verified binary version must agree.
- const releaseBuild=/MARKETING_VERSION = 1\.7\.0; CURRENT_PROJECT_VERSION = 14;/g;
+ // Reset the public marketing version for the first stable edition while
+ // maintaining a unique monotonically increasing internal build. Downloads
+ // point to the actual release index, not an unpublished candidate asset.
+ const releaseBuild=/MARKETING_VERSION = 1\.0\.0; CURRENT_PROJECT_VERSION = 16;/g;
  assert.equal([...project.matchAll(releaseBuild)].length,2);
- assert.match(native,/1\.7\.0 构建 14 · API 直连与聊天流畅度/);
- assert.match(native,/1\.6\.3 构建 13 · Siri 注册修订/);
+ assert.match(native,/XT 1\.0\.0（构建 16/);
+ assert.match(native,/双模式 Siri、快捷接入与原生工作台/);
+ assert.match(native,/独立 API 直连/);
+ assert.match(native,/让 Siri 问 XT/);
  assert.match(read("ios/App/Info.plist"),/<key>INAlternativeAppName<\/key><string>星语<\/string>/);
  assert.match(read("ios/App/AskXTIntent.swift"),/shortTitle: "问问星语"/);
  assert.match(read("ios/App/SolarDialogueApp.swift"),/XTShortcuts\.refreshRegistration\(\)/);
- assert.match(native,/1\.6\.2 构建 10 · Siri 延迟优化/);
+ assert.match(native,/请求安全与资源保护/);
  assert.match(project,/PRODUCT_BUNDLE_IDENTIFIER = org\.solar\.dialogue;/);
- assert.match(native,/XT .*1\.7\.0/);
+ assert.match(native,/版本号重启后的第一次升级/);
  assert.match(read("ios/App/Info.plist"),/<key>CFBundleDisplayName<\/key><string>XT<\/string>/);
  assert.match(read("ios/App/AskXTIntent.swift"),/AppShortcutsProvider/);
  assert.doesNotMatch(project,/onnxruntime|sherpa-onnx|BreezeVoiceBridge|VoiceSamples|VoiceLicenses|CoreML/);

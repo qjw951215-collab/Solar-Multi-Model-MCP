@@ -319,14 +319,21 @@ struct DialogueClient: Sendable {
     func fetchCapabilities()async throws -> DialogueCapabilities {
         try await fetchCapabilitiesResponse(voice:false).0
     }
-    // A v2 server can answer the voice hint without scanning its full model
-    // catalog. A legacy server ignores the header and gives the prior response.
-    func fetchCapabilitiesResponse(voice:Bool)async throws -> (DialogueCapabilities,Bool) {
+    // Only ordinary per-send preflight opts into transport-only metadata.
+    // Setup/refresh can continue checking the full connection state. No cache
+    // or retry is introduced: each send authenticates its exact credential.
+    func fetchTransportCapabilities()async throws -> DialogueCapabilities {
+        try await fetchCapabilitiesResponse(voice:false,transportOnly:true).0
+    }
+    // Legacy servers ignore these explicit status-only hints. The dialogue
+    // hint is never set on an ask and is entirely separate from voice routing.
+    func fetchCapabilitiesResponse(voice:Bool,transportOnly:Bool=false)async throws -> (DialogueCapabilities,Bool) {
         var req=URLRequest(url:credential.endpoint,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:30)
         req.httpMethod="POST";req.setValue("application/json",forHTTPHeaderField:"Content-Type")
         req.setValue("Bearer "+credential.token,forHTTPHeaderField:"Authorization")
         req.setValue("2",forHTTPHeaderField:Self.protocolHeader)
         if voice { req.setValue("voice",forHTTPHeaderField:Self.voiceHintHeader) }
+        else if transportOnly { req.setValue("dialogue",forHTTPHeaderField:Self.voiceHintHeader) }
         req.httpBody=try JSONSerialization.data(withJSONObject:["mode":"status"])
         try Task.checkCancellation()
         let(data,http)=try await transport(req)
@@ -356,6 +363,34 @@ struct DialogueClient: Sendable {
     }
 }
 
+/// XT1 is a portable *secret*, not a URL to open. Decode locally, validate
+/// its exact HTTPS dialogue endpoint and token, then require explicit device
+/// authentication and the existing read-only status handshake before saving.
+enum XTConnectionCode {
+    static func decode(_ raw: String) throws -> DialogueCredential {
+        let input = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard input.utf8.count <= 4096, input.hasPrefix("XT1.") else {
+            throw DialogueError.invalidConnectionCode
+        }
+        let payload = String(input.dropFirst(4))
+        guard !payload.isEmpty, payload.utf8.allSatisfy({
+            (65...90).contains($0) || (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || $0 == 95
+        }), payload.count % 4 != 1 else { throw DialogueError.invalidConnectionCode }
+        let encoded = payload.replacingOccurrences(of:"-",with:"+").replacingOccurrences(of:"_",with:"/")
+        let padded = encoded + String(repeating:"=",count:(4-encoded.count%4)%4)
+        guard let bytes=Data(base64Encoded:padded),
+              bytes.base64EncodedString().replacingOccurrences(of:"+",with:"-").replacingOccurrences(of:"/",with:"_").replacingOccurrences(of:"=",with:"") == payload,
+              let value=(try? JSONSerialization.jsonObject(with:bytes)) as? [String:Any],
+              Set(value.keys)==Set(["endpoint","token"]),
+              let endpoint=value["endpoint"] as? String,
+              let token=value["token"] as? String,
+              let credential=try? DialogueCredential(endpoint:endpoint,token:token) else {
+            throw DialogueError.invalidConnectionCode
+        }
+        return credential
+    }
+}
+
 enum ConnectionSetup {
     // Accept a pasted Bearer token or whitespace-separated hex; the credential
     // constructor still enforces exactly 64 ASCII hexadecimal bytes.
@@ -363,6 +398,11 @@ enum ConnectionSetup {
         var words=raw.split(whereSeparator:{$0.isWhitespace}).map(String.init)
         if words.first?.lowercased()=="bearer"{words.removeFirst()}
         return words.joined()
+    }
+    static func activate(code:String,authenticate:()async throws->Void,
+                         transport:DialogueClient.Transport?=nil,save:(DialogueCredential)throws->Void)async throws{
+        let credential=try XTConnectionCode.decode(code)
+        try await activate(endpoint:credential.endpoint.absoluteString,rawToken:credential.token,authenticate:authenticate,transport:transport,save:save)
     }
     static func activate(endpoint:String,rawToken:String,authenticate:()async throws->Void,
                          transport:DialogueClient.Transport?=nil,save:(DialogueCredential)throws->Void)async throws{

@@ -39,11 +39,12 @@ struct Dialogue: Codable, Identifiable, Equatable, Sendable {
     }
 }
 enum DialogueError: Error, LocalizedError, Equatable {
-    case invalidEndpoint, invalidToken, notConfigured, credentialUnavailable, deviceAuthentication, serviceNotConfigured, invalidPrompt, mediaInvalid, consentRequired, invalidResponse, responseTooLarge, rejected, authentication, redirect, storage, duplicateConflict, deleted, cancelled
+    case invalidEndpoint, invalidToken, invalidConnectionCode, notConfigured, credentialUnavailable, deviceAuthentication, serviceNotConfigured, invalidPrompt, mediaInvalid, consentRequired, invalidResponse, responseTooLarge, rejected, authentication, redirect, storage, duplicateConflict, deleted, cancelled
     var errorDescription: String? {
         switch self {
         case .invalidEndpoint: return "请填写自己的 HTTPS /api/dialogue 地址，不支持旧 Siri 地址、查询参数、账号或跳转。"
         case .invalidToken: return "APP 访问密钥必须为 64 个十六进制字符。"
+        case .invalidConnectionCode: return "连接码格式不正确，请从可信的 MCP 控制台重新复制 XT 专用连接码。"
         case .notConfigured: return "请在 App 的「连接设置」中配置。"
         case .deviceAuthentication: return "需要完成 Face ID 或设备密码验证，未保存连接。"
         case .serviceNotConfigured: return "Solar 服务尚未配置独立 APP 访问密钥，请检查服务器配置；未保存连接。"
@@ -177,25 +178,30 @@ struct Attachment: Sendable {
     static let maxBytes=DialogueCapabilities.localMaximum.maxMediaBytes
     init(mimeType:String,data:Data,name:String,capabilities:DialogueCapabilities = .localMaximum) throws {
         guard capabilities.mediaMimeTypes.contains(mimeType),DialogueCapabilities.supportedMedia.contains(mimeType),data.count>=8,data.count<=min(Self.maxBytes,capabilities.maxMediaBytes) else{throw DialogueError.mediaInvalid}
-        let bytes=[UInt8](data)
-        var width:Int?,height:Int?
-        func ascii(_ offset:Int,_ string:String)->Bool {
-            let target=[UInt8](string.utf8);return offset+target.count<=bytes.count && Array(bytes[offset..<offset+target.count])==target
+        // Inspect the header of the original byte buffer without allocating
+        // a second full copy of every image, PDF, audio or video attachment.
+        let header:(valid:Bool,width:Int?,height:Int?)=data.withUnsafeBytes{(bytes:UnsafeRawBufferPointer) in
+            func ascii(_ offset:Int,_ string:String)->Bool {
+                let target=string.utf8
+                return offset+target.count<=bytes.count && bytes[offset..<offset+target.count].elementsEqual(target)
+            }
+            let valid:Bool
+            switch mimeType{
+            case "image/jpeg","image/png":
+                if let size=Self.dimensions(bytes,mimeType),size.0>0,size.1>0,size.0<=capabilities.maxImageDimension,size.1<=capabilities.maxImageDimension,size.0<=capabilities.maxImagePixels/size.1{return (true,size.0,size.1)}
+                valid=false
+            case "application/pdf":valid=ascii(0,"%PDF-")
+            case "audio/wav":valid=ascii(0,"RIFF") && ascii(8,"WAVE")
+            case "audio/mp4","video/mp4":valid=ascii(4,"ftyp")
+            case "audio/mpeg":valid=ascii(0,"ID3") || (bytes[0]==255 && bytes[1]&224==224)
+            default:valid=false
+            }
+            return (valid,nil,nil)
         }
-        let valid:Bool
-        switch mimeType{
-        case "image/jpeg","image/png":
-            if let size=Self.dimensions(bytes,mimeType),size.0>0,size.1>0,size.0<=capabilities.maxImageDimension,size.1<=capabilities.maxImageDimension,size.0<=capabilities.maxImagePixels/size.1{valid=true;width=size.0;height=size.1}else{valid=false}
-        case "application/pdf":valid=ascii(0,"%PDF-")
-        case "audio/wav":valid=ascii(0,"RIFF") && ascii(8,"WAVE")
-        case "audio/mp4","video/mp4":valid=ascii(4,"ftyp")
-        case "audio/mpeg":valid=ascii(0,"ID3") || (bytes[0]==255 && bytes[1]&224==224)
-        default:valid=false
-        }
-        guard valid else{throw DialogueError.mediaInvalid}
-        self.mimeType=mimeType;self.data=data;self.name=String(name.prefix(100));pixelWidth=width;pixelHeight=height
+        guard header.valid else{throw DialogueError.mediaInvalid}
+        self.mimeType=mimeType;self.data=data;self.name=String(name.prefix(100));pixelWidth=header.width;pixelHeight=header.height
     }
-    static func dimensions(_ b:[UInt8],_ type:String)->(Int,Int)? {
+    private static func dimensions(_ b:UnsafeRawBufferPointer,_ type:String)->(Int,Int)? {
         if type=="image/png"{
             guard b.count>=24,Array(b.prefix(8))==[137,80,78,71,13,10,26,10],Array(b[12..<16])==Array("IHDR".utf8) else{return nil}
             func n(_ i:Int)->Int{Int(b[i])*16777216+Int(b[i+1])*65536+Int(b[i+2])*256+Int(b[i+3])}

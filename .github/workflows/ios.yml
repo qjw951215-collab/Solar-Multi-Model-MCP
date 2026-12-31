@@ -14,7 +14,7 @@ concurrency:
 jobs:
   verify:
     runs-on: macos-26
-    timeout-minutes: 35
+    timeout-minutes: 145
     defaults:
       run:
         working-directory: ios
@@ -29,6 +29,26 @@ jobs:
           python3 tools/check-source.py
       - name: Core tests, mock transport only
         run: swift test
+      - name: Measure release-mode core storage and presentation
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/preview/core-performance
+          swift test -c release --filter DialoguePerformanceTests | tee build/preview/core-performance/metrics.log
+          grep -q 'XT_HISTORY_PERF sessions=5000' build/preview/core-performance/metrics.log
+          grep -q 'XT_OVERLAY_PERF turns=5000' build/preview/core-performance/metrics.log
+          swift test -c release --filter HistoryEncodingCacheTests | tee build/preview/core-performance/history-encoding-ab.log
+          grep -q 'XT_HISTORY_ENCODING_AB sessions=1500' build/preview/core-performance/history-encoding-ab.log
+          grep -q 'XT_HISTORY_ENCODING_AB sessions=5000' build/preview/core-performance/history-encoding-ab.log
+      - name: Preserve release-mode core measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SolarDialogue-core-performance
+          path: ios/build/preview/core-performance/
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Compile release-optimized simulator and unsigned device app
         shell: bash
         run: |
@@ -41,26 +61,100 @@ jobs:
           grep -Eq 'SWIFT_OPTIMIZATION_LEVEL = -O$' /tmp/solar-simulator-settings.txt
           xcodebuild -project SolarDialogue.xcodeproj -scheme SolarDialogue -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build/simulator SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build
           xcodebuild -project SolarDialogue.xcodeproj -scheme SolarDialogue -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/device CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Prepare simulator for native performance and appearance
+        timeout-minutes: 25
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/preview/appearance build/ui
+          xcrun simctl list devices available -j > build/preview/devices.json
+          udid=$(python3 -c 'import json;d=json.load(open("build/preview/devices.json"))["devices"];print(next(v["udid"] for k,vs in sorted(d.items(),reverse=True) for v in vs if v["isAvailable"] and "iPhone" in v["name"]))')
+          echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid" || true
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl install "$udid" build/simulator/Build/Products/Release-iphonesimulator/SolarDialogue.app
+      - name: Native performance acceptance (synthetic transport only)
+        timeout-minutes: 35
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/preview/performance build/ui
+          udid="$SIMULATOR_UDID"
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl install "$udid" build/simulator/Build/Products/Release-iphonesimulator/SolarDialogue.app
+          set +e
+          xcodebuild -project SolarDialogue.xcodeproj -scheme SolarDialogue -configuration Release -destination "platform=iOS Simulator,id=$udid" -derivedDataPath build/simulator -resultBundlePath build/ui/SolarPerformance.xcresult -parallel-testing-enabled NO SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- -only-testing:SolarDialogueUITests/NativePerformanceAcceptanceUITests test | tee build/preview/performance/benchmark.log
+          test_result=${PIPESTATUS[0]}
+          set -e
+          if [ -d build/ui/SolarPerformance.xcresult ]; then
+            xcrun xcresulttool export attachments --path build/ui/SolarPerformance.xcresult --output-path build/preview/performance/attachments || true
+            xcrun xcresulttool get test-results metrics --path build/ui/SolarPerformance.xcresult > build/preview/performance/metrics.json || true
+          fi
+          if [ "$test_result" -ne 0 ]; then
+            xcrun simctl io "$udid" screenshot build/preview/performance/failure-screen.png || true
+            exit "$test_result"
+          fi
+          grep -q 'XT_NATIVE_BENCH feedback-summary' build/preview/performance/benchmark.log
+          grep -q 'XT_NATIVE_BENCH long-scroll-composer' build/preview/performance/benchmark.log
+      - name: Preserve native performance measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SolarDialogue-native-performance
+          path: ios/build/preview/performance/
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Capture actual native appearance previews
+        timeout-minutes: 25
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/preview/appearance build/ui
+          udid="$SIMULATOR_UDID"
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl install "$udid" build/simulator/Build/Products/Release-iphonesimulator/SolarDialogue.app
+          set +e
+          xcodebuild -project SolarDialogue.xcodeproj -scheme SolarDialogue -configuration Release -destination "platform=iOS Simulator,id=$udid" -derivedDataPath build/simulator -resultBundlePath build/ui/SolarVisual.xcresult -parallel-testing-enabled NO SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- -only-testing:SolarDialogueUITests/XTWorkbenchShellUITests/testNativeHomeWorkbenchSidebarLightAndDark -only-testing:SolarDialogueUITests/LaunchTests/testNativeVisualStatesInBothAppearances test
+          result=$?
+          set -e
+          xcrun xcresulttool export attachments --path build/ui/SolarVisual.xcresult --output-path build/preview/appearance
+          exit "$result"
+      - name: Upload actual native display preview
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SolarDialogue-native-appearance-preview
+          path: ios/build/preview/appearance/
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Native simulator UI launch, input and system appearance
-        timeout-minutes: 20
+        timeout-minutes: 55
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p build/preview build/ui
-          xcrun simctl list devices available -j > build/preview/devices.json
-          udid=$(python3 -c 'import json;d=json.load(open("build/preview/devices.json"))["devices"];print(next(v["udid"] for k,vs in sorted(d.items(),reverse=True) for v in vs if v["isAvailable"] and "iPhone" in v["name"]))')
-          xcrun simctl boot "$udid" || true
+          udid="$SIMULATOR_UDID"
           xcrun simctl bootstatus "$udid" -b
           xcrun simctl install "$udid" build/simulator/Build/Products/Release-iphonesimulator/SolarDialogue.app
           # XCUITest opens a real native chat, checks no fresh-launch modal, types
           # into the system input and intentionally does not send an inference.
           # Both original texts must start actual system utterance callbacks in <20s and finish all queued clauses; callbacks are not PCM/acoustic measurements.
           set +e
-          xcodebuild -project SolarDialogue.xcodeproj -scheme SolarDialogue -configuration Release -destination "platform=iOS Simulator,id=$udid" -derivedDataPath build/simulator -resultBundlePath build/ui/SolarUI.xcresult -parallel-testing-enabled NO SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- test
+          xcodebuild -project SolarDialogue.xcodeproj -scheme SolarDialogue -configuration Release -destination "platform=iOS Simulator,id=$udid" -derivedDataPath build/simulator -resultBundlePath build/ui/SolarUI.xcresult -parallel-testing-enabled NO SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- -skip-testing:SolarDialogueUITests/XTWorkbenchShellUITests/testNativeHomeWorkbenchSidebarLightAndDark -skip-testing:SolarDialogueUITests/LaunchTests/testNativeVisualStatesInBothAppearances -skip-testing:SolarDialogueUITests/NativePerformanceAcceptanceUITests test
           test_result=$?
           set -e
-          test "$test_result" -eq 0
           mkdir -p build/preview/interaction
+          if [ "$test_result" -ne 0 ]; then
+            xcrun xcresulttool export attachments --path build/ui/SolarUI.xcresult --output-path build/preview/interaction || true
+            xcrun simctl io "$udid" screenshot build/preview/failure-screen.png || true
+            # Retain only this synthetic test app's crash report, not other
+            # runner reports or personal data, to diagnose WebKit lifetimes.
+            mkdir -p build/preview/crashes
+            if [ -d "$HOME/Library/Logs/DiagnosticReports" ]; then
+              find "$HOME/Library/Logs/DiagnosticReports" -maxdepth 2 -type f \( -name 'SolarDialogue*.ips' -o -name 'SolarDialogue*.crash' \) -exec cp {} build/preview/crashes/ \; || true
+            fi
+            exit "$test_result"
+          fi
           xcrun xcresulttool export attachments --path build/ui/SolarUI.xcresult --output-path build/preview/interaction
           xcrun simctl terminate "$udid" org.solar.dialogue || true
           xcrun simctl install "$udid" build/simulator/Build/Products/Release-iphonesimulator/SolarDialogue.app
@@ -74,6 +168,17 @@ jobs:
           test "$(shasum -a 256 build/preview/light.png | cut -d' ' -f1)" != "$(shasum -a 256 build/preview/dark.png | cut -d' ' -f1)"
           xcrun simctl terminate "$udid" org.solar.dialogue
           xcrun simctl shutdown "$udid" || true
+      - name: Preserve synthetic simulator diagnostics if a test fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SolarDialogue-native-diagnostics
+          path: |
+            ios/build/preview/interaction/
+            ios/build/preview/failure-screen.png
+            ios/build/preview/crashes/
+          if-no-files-found: ignore
+          retention-days: 3
       - name: Package and verify unsigned IPA
         shell: bash
         run: |
@@ -101,4 +206,6 @@ jobs:
             ios/build/preview/light.png
             ios/build/preview/dark.png
             ios/build/preview/interaction/
+            ios/build/preview/appearance/
+            ios/build/preview/performance/
           retention-days: 7

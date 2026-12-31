@@ -27,7 +27,7 @@ test('login fits narrow and wide screens, uses native focus and dark/light token
    label.click();if(d.activeElement!==pwd)throw Error('focus label did not focus the password field');
    if(label.getBoundingClientRect().height<44||one('.submit').getBoundingClientRect().height<44)throw Error('small tap target');
    const dark=win.matchMedia('(prefers-color-scheme: dark)').matches,bg=win.getComputedStyle(d.documentElement).backgroundColor;
-   if(bg!==(dark?'rgb(7, 11, 24)':'rgb(217, 195, 220)'))throw Error('scheme '+bg);
+   if(bg!==(dark?'rgb(9, 12, 17)':'rgb(242, 245, 250)'))throw Error('scheme '+bg);
    if(location.search.includes('dark=1')&&!dark)throw Error('dark system emulation');
    for(const e of d.querySelectorAll('.login,.hero,.card,.field,.remember,.security,.foot'))if(e.getBoundingClientRect().right>w+1)throw Error('element overflow '+e.className);
    frame.remove();return w;
