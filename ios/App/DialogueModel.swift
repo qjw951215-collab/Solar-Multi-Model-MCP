@@ -9,6 +9,10 @@ import SwiftUI
     @Published private(set) var sending=false
     @Published private(set) var sendPresentation:DialogueSendPresentation?{didSet{presentationRevision+=1}}
     private var presentationRevision=0
+    private var sessionPositions:[UUID:Int]=[:]
+    private var cachedPresentation:(selection:UUID?,history:Int,presentation:Int,value:Dialogue?)?
+    private var lastReadRevision:UInt64?
+    private var refreshing=false
     // Retain a validated answer in memory if the local atomic write fails.
     // This is never used to silently repeat inference or marked saved.
     @Published private(set) var unsavedReplies:[UUID:DialogueSendPresentation]=[:]{didSet{presentationRevision+=1}}
@@ -43,11 +47,27 @@ import SwiftUI
         #endif
         return HistoryStore.shared
     }()
-    var current:Dialogue?{sessions.first(where:{$0.id==selected})}
+    var current:Dialogue?{
+        guard let selected,let index=sessionPositions[selected],sessions.indices.contains(index),sessions[index].id==selected else{return nil}
+        return sessions[index]
+    }
     var presentedDialogue:Dialogue?{
+        // The composer and dictation publish on every keystroke. A preview
+        // overlay may copy the session's entire turns array; do this only
+        // when its durable/transient history revision or selection changes.
+        if let cachedPresentation,cachedPresentation.selection==selected,
+            cachedPresentation.history==historyRevision,cachedPresentation.presentation==presentationRevision{
+            return cachedPresentation.value
+        }
         let durable=current
         let recoverable=unsavedCurrentReply?.overlay(durable,selected:selected) ?? durable
-        return sendPresentation?.overlay(recoverable,selected:selected) ?? recoverable
+        let value=sendPresentation?.overlay(recoverable,selected:selected) ?? recoverable
+        cachedPresentation=(selected,historyRevision,presentationRevision,value)
+        return value
+    }
+    func releaseCaches(){
+        cachedPresentation=nil
+        Task{await store.releaseCachedSnapshot()}
     }
     var pendingTurnID:UUID?{activeTurnID}
     var timelineRevision:Int{historyRevision+presentationRevision}
@@ -64,8 +84,19 @@ import SwiftUI
     #endif
     // Snapshots from HistoryStore are already durably ordered. Avoid a deep
     // equality traversal of every historical turn on the UI thread.
-    private func applySnapshot(_ value:[Dialogue]){sessions=value;historyRevision+=1}
+    private func applySnapshot(_ value:[Dialogue]){
+        var positions:[UUID:Int]=[:];positions.reserveCapacity(value.count)
+        for (index,session) in value.enumerated() where positions[session.id]==nil{positions[session.id]=index}
+        sessionPositions=positions
+        cachedPresentation=nil
+        sessions=value;historyRevision+=1
+    }
     func refresh()async{
+        // SwiftUI's first .task and foreground scene phase can both request
+        // refresh. Keep exactly one in flight; never queue redundant status
+        // calls or re-read the full history while that refresh is active.
+        guard !refreshing else{return}
+        refreshing=true;defer{refreshing=false}
         #if DEBUG
         if DirectModelSwitchFixture.enabled {
             if !modelSwitchFixtureInitialized {
@@ -97,13 +128,23 @@ import SwiftUI
         #endif
         // History and credentials are separate capabilities. A fresh unsigned
         // simulator (or locked Keychain) must not block local history.
+        async let historyRefresh:Void=refreshHistory()
+        // Slow/failing preflight cannot delay local history display, and a
+        // very large history cannot delay reading the current connection.
+        if isPerformanceFixture{configured=true;capabilities = .localMaximum;connectionHint=nil}
+        else{await refreshConnection()}
+        await historyRefresh
+    }
+    private func refreshHistory()async{
         let generation=historyMutationGeneration
         do{
-            let value=try await store.list()
-            if generation==historyMutationGeneration && !sending{applySnapshot(value)}
-        }catch{if generation==historyMutationGeneration && !sending{notice=error.localizedDescription}}
-        if isPerformanceFixture{configured=true;capabilities = .localMaximum;connectionHint=nil;return}
-        await refreshConnection()
+            let result=try await store.listIfChanged(after:lastReadRevision)
+            guard !Task.isCancelled,generation==historyMutationGeneration,!sending else{return}
+            if let sessions=result.sessions{applySnapshot(sessions)}
+            lastReadRevision=result.revision
+        }catch{
+            if !Task.isCancelled,generation==historyMutationGeneration,!sending{notice=error.localizedDescription}
+        }
     }
     func refreshConnection()async{
         let revision=connectionRevision
@@ -111,24 +152,28 @@ import SwiftUI
         do{
             if mode == .direct {
                 let selection=try await worker.directSelection()
-                guard !sending,revision==connectionRevision else{return}
-                directSelection=selection
-                configured=selection != nil
-                capabilities=selection?.capabilities ?? .localMaximum
-                connectionHint=configured ? nil:"尚未配置 API · 点击设置"
+                guard !Task.isCancelled,!sending,revision==connectionRevision else{return}
+                if directSelection != selection{directSelection=selection}
+                if configured != (selection != nil){configured=selection != nil}
+                let newCapabilities=selection?.capabilities ?? .localMaximum
+                if capabilities != newCapabilities{capabilities=newCapabilities}
+                let hint=configured ? nil:"尚未配置 API · 点击设置"
+                if connectionHint != hint{connectionHint=hint}
                 return
             }
             let credential=try await worker.loadCredential()
-            guard !sending,revision==connectionRevision else{return}
-            directSelection=nil
-            configured=credential != nil;connectionHint=configured ? nil:"尚未连接 · 点击设置"
-            if let credential,let negotiated=try? await DialogueClient(credential:credential).fetchCapabilities(),
-                !sending,revision==connectionRevision,let currentCredential=try? await worker.loadCredential(),
-                !sending,revision==connectionRevision,currentCredential.endpoint==credential.endpoint,currentCredential.token==credential.token {
-                capabilities=negotiated
+            guard !Task.isCancelled,!sending,revision==connectionRevision else{return}
+            if directSelection != nil{directSelection=nil}
+            if configured != (credential != nil){configured=credential != nil}
+            let hint=configured ? nil:"尚未连接 · 点击设置"
+            if connectionHint != hint{connectionHint=hint}
+            if let credential,let negotiated=try? await worker.capabilities(for:credential),
+                !Task.isCancelled,!sending,revision==connectionRevision,let currentCredential=try? await worker.loadCredential(),
+                !Task.isCancelled,!sending,revision==connectionRevision,currentCredential.endpoint==credential.endpoint,currentCredential.token==credential.token {
+                if capabilities != negotiated{capabilities=negotiated}
             }
         }
-        catch{if !sending,revision==connectionRevision{configured=false;directSelection=nil;connectionHint="本机安全连接暂不可读 · 点击设置"}}
+        catch{if !Task.isCancelled,!sending,revision==connectionRevision{configured=false;directSelection=nil;connectionHint="本机安全连接暂不可读 · 点击设置"}}
     }
     func useConnection(_ mode:AppConnectionMode)async{
         guard !sending else{return}
@@ -183,7 +228,9 @@ import SwiftUI
                     let body=try JSONSerialization.jsonObject(with:request.httpBody ?? Data()) as? [String:Any]
                     let status=(body?["mode"] as? String)=="status"
                     try await Task.sleep(nanoseconds:status ? 8_000_000_000 : 300_000_000)
-                    let reply=DialogueReply(ok:true,reply:status ? "" : "合成响应 · 已收到完整回答",model:status ? nil : "模拟模型",provider:nil,
+                    let fixtureAnswer=ProcessInfo.processInfo.environment["SOLAR_UI_TEST_CHAT_LONG_REPLY"]=="1" ?
+                        "合成超长回答开头\n"+String(repeating:"完整回答中文🌞。\n",count:8000)+"合成超长回答末尾":"合成响应 · 已收到完整回答"
+                    let reply=DialogueReply(ok:true,reply:status ? "" : fixtureAnswer,model:status ? nil : "模拟模型",provider:nil,
                         capabilities:status ? .localMaximum:nil)
                     return (try JSONEncoder().encode(reply),HTTPURLResponse(url:request.url!,statusCode:200,httpVersion:nil,headerFields:nil)!)
                 })

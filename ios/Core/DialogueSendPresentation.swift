@@ -38,8 +38,14 @@ enum ReplyDisplayChunks {
     static let smallByteCount=8_192
     static let targetCharacters=2_048
     static func split(_ text:String,target:Int=targetCharacters)throws->[String] {
-        guard target>0 else{return [text]}
-        var result:[String]=[],start=text.startIndex
+        try slices(text,target:target).map{String($0)}
+    }
+    /// Substrings share the immutable response storage. SwiftUI converts
+    /// only visible slices to native Text; never duplicate a multi-megabyte
+    /// response into an entire second array of independently owned Strings.
+    static func slices(_ text:String,target:Int=targetCharacters)throws->[Substring] {
+        guard target>0 else{return [text[...]]}
+        var result:[Substring]=[],start=text.startIndex
         while start<text.endIndex {
             try Task.checkCancellation()
             var end=start,lastBreak:String.Index?,count=0
@@ -49,7 +55,7 @@ enum ReplyDisplayChunks {
                 if count>=target/2 && character.isNewline {lastBreak=end}
             }
             if end<text.endIndex,let boundary=lastBreak{end=boundary}
-            result.append(String(text[start..<end]))
+            result.append(text[start..<end])
             start=end
         }
         return result

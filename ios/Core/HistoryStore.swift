@@ -14,6 +14,40 @@ actor HistoryStore {
     }
     static let shared=HistoryStore()
     private let customDirectory:URL?
+    /// Every legitimate writer atomically replaces the file under the same
+    /// advisory lock. Both inode identity and nanosecond change/modify times
+    /// must match to reuse a decoded snapshot; other writers and corruption
+    /// are re-read before any mutation. No conversation data is written here.
+    private enum FileIdentity:Equatable {
+        case absent
+        case file(UInt64,UInt64,Int64,Int64,Int64,Int64,Int64)
+    }
+    private struct CachedSnapshot {
+        let identity:FileIdentity
+        let value:Snapshot
+    }
+    struct ReadResult:Sendable {
+        let revision:UInt64
+        let sessions:[Dialogue]?
+    }
+    private var cache:CachedSnapshot?
+    private var revision:UInt64=0
+    private(set) var decodeCount=0
+    private func fileIdentity(_ file:URL)throws->FileIdentity{
+        var st=stat()
+        guard lstat(file.path,&st)==0 else{
+            if errno==ENOENT{return .absent}
+            throw DialogueError.storage
+        }
+        guard (st.st_mode & mode_t(S_IFMT)) == mode_t(S_IFREG) else{throw DialogueError.storage}
+        #if canImport(Darwin)
+        let m=st.st_mtimespec,c=st.st_ctimespec
+        #else
+        let m=st.st_mtim,c=st.st_ctim
+        #endif
+        return .file(UInt64(truncatingIfNeeded:st.st_dev),UInt64(truncatingIfNeeded:st.st_ino),
+                     Int64(st.st_size),Int64(m.tv_sec),Int64(m.tv_nsec),Int64(c.tv_sec),Int64(c.tv_nsec))
+    }
     init(directory:URL?=nil){customDirectory=directory}
     private func directory()throws->URL{
         var dir:URL
@@ -29,9 +63,22 @@ actor HistoryStore {
         return dir
     }
     private func read(_ file:URL)throws->Snapshot{
-        guard FileManager.default.fileExists(atPath:file.path) else{return Snapshot()}
-        do{return try JSONDecoder().decode(Snapshot.self,from:Data(contentsOf:file))}
-        catch{throw DialogueError.storage}
+        let identity=try fileIdentity(file)
+        if let cache,cache.identity==identity{return cache.value}
+        // Invalidate before reading: a failed or corrupt read must never
+        // leave a usable old cache behind.
+        cache=nil
+        let value:Snapshot
+        if identity == .absent{value=Snapshot()}
+        else{
+            do{
+                decodeCount+=1
+                value=try JSONDecoder().decode(Snapshot.self,from:Data(contentsOf:file))
+            }catch{throw DialogueError.storage}
+        }
+        revision &+= 1
+        cache=CachedSnapshot(identity:identity,value:value)
+        return value
     }
     private func write(_ value:Snapshot,to file:URL)throws{
         do{
@@ -52,13 +99,34 @@ actor HistoryStore {
         guard flock(fd,LOCK_EX)==0 else{throw DialogueError.storage};defer{flock(fd,LOCK_UN)}
         var state=try read(file)
         let output=try block(&state)
-        if mutate{try write(state,to:file)}
+        if mutate{
+            // Only cache a successful atomic write. Do not use the cache to
+            // skip persistence, and don't turn metadata failures after a
+            // successful write into an ambiguous user-visible failure.
+            try write(state,to:file)
+            revision &+= 1
+            cache=nil
+            if let identity=try? fileIdentity(file),identity != .absent{
+                cache=CachedSnapshot(identity:identity,value:state)
+            }
+        }
         return output
     }
     private func ordered(_ state:Snapshot)->[Dialogue]{state.sessions.sorted{$0.updatedAt>$1.updatedAt}}
     func list()throws->[Dialogue] {
         try transaction(false){ordered($0)}
     }
+    /// Check the on-disk identity under lock even when the foreground has
+    /// previously loaded history. A nil sessions value means unchanged, not
+    /// an empty history; avoid sorting and rebuilding the UI projection.
+    func listIfChanged(after observed:UInt64?)throws->ReadResult{
+        try transaction(false){state in
+            ReadResult(revision:revision,sessions:observed==revision ? nil:ordered(state))
+        }
+    }
+    /// Called on a system memory warning; next read validates and decodes
+    /// from the durable file before carrying out another operation.
+    func releaseCachedSnapshot(){cache=nil}
     func begin(sessionID:UUID,turnID:UUID,prompt:String,attachmentKind:String?,now:Date=Date())throws->[Dialogue]{
         try transaction(true){state in
             guard !state.deletedSessions.contains(sessionID) else{throw DialogueError.deleted}

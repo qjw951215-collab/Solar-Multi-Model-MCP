@@ -98,4 +98,74 @@ final class DialoguePerformanceTests:XCTestCase {
         XCTAssertTrue(context.prompt.contains("近期"));XCTAssertFalse(context.prompt.contains("较早"))
         XCTAssertTrue(context.prompt.hasSuffix("现在"))
     }
+    func testWarmHistorySkipsDecodeAndSortButExternalMutationInvalidates()async throws{
+        let dir=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer{try? FileManager.default.removeItem(at:dir)}
+        try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
+        let now=Date(timeIntervalSince1970:1_800_000_000)
+        let sessions=(0..<1500).map{i -> Dialogue in
+            let date=now.addingTimeInterval(Double(-i))
+            let turn=Turn(id:UUID(),createdAt:date,prompt:"问题 \(i)",reply:String(repeating:"完整历史中文🌞",count:256),
+                          model:nil,provider:nil,attachmentKind:nil,state:.completed)
+            return Dialogue(id:UUID(),createdAt:date,updatedAt:date,turns:[turn])
+        }
+        let file=dir.appendingPathComponent("history.json")
+        try JSONEncoder().encode(HistoryStore.Snapshot(sessions:sessions)).write(to:file,options:.atomic)
+        let store=HistoryStore(directory:dir),other=HistoryStore(directory:dir)
+        let first=try await store.listIfChanged(after:nil)
+        XCTAssertEqual(first.sessions,sessions)
+        for _ in 0..<6{
+            let unchanged=try await store.listIfChanged(after:first.revision)
+            XCTAssertEqual(unchanged.revision,first.revision);XCTAssertNil(unchanged.sessions)
+        }
+        let warmDecode=await store.decodeCount;XCTAssertEqual(warmDecode,1)
+        let sid=UUID(),tid=UUID()
+        _=try await other.begin(sessionID:sid,turnID:tid,prompt:"外部待处理",attachmentKind:nil,now:now.addingTimeInterval(1))
+        let changed=try await store.listIfChanged(after:first.revision)
+        XCTAssertNotEqual(changed.revision,first.revision);XCTAssertEqual(changed.sessions?.count,1501)
+        XCTAssertEqual(changed.sessions?.first?.turns.first?.id,tid)
+        let secondDecode=await store.decodeCount;XCTAssertEqual(secondDecode,2)
+        _=try await store.complete(sessionID:sid,turnID:tid,reply:DialogueReply(ok:true,reply:"本机已持久化",model:nil,provider:nil))
+        let written=try await store.list()
+        let thirdDecode=await store.decodeCount;XCTAssertEqual(thirdDecode,2,"Successful atomic replacement may reuse its just-encoded snapshot.")
+        XCTAssertEqual(written.first(where:{$0.id==sid})?.turns.first?.reply,"本机已持久化")
+        let external=try await other.list()
+        XCTAssertEqual(external,written)
+        await store.releaseCachedSnapshot()
+        let reloaded=try await store.list()
+        XCTAssertEqual(reloaded,written)
+        let afterRelease=await store.decodeCount;XCTAssertEqual(afterRelease,3)
+    }
+
+    func testWarmedCacheNeverOverwritesExternallyCorruptedHistory()async throws{
+        let dir=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer{try? FileManager.default.removeItem(at:dir)}
+        let store=HistoryStore(directory:dir),sid=UUID(),tid=UUID()
+        _=try await store.begin(sessionID:sid,turnID:tid,prompt:"先持久化",attachmentKind:nil)
+        _=try await store.list()
+        let file=dir.appendingPathComponent("history.json"),invalid=Data("corrupted JSON".utf8)
+        try invalid.write(to:file,options:.atomic)
+        do{
+            _=try await store.complete(sessionID:sid,turnID:tid,reply:DialogueReply(ok:true,reply:"不得覆盖损坏历史",model:nil,provider:nil))
+            XCTFail("cached snapshot must not overwrite a corrupt replacement")
+        }catch{XCTAssertEqual(error as? DialogueError,.storage)}
+        XCTAssertEqual(try Data(contentsOf:file),invalid)
+    }
+
+    func testLargeAttachmentSlicesAndLongPresentationAreLossless()throws{
+        var file=Data(repeating:0,count:8*1024*1024)
+        file.replaceSubrange(0..<5,with:Data("%PDF-".utf8))
+        var storage=Data([7,8,9]);storage.append(file)
+        let slice=storage.dropFirst(3)
+        XCTAssertEqual(slice.count,file.count)
+        let item=try Attachment(mimeType:"application/pdf",data:slice,name:"fixture.pdf")
+        XCTAssertEqual(item.data,file)
+        let response=String(repeating:"完整回答🌞👨‍👩‍👧‍👦a\u{301}。\n",count:30_000)+"保留最后一行"
+        let slices=try ReplyDisplayChunks.slices(response)
+        XCTAssertGreaterThan(slices.count,1)
+        XCTAssertTrue(slices.allSatisfy{!$0.isEmpty && $0.count<=ReplyDisplayChunks.targetCharacters})
+        XCTAssertEqual(slices.joined(),response)
+        XCTAssertTrue(slices.last?.hasSuffix("保留最后一行")==true)
+    }
+
 }

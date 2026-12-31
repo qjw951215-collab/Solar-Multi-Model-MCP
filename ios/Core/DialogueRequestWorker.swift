@@ -27,6 +27,10 @@ actor DialogueRequestWorker {
         if let id = profiles.selectedID { profiles.remove(id); try DirectAPICredentials.save(profiles) }
     }
     func loadCredential()throws->DialogueCredential?{try Credentials.load()}
+    func capabilities(for credential:DialogueCredential)async throws->DialogueCapabilities{
+        try Task.checkCancellation()
+        return try await DialogueClient(credential:credential).fetchCapabilities()
+    }
     func prepare(original:String,previous:[Turn],attachment:Attachment?,consent:Bool,
                  loadCredential:@Sendable ()throws->DialogueCredential?={try Credentials.load()},
                  transport:DialogueClient.Transport?=nil)async throws->Prepared {

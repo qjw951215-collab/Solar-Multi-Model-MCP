@@ -38,7 +38,11 @@ private actor DirectAPISetupWorker {
     }
     func discover(existing: UUID?, base: String, key: String, wire: DirectAPIProtocol) async throws -> [DirectAPIModel] {
         let secret = try resolve(existing: existing, base: base, key: key, wire: wire)
-        return try await DirectAPIClient.discover(base: base, key: secret, wireProtocol: wire)
+        let found=try await DirectAPIClient.discover(base: base, key: secret, wireProtocol: wire)
+        try Task.checkCancellation()
+        // Sorting a large provider catalog belongs to the worker, once per
+        // successful discovery, not SwiftUI's form body on every keystroke.
+        return found.sorted { $0.id.localizedStandardCompare($1.id) == .orderedAscending }
     }
     func save(existing: UUID?, name: String, base: String, key: String, model: String, wire: DirectAPIProtocol, images: Bool, tokens: Int?) throws {
         let secret = try resolve(existing: existing, base: base, key: key, wire: wire)
@@ -162,7 +166,7 @@ struct DirectAPISettingsView: View {
                     if !catalog.isEmpty {
                         Picker("选择模型", selection: $model) {
                             Text("请选择模型").tag("")
-                            ForEach(catalog.sorted(by: { $0.id.localizedStandardCompare($1.id) == .orderedAscending })) { value in
+                            ForEach(catalog) { value in
                                 Text(value.id).tag(value.id)
                             }
                         }.accessibilityIdentifier("solar.direct.model")

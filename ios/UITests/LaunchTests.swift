@@ -1,5 +1,9 @@
 import XCTest
 final class LaunchTests:XCTestCase {
+    private func enterXT(_ app:XCUIApplication){
+        let tab=app.buttons["xt.tab.chat"]
+        XCTAssertTrue(tab.waitForExistence(timeout:10));tab.tap()
+    }
     private func capture(_ name:String,_ app:XCUIApplication){
         let image=XCTAttachment(screenshot:app.screenshot());image.name=name;image.lifetime = .keepAlways;add(image)
     }
@@ -27,7 +31,7 @@ final class LaunchTests:XCTestCase {
         continueAfterFailure=false
         let app=XCUIApplication()
         app.launchEnvironment["SOLAR_UI_TEST_STYLE"]="light"
-        app.launch()
+        app.launch();enterXT(app)
         XCTAssertTrue(app.staticTexts["对话"].waitForExistence(timeout:10))
         XCTAssertFalse(app.alerts.firstMatch.waitForExistence(timeout:2),"Fresh native history must not be blocked by a storage or authorization alert.")
         let connection=app.buttons["solar.connection.open"]
@@ -88,7 +92,7 @@ final class LaunchTests:XCTestCase {
     func testADirectProviderPresetFillsOfficialURLWithoutInference()throws{
         continueAfterFailure=false
         let app=XCUIApplication()
-        app.launch()
+        app.launch();enterXT(app)
         defer { if app.state == .runningForeground || app.state == .runningBackground { app.terminate() } }
         XCTAssertTrue(app.staticTexts["对话"].waitForExistence(timeout:10))
         let connection=app.buttons["solar.connection.open"]
@@ -115,7 +119,7 @@ final class LaunchTests:XCTestCase {
         continueAfterFailure=false
         let app=XCUIApplication()
         app.launchEnvironment["SOLAR_UI_TEST_CHAT_PERF"]="1"
-        app.launch()
+        app.launch();enterXT(app)
         defer { if app.state == .runningForeground || app.state == .runningBackground { app.terminate() } }
         XCTAssertTrue(app.staticTexts["对话"].waitForExistence(timeout:10))
         app.buttons["新对话"].tap()
@@ -148,7 +152,7 @@ final class LaunchTests:XCTestCase {
         for style in ["light","dark"]{
             let app=XCUIApplication()
             app.launchEnvironment["SOLAR_UI_TEST_STYLE"]=style
-            app.launch()
+            app.launch();enterXT(app)
             XCTAssertTrue(app.staticTexts["对话"].waitForExistence(timeout:10))
             app.buttons["对话选项"].tap()
             let voiceSettings=app.buttons["solar.voice.settings"]
@@ -197,7 +201,7 @@ final class LaunchTests:XCTestCase {
             capture("Solar-Attachments-"+style,app)
             app.terminate()
             app.launchEnvironment["SOLAR_UI_TEST_FIXTURE"]="1"
-            app.launch()
+            app.launch();enterXT(app)
             let sample=app.buttons["solar.history.00000000-0000-0000-0000-000000000001"]
             XCTAssertTrue(sample.waitForExistence(timeout:10))
             sample.tap()
@@ -217,7 +221,7 @@ final class LaunchTests:XCTestCase {
         continueAfterFailure=false
         let app=XCUIApplication()
         app.launchEnvironment["SOLAR_UI_TEST_VOICE_SMOKE"]="1"
-        app.launch()
+        app.launch();enterXT(app)
         XCTAssertTrue(app.staticTexts["对话"].waitForExistence(timeout:10))
         app.buttons["对话选项"].tap()
         let settings=app.buttons["solar.voice.settings"]
@@ -239,7 +243,7 @@ final class LaunchTests:XCTestCase {
         // read entry point; the app never sends this sample to an API.
         app.buttons["完成"].tap()
         app.terminate()
-        app.launchEnvironment["SOLAR_UI_TEST_FIXTURE"]="1";app.launch()
+        app.launchEnvironment["SOLAR_UI_TEST_FIXTURE"]="1";app.launch();enterXT(app)
         let fixture=app.buttons["solar.history.00000000-0000-0000-0000-000000000001"]
         XCTAssertTrue(fixture.waitForExistence(timeout:10));fixture.tap()
         let read=app.buttons["solar.reply.read.00000000-0000-0000-0000-000000000011"]

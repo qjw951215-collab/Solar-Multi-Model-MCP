@@ -10,7 +10,24 @@ import AVFoundation
         _model=StateObject(wrappedValue:DialogueModel())
         XTShortcuts.refreshRegistration()
     }
-    var body:some Scene{WindowGroup{RootView(model:model)}}
+    var body:some Scene{WindowGroup{
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["SOLAR_UI_TEST_WORKBENCH_TASK"]=="1" {
+            NavigationStack{WorkbenchTaskView.fixture()}
+        }else{
+            RootView(model:model,workbenchModules:modules)
+        }
+        #else
+        RootView(model:model,workbenchModules:modules)
+        #endif
+    }}
+    private var modules:XTWorkbenchModules {
+        XTWorkbenchModules(browser:{AnyView(WorkbenchBrowserView())},
+            github:{AnyView(GitHubWorkbenchView(entry:.repositories))},
+            development:{AnyView(GitHubWorkbenchView(entry:.development))},
+            build:{AnyView(GitHubWorkbenchView(entry:.build))},
+            task:{AnyView(XTConnectedTaskView(model:model))})
+    }
 }
 private extension View {
     @ViewBuilder func solarSurface<S:Shape>(_ shape:S)->some View {
@@ -61,6 +78,7 @@ struct SolarMark:View{
 }
 struct RootView:View{
     @ObservedObject var model:DialogueModel
+    var workbenchModules=XTWorkbenchModules()
     @Environment(\.scenePhase) private var phase
     private var previewScheme:ColorScheme?{
         #if DEBUG
@@ -69,10 +87,7 @@ struct RootView:View{
         return nil
     }
     var body:some View{
-        Group{
-            if model.selected==nil{HistoryView(model:model)}
-            else{ChatView(model:model,reader:model.reader,dictation:model.dictation)}
-        }
+        XTWorkbenchShell(model:model,modules:workbenchModules)
         .background{SolarBackdrop()}
         .preferredColorScheme(previewScheme)
         .tint(Color.primary)
@@ -81,6 +96,7 @@ struct RootView:View{
             if state == .active{Task{await model.refresh()}}
             else if state == .background{model.dictation.stop()}
         }
+        .onReceive(NotificationCenter.default.publisher(for:UIApplication.didReceiveMemoryWarningNotification)){_ in model.releaseCaches()}
         .onReceive(NotificationCenter.default.publisher(for:AVAudioSession.interruptionNotification)){notification in
             guard let raw=notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,AVAudioSession.InterruptionType(rawValue:raw) == .began else{return}
             model.dictation.stop();model.reader.stop()
@@ -96,6 +112,10 @@ struct RootView:View{
 }
 struct HistoryView:View{
     @ObservedObject var model:DialogueModel
+    var onOpen:((UUID)->Void)?=nil
+    var onNew:(()->Void)?=nil
+    var onSidebar:(()->Void)?=nil
+    var onTask:(()->Void)?=nil
     @State private var search=""
     @State private var searching=false
     @State private var sortNewest=true
@@ -129,6 +149,11 @@ struct HistoryView:View{
                         Label("切换模型",systemImage:"chevron.up.chevron.down").font(.caption.weight(.semibold)).fixedSize()
                     }.accessibilityIdentifier("solar.direct.quickSwitch")
                 }
+                if let onTask{
+                    Button{focus=false;onTask()}label:{
+                        Label("执行任务",systemImage:"list.bullet.clipboard").font(.caption.weight(.semibold)).fixedSize()
+                    }.accessibilityIdentifier("xt.chat.task")
+                }
             }.padding(.horizontal,20).padding(.bottom,4).disabled(model.sending)
             if searching{
                 HStack{
@@ -147,7 +172,7 @@ struct HistoryView:View{
             HStack{
                 RoundButton(icon:"magnifyingglass",label:"搜索"){searching=true;focus=true}
                 Spacer()
-                RoundButton(icon:"square.and.pencil",label:"新对话"){model.newChat()}
+                RoundButton(icon:"square.and.pencil",label:"新对话"){if let onNew{onNew()}else{model.newChat()}}
             }.padding(.horizontal,26).padding(.top,10).padding(.bottom,5)
         }
         .task(id:projectionKey){await project(projectionKey)}
@@ -163,7 +188,10 @@ struct HistoryView:View{
     }
     private var header:some View{
         HStack{
-            Color.clear.frame(width:56,height:56)
+            if let onSidebar{
+                RoundButton(icon:"sidebar.left",label:"打开侧栏"){focus=false;onSidebar()}
+                    .accessibilityIdentifier("xt.sidebar.open")
+            }else{Color.clear.frame(width:56,height:56)}
             Spacer();Text("对话").font(.system(size:24,weight:.semibold));Spacer()
             Menu{
                 Button(sortNewest ? "改为最早在前":"改为最新在前",systemImage:"arrow.up.arrow.down"){sortNewest.toggle()}
@@ -182,7 +210,7 @@ struct HistoryView:View{
             ForEach(groups){group in
                 Section{
                     ForEach(group.items){d in
-                        Button{model.open(d.id)}label:{
+                        Button{if let onOpen{onOpen(d.id)}else{model.open(d.id)}}label:{
                             VStack(alignment:.leading,spacing:8){
                                 Text(d.title).font(.system(.title3,design:.default,weight:.semibold)).foregroundStyle(.primary).lineLimit(1)
                                 Text(d.summary).font(.body).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.leading)
@@ -207,6 +235,8 @@ struct ChatView:View{
     @ObservedObject var model:DialogueModel
     let reader:Reader
     @ObservedObject var dictation:Dictation
+    var onBack:(()->Void)?=nil
+    var onTask:(()->Void)?=nil
     @State private var picker:PhotosPickerItem?
     @State private var selectionTicket:UUID?
     @State private var selectionSession:UUID?
@@ -231,6 +261,11 @@ struct ChatView:View{
                     Button{focus=false;model.showDirectModelSwitch=true}label:{
                         Label("切换模型",systemImage:"chevron.up.chevron.down").font(.caption.weight(.semibold)).fixedSize()
                     }.accessibilityIdentifier("solar.direct.quickSwitch")
+                }
+                if let onTask{
+                    Button{focus=false;onTask()}label:{
+                        Label("执行任务",systemImage:"list.bullet.clipboard").font(.caption.weight(.semibold)).fixedSize()
+                    }.accessibilityIdentifier("xt.chat.task")
                 }
             }.padding(.horizontal,20).padding(.bottom,4).disabled(model.sending)
             if let dialogue=presented,!dialogue.turns.isEmpty{
@@ -364,7 +399,7 @@ struct ChatView:View{
     }
     private func header(title:String?)->some View{
         HStack{
-            RoundButton(icon:"chevron.left",label:"返回对话",disabled:model.sending){focus=false;model.home()}
+            RoundButton(icon:"chevron.left",label:"返回对话",disabled:model.sending){focus=false;if let onBack{onBack()}else{model.home()}}
             Spacer()
             if let title{Text(title).font(.headline).lineLimit(1).truncationMode(.tail)}
             Spacer()

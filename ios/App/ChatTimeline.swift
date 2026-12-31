@@ -120,9 +120,9 @@ private struct ChatTurnRow:View,Equatable {
 /// original text; no truncation or model-output restriction is introduced.
 private struct ReplyBody:View {
     let response:String
-    @State private var chunks:[String]?
-    private func text(_ value:String)->some View{
-        Text(value).font(.body).lineSpacing(6).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading)
+    @State private var chunks:[Substring]?
+    private func text<S:StringProtocol>(_ value:S)->some View{
+        Text(String(value)).font(.body).lineSpacing(6).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading)
     }
     var body:some View{
         if response.utf8.count<=ReplyDisplayChunks.smallByteCount{
@@ -132,7 +132,7 @@ private struct ReplyBody:View {
                 if let chunks {
                     LazyVStack(alignment:.leading,spacing:0){
                         ForEach(chunks.indices,id:\.self){index in
-                            text(chunks[index])
+                            text(chunks[index]).accessibilityIdentifier("solar.chat.reply.chunk."+String(index))
                         }
                     }
                 }else{
@@ -141,7 +141,7 @@ private struct ReplyBody:View {
             }.task{
                 guard chunks==nil else{return}
                 let original=response
-                let worker=Task.detached(priority:.userInitiated){try ReplyDisplayChunks.split(original)}
+                let worker=Task.detached(priority:.userInitiated){try ReplyDisplayChunks.slices(original)}
                 let value=try? await withTaskCancellationHandler(operation:{try await worker.value},onCancel:{worker.cancel()})
                 guard !Task.isCancelled,let value else{return}
                 chunks=value

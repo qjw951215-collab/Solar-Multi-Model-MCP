@@ -13,6 +13,8 @@ final class DirectModelSwitchUITests:XCTestCase {
         let app=XCUIApplication()
         app.launchEnvironment["SOLAR_UI_TEST_MODEL_SWITCH"]="1"
         app.launch()
+        let tab=app.buttons["xt.tab.chat"]
+        XCTAssertTrue(tab.waitForExistence(timeout:10));tab.tap()
         defer{if app.state == .runningForeground || app.state == .runningBackground{app.terminate()}}
         let history=app.buttons["solar.history.00000000-0000-0000-0000-000000000033"]
         XCTAssertTrue(history.waitForExistence(timeout:10));history.tap()

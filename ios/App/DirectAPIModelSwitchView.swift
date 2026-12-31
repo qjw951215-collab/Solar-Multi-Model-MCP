@@ -190,8 +190,17 @@ struct DirectAPIModelSwitchView:View {
             .task(id:search){
                 let query=search,source=catalog
                 if query.isEmpty{filtered=source;return}
-                let task=Task.detached(priority:.userInitiated){
-                    source.filter{!Task.isCancelled && $0.id.localizedStandardContains(query)}
+                // Debounce typing, then abandon stale catalog scans promptly.
+                // The complete model list remains local and untruncated.
+                try? await Task.sleep(nanoseconds:180_000_000)
+                guard !Task.isCancelled,search==query else{return}
+                let task=Task.detached(priority:.userInitiated){()->[DirectAPIModel] in
+                    var result:[DirectAPIModel]=[]
+                    for entry in source{
+                        if Task.isCancelled{return []}
+                        if entry.id.localizedStandardContains(query){result.append(entry)}
+                    }
+                    return result
                 }
                 let result=await withTaskCancellationHandler(operation:{await task.value},onCancel:{task.cancel()})
                 guard !Task.isCancelled,search==query else{return}

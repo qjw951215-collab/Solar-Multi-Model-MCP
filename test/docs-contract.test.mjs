@@ -56,7 +56,7 @@ test("JT display names, stable SolarOS MCP identity, and public docs retain the 
  // 1.8.0 candidate binary advances independently of the verified public 1.7.0 download.
  const releaseBuild=/MARKETING_VERSION = 1\.8\.0; CURRENT_PROJECT_VERSION = 15;/g;
  assert.equal([...project.matchAll(releaseBuild)].length,2);
- assert.match(native,/1\.8\.0 构建 15 · 双模式 Siri、选模与快捷连接（候选）/);
+ assert.match(native,/1\.8\.0 构建 15 · 双模式 Siri、快捷接入与原生工作台（候选）/);
  assert.match(native,/1\.7\.0 构建 14 · API 直连与聊天流畅度/);
  assert.match(native,/1\.6\.3 构建 13 · Siri 注册修订/);
  assert.match(read("ios/App/Info.plist"),/<key>INAlternativeAppName<\/key><string>星语<\/string>/);

@@ -96,7 +96,12 @@ struct ConnectionSetupView:View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar{ToolbarItem(placement:.cancellationAction){Button("取消"){code="";token="";endpoint="";dismiss()}.disabled(busy)}}
             .interactiveDismissDisabled(busy)
-            .onAppear{if let existing=try? Credentials.load(){endpoint=existing.endpoint.absoluteString}}
+            .task{
+                if let existing=try? await DialogueRequestWorker.shared.loadCredential(),
+                    !Task.isCancelled,endpoint.isEmpty,!busy{
+                    endpoint=existing.endpoint.absoluteString
+                }
+            }
         }
     }
 }
