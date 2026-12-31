@@ -594,3 +594,9 @@ body{background-color:var(--bg);background-image:var(--canvas);background-attach
 
 .xt-connect-card .xt-code-manager{border-top:0;padding-top:0}
 @media(max-width:759px){.navigation button{white-space:nowrap;font-size:10px}}
+
+/* Six primary destinations still keep at least a 44pt touch target on narrow iPhones. */
+@media(max-width:360px){
+ .navigation{left:4px;right:4px;padding-inline:3px;gap:1px;grid-template-columns:repeat(6,minmax(44px,1fr))}
+ .navigation button{min-width:44px;padding-inline:1px;font-size:10px}
+}
