@@ -20,7 +20,7 @@ struct ConnectionSetupView:View {
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                         .accessibilityLabel("APP 访问密钥").accessibilityIdentifier("solar.connection.token")
                 } header:{Text("连接 SolarOS 服务")}
-                  footer:{Text("在本机验证身份后仅检查服务连接，不调用模型。密钥只存于本机钥匙串。连接后可对 Siri 说“启用 JT”。追问会携带本次对话内容发送至已连接的服务，可能产生模型费用。说“结束”可停止。")}
+                  footer:{Text("在本机验证身份后仅检查服务连接，不调用模型。密钥只存于本机钥匙串。连接后可对 Siri 说“向 JT 提问”。追问会携带本次对话内容发送至已连接的服务，可能产生模型费用。说“结束”可停止。")}
                 Section {
                     if let failure{Text(failure).foregroundStyle(.secondary).accessibilityIdentifier("solar.connection.error")}
                     Button {

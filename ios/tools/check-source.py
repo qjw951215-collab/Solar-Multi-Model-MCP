@@ -23,8 +23,8 @@ assert info['CFBundleDisplayName']=='XT'
 assert info['INAlternativeAppNames']==[{'INAlternativeAppName':'JT'}]
 assert 'static func refreshRegistration()' in intent and 'updateAppShortcutParameters()' in intent
 assert 'XTShortcuts.refreshRegistration()' in (root/'App/SolarDialogueApp.swift').read_text()
-assert 'static var title: LocalizedStringResource = "启用 JT"' in intent
-assert 'shortTitle: "启用 JT"' in intent
+assert 'static var title: LocalizedStringResource = "向 JT 提问"' in intent
+assert 'shortTitle: "向 JT 提问"' in intent
 for forbidden in ('HistoryStore','AVSpeechSynthesizer','UIApplication','Credentials.save','print('):
  assert forbidden not in intent+(root/'Core/VoiceQuestion.swift').read_text(), forbidden
 for lang in ['zh-Hans','zh-Hant','en']:
@@ -32,9 +32,9 @@ for lang in ['zh-Hans','zh-Hant','en']:
  assert path in project
  lines=(root/'App'/path).read_text().splitlines()
  token='$'+'{applicationName}'
- prefix={'zh-Hans':'启用','zh-Hant':'啟用','en':'Activate '}[lang]
- assert lines == [f'"启用{token}" = "{prefix}{token}";', f'"{token}" = "{token}";']
- assert r'phrases: ["启用\(.applicationName)", "\(.applicationName)"]' in intent
+ localized={'zh-Hans':f'向{token}提问','zh-Hant':f'向{token}提問','en':f'Ask {token} a question'}[lang]
+ assert lines == [f'"向{token}提问" = "{localized}";']
+ assert r'phrases: ["向\(.applicationName)提问"]' in intent
 assert 'saveSiri(' not in '\n'.join(p.read_text() for p in swift)
 assert '/api/siri' not in '\n'.join(p.read_text() for p in swift)
 assert 'dialogue-endpoint-v1' in (root/'Core/Credentials.swift').read_text()
