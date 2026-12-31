@@ -13,7 +13,7 @@ const fixture = {
 test("public config retains only buyer resource IDs and safe vars, not author profile", () => {
   const c = publicConfig(fixture);
   assert.equal(c.name, "buyer-solar");
-  assert.deepEqual(c.vars, {SOLAR_PAID_ONLY: "false", SOLAR_LOCAL_QUOTAS: "on", SOLAR_SF_PRIORITY: "free"});
+  assert.deepEqual(c.vars, {SOLAR_PAID_ONLY: "false", SOLAR_LOCAL_QUOTAS: "on", SOLAR_SF_PRIORITY: "free", XT_CONNECTION_CODE_V2_ONLY: "true"});
   assert.equal(c.d1_databases[0].database_name, "buyer-db");
   assert.equal(c.d1_databases[0].database_id, fixture.d1_databases[0].database_id);
   assert.equal(c.kv_namespaces[0].id, fixture.kv_namespaces[0].id);

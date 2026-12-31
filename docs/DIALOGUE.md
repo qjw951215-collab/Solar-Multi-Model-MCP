@@ -6,18 +6,10 @@ XT 支持独立 API 直连：无需 MCP 或独立 App 口令，选择供应商�
 
 ## 控制台快捷接入
 
-当前源码支持从自己的 HTTPS JT 多模型控制台底部「XT 接入」创建独立连接码。设置自定义名称，默认生成 256 位随机密钥；高级用户可输入由可信随机源生成的 64 位十六进制密钥。无需提前配置旧版 APP 口令。复制一次完整 XT1 连接码进入新 XT，确认服务器、完成设备认证后发出只读连接验证。连接码包含 APP 访问密钥，必须私下保管，不放在 URL、仓库、截图或日志中。后台仅存密钥哈希，已发出的连接码不可重新显示，可撤销单条连接；所有使用同一代码的设备同时失去访问权限。已有独立 `SOLAR_DIALOGUE_TOKEN` 保持兼容，不会自动撤销。
-
+当前源码从自己的 HTTPS JT 多模型控制台底部「XT 接入」创建新版 XT2 连接码。设置连接名称，可选填自定义内容（普通文字、数字等，无需 64 位十六进制）；服务始终加入独立的 256 位随机材料，短文本不是访问密钥。复制一次完整 XT2 连接码到新版 XT，确认服务器并完成设备认证后进行只读连接验证。连接码包含独立访问密钥，请私下保管；后台仅保存密钥哈希和连接名称，未保存自定义内容。开启 v2-only 规则后旧 XT1 与旧 `SOLAR_DIALOGUE_TOKEN` 无法认证，需要升级后重新绑定；不影响其他 MCP、控制台登录或独立 Siri 口令。请使用同一签名团队覆盖安装，不要卸载或清理历史。
 MCP 模式的普通 APP 对话由控制台「XT 接入」的 APP 模型设置控制；Siri 语音问答、复杂问题设置独立配置。新 Siri 设置保存后按问题类型生效；未保存的对应原生语音场景保持原有 APP 路由。直接 API 模式的模型由 APP 选定，不经过 MCP。两个模式均使用同一「问问星语」入口，不自动回退或转送到其他连接。
 
-以下是兼容的独立 APP 口令手动接入方式。
-
-此方式连接你自己部署的 JT 多模型（Cloudflare Worker / Node / Docker），不使用作者的个人实例。XT 使用独立问答权限。通过 Siri 唤起 XT 时也使用此连接，无需管理员权限或旧版 Siri 口令。
-
-1. 生成独立的 32 随机字节（64 个十六进制字符）访问口令，例如在可信的本地终端执行 `openssl rand -hex 32`。不能和现有的 `SIRI_ACCESS_TOKEN`、`MCP_ACCESS_TOKEN` 相同。不要把生成结果发到公开仓库、聊天、日志或 URL。
-2. 在自己的 Cloudflare Worker → Settings → Variables and Secrets 添加 Secret `SOLAR_DIALOGUE_TOKEN`，或在 Node / Docker 的私有环境变量配置中设置同名变量并重启。无需更换现有 Siri 密钥或 MCP OAuth 登录。
-3. 在 XT 的「连接设置」中填写自己的**完整 HTTPS 接口地址**（例如 `https://YOUR-WORKER.workers.dev/api/dialogue`，不是网页地址或仅域名），以及刚生成的 App 访问口令。此 MCP 连接表单不接收模型供应商 API Key；独立直连另有专用安全输入框。应用需使用自己的合法签名方式安装；升级使用同一开发团队、证书和 Bundle ID 覆盖，不要卸载原 App。轮换或者删除该 Secret 可撤销 App 权限，不影响独立配置的旧版 Siri 快捷指令。
-4. 测试连接仅发送 `{"mode":"status"}`，只读状态、不调用模型。实际推理沿用当前已选、已启用和已授权的路由与计费规则；付费调用可能产生费用，不自动充值。无需额外配置模型 API。测试应使用非敏感内容。
+部署新版前应用 `drizzle/0019_dialogue_code_version.sql`，正式启用 `XT_CONNECTION_CODE_V2_ONLY=true`。使用自己的 HTTPS 服务，用户仅复制 XT2 连接码，无需手填服务器、旧密钥或共享维护者的凭据。连接验证仅发送 status，不调用模型或产生推理费用。升级时保留历史和其他配置。
 
 ## Siri 语音提问
 
@@ -25,7 +17,7 @@ MCP 模式的普通 APP 对话由控制台「XT 接入」的 APP 模型设置控
 
 ## API 合约（协议 2）
 
-- `POST /api/dialogue`，`Content-Type: application/json`，请求头 `Authorization: Bearer <SOLAR_DIALOGUE_TOKEN>`。XT 请求统一声明 `X-Solar-Dialogue-Protocol: 2`。
+- `POST /api/dialogue`，`Content-Type: application/json`，请求头 `Authorization: Bearer <XT2 解码后的独立访问密钥>`。XT 请求统一声明 `X-Solar-Dialogue-Protocol: 2`。
 - `{"mode":"status"}`：只读，不消耗推理额度。认证成功后返回 `capabilities`（协议与实际文字/媒体/像素/总请求限额）、独立 APP 模型选择及可选更新信息；客户端按实际能力校验，不需要额外供应商口令。
 - `{"mode":"ask","model":"auto","prompt":"你好"}`：当前单模型 / 自动路由问答。服务默认文字最多 2,000,000 UTF-16 代码单元，纯文字序列化 JSON 请求最多 8 MiB；服务所有者可配置 `SOLAR_TEXT_MAX_CHARS`（至 4,000,000）、`SOLAR_TEXT_BODY_MAX_BYTES`（至 16 MiB）。实际模型、供应商及客户端上下文限制仍适用；这不是模型 Token 配额。
 - `{"mode":"media","model":"auto","prompt":"描述图片","media":{"mime_type":"image/png","data":"BASE64"},"consent":true}`：明确同意后只提交一份非敏感附件，自动匹配有实际媒体能力的已配置模型（图片/PDF/MP3/M4A/WAV/MP4）。默认解码附件 ≤8 MiB、图片最长边 ≤4096 像素、总像素 ≤16,777,216；所有者可配置 `SOLAR_MEDIA_MAX_BYTES`（至 12 MiB）、`SOLAR_IMAGE_MAX_DIMENSION`（至 8192）、`SOLAR_IMAGE_MAX_PIXELS`（至 40,000,000）。JSON 总请求受 `max_request_bytes` 安全边界限制（最高 20 MiB）；具体以上述 status 和上游实际能力为准，非法格式或超限未派发模型请求。不要发送敏感文件。

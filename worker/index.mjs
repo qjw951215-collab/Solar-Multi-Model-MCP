@@ -86,6 +86,7 @@ const rawDefaultHandler={async fetch(req,env,ctx){
   try{
    // Binding/schema/readability probe only; no provider inference, writes or secret values.
    for(const table of ['mcp_invocations','solar_provider_settings','route_health','route_preferences','panel_preferences','route_budget_limits','route_daily_usage','mcp_client_display','siri_preferences','sf_balance_snapshot','official_quota_snapshots','monitor_failure_reset','dialogue_preferences','app_release_manifest','dialogue_connection_codes'])await env.DB.prepare('SELECT 1 FROM '+table+' LIMIT 0').all();
+   await env.DB.prepare('SELECT format_version FROM dialogue_connection_codes LIMIT 0').all();
    await env.OAUTH_KV.get('solar-readiness-v1');
    const state=await loadProviderSettings(env);
    return state.error==='storage_unavailable'?unavailable():respond('READY',200,{'Content-Type':'text/plain'});

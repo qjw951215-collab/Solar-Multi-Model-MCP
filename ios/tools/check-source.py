@@ -37,7 +37,7 @@ for lang in ['zh-Hans','zh-Hant','en']:
  assert r'phrases: ["问问\(.applicationName)"]' in intent
 assert 'saveSiri(' not in '\n'.join(p.read_text() for p in swift)
 assert '/api/siri' not in '\n'.join(p.read_text() for p in swift)
-assert 'dialogue-endpoint-v1' in (root/'Core/Credentials.swift').read_text()
+assert 'dialogue-endpoint-v2' in (root/'Core/Credentials.swift').read_text()
 assert 'siri-endpoint-v1' not in (root/'Core/Credentials.swift').read_text()
 # The former global WebKit prohibition is narrowed to the independent workbench browser.
 # Ordinary XT chat, credentials, transport and Siri remain native.

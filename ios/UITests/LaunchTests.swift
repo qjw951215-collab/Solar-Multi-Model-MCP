@@ -67,22 +67,9 @@ final class LaunchTests:XCTestCase {
         if !save.isHittable{app.swipeUp()}
         save.tap()
         XCTAssertTrue(app.staticTexts["solar.connection.error"].waitForExistence(timeout:5))
-        let manual=app.buttons["solar.connection.manual"]
-        if !manual.isHittable{app.swipeDown()}
-        XCTAssertTrue(manual.waitForExistence(timeout:5));manual.tap()
-        XCTAssertTrue(app.secureTextFields["solar.connection.code"].waitForNonExistence(timeout:6),"Manual entry must replace the code field.")
-        let endpoint=app.textFields["solar.connection.endpoint"],token=app.secureTextFields["solar.connection.token"]
-        if !endpoint.isHittable{app.swipeUp()}
-        XCTAssertTrue(endpoint.waitForExistence(timeout:5));XCTAssertTrue(token.exists)
-        endpoint.tap()
-        if !app.keyboards.firstMatch.waitForExistence(timeout:3){endpoint.tap()}
-        endpoint.typeText("https://example.invalid/api/dialogue")
-        token.tap()
-        if !app.keyboards.firstMatch.waitForExistence(timeout:3){token.tap()}
-        token.typeText("invalid")
-        // Invalid local input stops before device authentication or transport.
-        app.buttons["solar.connection.save"].tap()
-        XCTAssertTrue(app.staticTexts["solar.connection.error"].waitForExistence(timeout:5))
+        XCTAssertFalse(app.buttons["solar.connection.manual"].exists,"Legacy manual credential UI must not be present.")
+        XCTAssertFalse(app.textFields["solar.connection.endpoint"].exists)
+        XCTAssertFalse(app.secureTextFields["solar.connection.token"].exists)
         app.buttons["取消"].tap()
         XCTAssertTrue(app.navigationBars["连接设置"].waitForNonExistence(timeout:8))
         newXTChat(app)
@@ -194,7 +181,7 @@ final class LaunchTests:XCTestCase {
             XCTAssertTrue(connection.waitForExistence(timeout:5));connection.tap()
             XCTAssertTrue(app.navigationBars["连接设置"].waitForExistence(timeout:5))
             XCTAssertTrue(app.secureTextFields["solar.connection.code"].exists)
-            XCTAssertTrue(app.buttons["solar.connection.manual"].exists)
+            XCTAssertFalse(app.buttons["solar.connection.manual"].exists)
             capture("Solar-Connection-"+style,app)
             app.buttons["取消"].tap()
             newXTChat(app)

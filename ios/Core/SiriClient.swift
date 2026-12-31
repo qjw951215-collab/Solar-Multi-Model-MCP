@@ -363,13 +363,13 @@ struct DialogueClient: Sendable {
     }
 }
 
-/// XT1 is a portable *secret*, not a URL to open. Decode locally, validate
+/// XT2 is a portable *secret*, not a URL to open. Decode locally, validate
 /// its exact HTTPS dialogue endpoint and token, then require explicit device
 /// authentication and the existing read-only status handshake before saving.
 enum XTConnectionCode {
     static func decode(_ raw: String) throws -> DialogueCredential {
         let input = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard input.utf8.count <= 4096, input.hasPrefix("XT1.") else {
+        guard input.utf8.count <= 4096, input.hasPrefix("XT2.") else {
             throw DialogueError.invalidConnectionCode
         }
         let payload = String(input.dropFirst(4))

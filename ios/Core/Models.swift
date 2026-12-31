@@ -44,7 +44,7 @@ enum DialogueError: Error, LocalizedError, Equatable {
         switch self {
         case .invalidEndpoint: return "请填写自己的 HTTPS /api/dialogue 地址，不支持旧 Siri 地址、查询参数、账号或跳转。"
         case .invalidToken: return "APP 访问密钥必须为 64 个十六进制字符。"
-        case .invalidConnectionCode: return "连接码格式不正确，请从可信的 MCP 控制台重新复制 XT 专用连接码。"
+        case .invalidConnectionCode: return "连接码格式不正确或已过期，请在可信的 MCP 控制台重新生成新版 XT2 连接码。"
         case .notConfigured: return "请在 App 的「连接设置」中配置。"
         case .deviceAuthentication: return "需要完成 Face ID 或设备密码验证，未保存连接。"
         case .serviceNotConfigured: return "Solar 服务尚未配置独立 APP 访问密钥，请检查服务器配置；未保存连接。"
