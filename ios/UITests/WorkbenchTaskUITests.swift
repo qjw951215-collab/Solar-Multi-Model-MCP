@@ -2,17 +2,28 @@ import XCTest
 final class WorkbenchTaskUITests:XCTestCase {
     private func bringIntoView(_ item:XCUIElement,_ app:XCUIApplication) {
         for _ in 0..<8 {
-            if item.waitForExistence(timeout:1),item.isHittable {return}
+            if item.waitForExistence(timeout:1){
+                // AX considers a clipped row hittable even if its UISwitch
+                // knob is below the visible screen. The failure hierarchy
+                // had consent row y=868 on an 874-point screen, with its
+                // switch at y=890. Scroll the actual center into safe bounds.
+                let frame=item.frame,safeTop=app.frame.minY+80,safeBottom=app.frame.maxY-65
+                if item.isHittable && frame.midY>=safeTop && frame.midY<=safeBottom{return}
+                if frame.midY<safeTop {app.swipeDown();continue}
+            }
             app.swipeUp()
         }
-        XCTAssertTrue(item.exists && item.isHittable)
+        XCTAssertTrue(item.exists && item.isHittable && item.frame.midY>=app.frame.minY+80 && item.frame.midY<=app.frame.maxY-65)
     }
     private func tapNativeSwitch(_ row:XCUIElement,_ app:XCUIApplication){
         bringIntoView(row,app)
         // SwiftUI Form exposes both a full-width labelled switch row and an
         // inner UISwitch. Tapping the center of the row can tap only the label.
         let control=row.switches.firstMatch
-        if control.exists && control.isHittable{control.tap()}
+        if control.exists && control.isHittable {
+            XCTAssertTrue(control.frame.midY>=app.frame.minY+80 && control.frame.midY<=app.frame.maxY-65)
+            control.tap()
+        }
         else{row.coordinate(withNormalizedOffset:CGVector(dx:0.94,dy:0.5)).tap()}
         let on=XCTNSPredicateExpectation(predicate:NSPredicate(format:"value == %@","1"),object:row)
         XCTAssertEqual(XCTWaiter.wait(for:[on],timeout:5),.completed)

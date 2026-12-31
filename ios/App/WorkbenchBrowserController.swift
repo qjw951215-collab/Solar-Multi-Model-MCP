@@ -21,6 +21,7 @@ import UIKit
     private var activeNavigation:WKNavigation?
     private var navigationWait:(id:UUID,continuation:CheckedContinuation<Void,Error>)?
     private var navigationDeadline:Task<Void,Never>?
+    private let ruleStore:WKContentRuleListStore = .default()
     private var ruleIdentifier:String?
     private var ruleOrigin:WorkbenchHTTPSOrigin?
     private var ruleMode:WorkbenchBrowserMode?
@@ -144,9 +145,16 @@ import UIKit
         loading=false
         lastToolResult=nil
         if let id=ruleIdentifier {
-            WKContentRuleListStore.default().removeContentRuleList(forIdentifier:id,completionHandler:nil)
+            removeCompiledRule(id)
         }
         ruleIdentifier=nil
+    }
+    // WebKit's asynchronous Objective-C remover can dereference a nil
+    // completion block (observed in the native simulator's SIGSEGV report).
+    // Supply a real, non-capturing callback on every retirement path. Unique
+    // identifiers mean late cleanup cannot remove a new session's rules.
+    private func removeCompiledRule(_ identifier:String) {
+        ruleStore.removeContentRuleList(forIdentifier:identifier) { _ in }
     }
     private func createWebView() {
         guard foreground,webView==nil else{return}
@@ -197,19 +205,19 @@ import UIKit
         }
         let json=String(decoding:try JSONSerialization.data(withJSONObject:rules),as:UTF8.self)
         let rule:WKContentRuleList=try await withCheckedThrowingContinuation{continuation in
-            WKContentRuleListStore.default().compileContentRuleList(forIdentifier:id,encodedContentRuleList:json){list,error in
+            ruleStore.compileContentRuleList(forIdentifier:id,encodedContentRuleList:json){list,error in
                 if let list, error==nil{continuation.resume(returning:list)}
                 else{continuation.resume(throwing:WorkbenchBrowserError.unavailable)}
             }
         }
         guard foreground,webView===view,generation==expected,mode==selectedMode else{
-            WKContentRuleListStore.default().removeContentRuleList(forIdentifier:id,completionHandler:nil)
+            removeCompiledRule(id)
             throw WorkbenchBrowserError.staleObservation
         }
         view.configuration.userContentController.removeAllContentRuleLists()
         view.configuration.userContentController.add(rule)
         if let old=ruleIdentifier {
-            WKContentRuleListStore.default().removeContentRuleList(forIdentifier:old,completionHandler:nil)
+            removeCompiledRule(old)
         }
         ruleIdentifier=id;ruleOrigin=origin;ruleMode=selectedMode
     }

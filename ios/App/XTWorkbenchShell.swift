@@ -191,7 +191,10 @@ private extension View {
         }
         .onReceive(NotificationCenter.default.publisher(for:UIResponder.keyboardWillShowNotification)){_ in keyboardVisible=true}
         .onReceive(NotificationCenter.default.publisher(for:UIResponder.keyboardWillHideNotification)){_ in keyboardVisible=false}
-        .confirmationDialog("放弃未发送的内容？",isPresented:Binding(get:{pendingChatTransition != nil},set:{if !$0{pendingChatTransition=nil}}),titleVisibility:.visible,presenting:pendingChatTransition){target in
+        // Use a native alert, not a popover-style confirmation dialog. On
+        // iPhone/iOS 26 the latter can omit its cancel button; explicit Cancel
+        // must remain reachable before any unsent content is discarded.
+        .alert("放弃未发送的内容？",isPresented:Binding(get:{pendingChatTransition != nil},set:{if !$0{pendingChatTransition=nil}}),presenting:pendingChatTransition){target in
             switch target{
             case .new:Button("开始新对话",role:.destructive){pendingChatTransition=nil;newChat()}
             case .existing(let id):Button("切换对话",role:.destructive){pendingChatTransition=nil;activateChat(id)}
