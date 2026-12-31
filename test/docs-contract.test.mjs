@@ -42,8 +42,8 @@ test("JT display names, stable SolarOS MCP identity, and public docs retain the 
  const home=read("README.md"),guide=read("docs/DIALOGUE.md"),native=read("ios/README.md");
  assert.match(home,/iPhone Safari/);assert.match(home,/Face ID/);assert.match(home,/docs\/SIRI\.md/);
  for(const doc of [home,guide,native]){
-  assert.match(doc,/solar-ios-v1\.6\.2/);
-  assert.match(doc,/启用 XT/);
+  assert.match(doc,/solar-ios-v1\.6\.3/);
+  assert.match(doc,/问问星语/);
   assert.match(doc,/未签名 IPA/);
   assert.match(doc,/自己.*(部署|签名|服务)/);
   assert.doesNotMatch(doc,/https:\/\/[^\s/`]+\.qjw951215\.workers\.dev/i);
@@ -53,16 +53,16 @@ test("JT display names, stable SolarOS MCP identity, and public docs retain the 
  assert.match(guide,/2,000,000/);assert.match(guide,/8 MiB/);assert.match(guide,/transport_truncated/);
  assert.doesNotMatch(guide,/1–2000 字|单文件 512 KiB|图片最长边 2048 像素/);
  const project=read("ios/SolarDialogue.xcodeproj/project.pbxproj"),speech=read("ios/App/Speech.swift"),client=read("ios/Core/SiriClient.swift");
- // The public release remains 1.6.2 while the native 1.6.3 candidate is under test.
- const candidateBuild=/MARKETING_VERSION = 1\.6\.3; CURRENT_PROJECT_VERSION = 13;/g;
- assert.equal([...project.matchAll(candidateBuild)].length,2);
- assert.match(native,/1\.6\.3 构建 13 · Siri 注册修订（候选）/);
+ // Release version and Siri registration must match the public IPA.
+ const releaseBuild=/MARKETING_VERSION = 1\.6\.3; CURRENT_PROJECT_VERSION = 13;/g;
+ assert.equal([...project.matchAll(releaseBuild)].length,2);
+ assert.match(native,/1\.6\.3 构建 13 · Siri 注册修订/);
  assert.match(read("ios/App/Info.plist"),/<key>INAlternativeAppName<\/key><string>星语<\/string>/);
  assert.match(read("ios/App/AskXTIntent.swift"),/shortTitle: "问问星语"/);
  assert.match(read("ios/App/SolarDialogueApp.swift"),/XTShortcuts\.refreshRegistration\(\)/);
  assert.match(native,/1\.6\.2 构建 10 · Siri 延迟优化/);
  assert.match(project,/PRODUCT_BUNDLE_IDENTIFIER = org\.solar\.dialogue;/);
- assert.match(native,/XT .*1\.6\.2/);
+ assert.match(native,/XT .*1\.6\.3/);
  assert.match(read("ios/App/Info.plist"),/<key>CFBundleDisplayName<\/key><string>XT<\/string>/);
  assert.match(read("ios/App/AskXTIntent.swift"),/AppShortcutsProvider/);
  assert.doesNotMatch(project,/onnxruntime|sherpa-onnx|BreezeVoiceBridge|VoiceSamples|VoiceLicenses|CoreML/);

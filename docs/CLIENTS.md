@@ -110,7 +110,7 @@ codex mcp login solar
 
 ## 4. XT 原生 iOS 与旧 Siri 快捷指令（独立接口）
 
-XT 1.6.2 使用自己的 `/api/dialogue` 与 `SOLAR_DIALOGUE_TOKEN`。连接后对 Siri 说「启用 XT」，Siri 等待输入时可继续追问。需自行合法签名安装，详见 [XT 连接指南](DIALOGUE.md)。它不是 MCP 客户端，亦不依赖手动创建快捷指令。
+XT 1.6.3 使用自己的 `/api/dialogue` 与 `SOLAR_DIALOGUE_TOKEN`。连接后对 Siri 说「问问星语」，Siri 等待输入时可继续追问。需自行合法签名安装，详见 [XT 连接指南](DIALOGUE.md)。它不是 MCP 客户端，亦不依赖手动创建快捷指令。
 
 Siri 通过 JT 多模型 自己的 `/api/siri` 语音 API（独立 Secret），不是 Apple 系统内置 Siri 模型更换或 ChatGPT 扩展，也不是普通 MCP 客户端。维护实例已使用语音快捷指令，图像/PDF 与新环境需分别验证。详见 [Siri 指南](SIRI.md)。
 
