@@ -600,3 +600,99 @@ body{background-color:var(--bg);background-image:var(--canvas);background-attach
  .navigation{left:4px;right:4px;padding-inline:3px;gap:1px;grid-template-columns:repeat(6,minmax(44px,1fr))}
  .navigation button{min-width:44px;padding-inline:1px;font-size:10px}
 }
+
+html[data-hub-embedded] .centered-tide-brand,html[data-hub-embedded] .hub-switch{display:none}
+
+/* Preserve the functional orbital visualization, not ornamental UI gradients. */
+body{background:var(--bg)}.surface:not(.hero),.sf-balance{background:var(--panel-solid)}
+
+/* Approved JT control center: compact cold titanium/pearl surfaces.
+   Embedded mode is a server-authenticated attribute, never a user query.
+   Existing standalone tabs/monitoring, topology and management remain intact. */
+html[data-hub-embedded] .solar{width:100%;max-width:1600px;padding:14px clamp(16px,2vw,28px) calc(78px + env(safe-area-inset-bottom));margin:0 auto}
+html[data-hub-embedded] .hero-head.centered-tide-header{display:flex;min-height:44px;margin:0 0 12px;padding:0;border:0;justify-content:flex-end;position:relative;gap:0}
+html[data-hub-embedded] .hero-head .controls{position:static;display:flex;gap:5px;align-items:center;margin:0;justify-content:flex-end}
+html[data-hub-embedded] .hero-head .controls button{min-height:38px;height:38px;min-width:38px;border-radius:8px;box-shadow:none}
+html[data-hub-embedded] .navigation{width:min(100%,720px);bottom:8px;padding:3px;border-radius:12px;background:var(--nav);backdrop-filter:blur(14px);border:1px solid var(--line);box-shadow:0 5px 16px #0001}
+html[data-hub-embedded] .navigation button{min-height:46px;padding:5px;border-radius:8px;gap:3px;font-size:11px}
+html[data-hub-embedded] .navigation .nav-active{background:var(--selected);color:var(--accent);box-shadow:none}
+html[data-hub-embedded] .overview{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;max-width:none}
+html[data-hub-embedded] .embedded-model-dashboard{min-width:0;display:grid;gap:12px}
+html[data-hub-embedded] .embedded-model-dashboard .ds-page-heading{margin:0;padding:0;display:flex}
+html[data-hub-embedded] .embedded-model-dashboard .ds-page-heading h2{font-size:clamp(24px,3vw,28px);line-height:1.2;letter-spacing:-.035em}
+html[data-hub-embedded] .embedded-model-dashboard .ds-page-heading p{font-size:14px}
+.embedded-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.embedded-metrics button{display:flex;gap:9px;align-items:center;text-align:left;background:var(--panel-solid);border:1px solid var(--line);border-radius:10px;min-height:74px;padding:10px 11px;min-width:0}
+.embedded-metrics button:hover{border-color:var(--accent)}.embedded-metrics button>span:last-child{min-width:0;flex:1}
+.embedded-metrics strong{font-size:clamp(17px,2.0vw,23px);font-variant-numeric:tabular-nums;line-height:1.3;font-weight:750;display:block;overflow-wrap:anywhere}
+.embedded-metrics small{font-size:11px;line-height:1.4;font-weight:550;margin-bottom:2px;color:var(--muted)}
+.metric-icon{display:grid;place-items:center;width:34px;height:34px;flex:none;background:var(--selected);border-radius:50%;color:var(--accent)}.metric-icon svg{width:19px;height:19px}
+.embedded-metrics button:nth-child(1) .metric-icon{color:var(--green);background:color-mix(in srgb,var(--green) 9%,var(--panel))}
+.embedded-metrics button:nth-child(4) .metric-icon{color:var(--violet)}
+.embedded-filter{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px;gap:8px;align-items:center}
+.embedded-filter .ds-search{grid-column:1/-1;margin:0;min-width:0}
+.embedded-filter select{min-height:44px;font-size:13px;background:var(--panel-solid);border-color:var(--line);padding:7px 9px;min-width:0;text-overflow:ellipsis}
+.embedded-refresh{display:flex;align-items:center;justify-content:center;padding:0;background:var(--panel-solid);border-color:var(--line);color:var(--muted)}
+.embedded-list-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}.embedded-list-heading h3{font-size:16px;margin:0}.embedded-list-heading button{font-size:12px}
+.embedded-model-table{padding:0!important;border:1px solid var(--line);background:var(--panel-solid);border-radius:10px;min-width:0;overflow:hidden}
+.embedded-model-row,.embedded-table-head{display:grid;grid-template-columns:minmax(0,1fr) minmax(74px,.54fr) 42px;align-items:center;gap:8px;padding:9px 10px;min-width:0}
+.embedded-model-row+.embedded-model-row{border-top:1px solid var(--line)}
+.embedded-table-head{display:none}
+.embedded-model-name{display:flex;gap:8px;align-items:center;text-align:left;min-width:0;min-height:44px;border:0;background:none;box-shadow:none;padding:0;color:var(--text)}
+.embedded-model-name>span:last-child{min-width:0;flex:1}.embedded-model-name b{font-size:13px;line-height:1.32;display:block;overflow-wrap:anywhere}.embedded-model-name small{font-size:11px;margin-top:3px;line-height:1.38}
+.embedded-model-name .brand-badge,.embedded-model-name .badge{width:34px;height:34px;flex:none}
+.embedded-provider,.embedded-response{display:none}
+.embedded-model-status{font-size:11px;line-height:1.4;min-width:0;color:var(--muted);overflow-wrap:anywhere}
+.embedded-model-status>span{display:flex;align-items:center;gap:4px}.embedded-model-status i{width:6px;height:6px;background:currentColor;flex:none}
+.embedded-model-status.healthy{color:var(--green)}.embedded-model-status.caution{color:var(--amber)}.embedded-model-status small{font-size:10px;color:var(--muted);padding-left:10px}
+.embedded-model-row .model-switch{margin:0;justify-self:end}
+.embedded-more{width:100%;border-top:1px solid var(--line);min-height:44px;border-radius:0;color:var(--accent)}
+html[data-hub-embedded] .focus-stream .recent-list,html[data-hub-embedded] .focus-summary .surface{border:1px solid var(--line);background:var(--panel-solid);border-radius:10px}
+html[data-hub-embedded] .focus-stream .recent-list{padding:0 12px}
+html[data-hub-embedded] .focus-stream .recent-list .call{min-height:64px;padding:10px 0}
+html[data-hub-embedded] .focus-status .service-state{justify-content:flex-start}
+html[data-hub-embedded] .focus-status .focus-metrics strong{font-size:28px;font-weight:650}
+html[data-hub-embedded] .focus-status>.ds-section-group>.ds-section-heading{display:flex}
+html[data-hub-embedded] .focus-status>.ds-page-heading{display:none}
+html[data-hub-embedded] .topology{border:1px solid var(--line);border-radius:10px}
+@media(min-width:740px){
+ .embedded-metrics{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+ .embedded-filter{grid-template-columns:minmax(180px,1.3fr) minmax(130px,.7fr) minmax(115px,.6fr) 44px}
+ .embedded-filter .ds-search{grid-column:auto}
+ .embedded-table-head,.embedded-model-row{grid-template-columns:minmax(140px,1.5fr) minmax(86px,.7fr) minmax(100px,.8fr) minmax(70px,.6fr) 50px;gap:8px;padding:10px 12px}
+ .embedded-table-head{display:grid;background:var(--panel-hi);border-bottom:1px solid var(--line);font-size:11px;color:var(--muted);font-weight:700;min-height:38px}
+ .embedded-provider,.embedded-response{display:block;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+ .embedded-mobile-provider{display:none}.embedded-model-name b{font-size:14px}
+}
+@media(min-width:1040px){
+ html[data-hub-embedded] .overview{grid-template-columns:minmax(0,1fr) minmax(245px,290px);align-items:start;gap:18px}
+ html[data-hub-embedded] .embedded-model-dashboard{grid-column:1;grid-row:1 / span 2}
+ html[data-hub-embedded] .focus-stream{grid-column:2;grid-row:1}
+ html[data-hub-embedded] .focus-status{grid-column:2;grid-row:2}
+ html[data-hub-embedded] .topology{grid-column:1;grid-row:3}
+ html[data-hub-embedded] .focus-summary{grid-column:2;grid-row:3}
+}
+@media(max-width:390px){
+ html[data-hub-embedded] .solar{padding-inline:12px}
+ .embedded-metrics button{padding:8px;gap:6px;min-height:67px}
+ .metric-icon{width:29px;height:29px}.metric-icon svg{width:16px;height:16px}
+ .embedded-metrics strong{font-size:17px}.embedded-metrics small{font-size:10px}
+ .embedded-model-row{grid-template-columns:minmax(0,1fr) minmax(65px,.52fr) 40px;gap:5px;padding:8px}
+}
+@media(max-width:340px){.embedded-filter{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 38px;gap:5px}.embedded-model-name{gap:5px}.embedded-model-name b{font-size:12px}.embedded-model-name small{font-size:10px}.embedded-model-status{font-size:10px}.embedded-metrics button{padding:7px}.embedded-metrics strong{font-size:16px}}
+@media(prefers-reduced-transparency:reduce){html[data-hub-embedded] .navigation{backdrop-filter:none;background:var(--nav-solid)}}
+/* The standalone desktop monitor used a full-height left rail. Inside the
+   Hub, that rail must never cover the workspace or duplicate the main nav. */
+html[data-hub-embedded] .navigation{position:fixed;inset:auto auto 8px 50%;transform:translateX(-50%);width:min(calc(100% - 20px),720px);height:auto;min-height:0;max-height:70px;display:grid;grid-template-columns:repeat(6,minmax(44px,1fr));align-items:stretch;justify-content:stretch;gap:3px}
+html[data-hub-embedded] .navigation button{flex-direction:column;justify-content:center;align-items:center;min-width:0}
+html[data-hub-embedded] .embedded-model-row .model-switch{width:44px;min-width:44px}
+@media(max-width:739px){.embedded-model-row{grid-template-columns:minmax(0,1fr) minmax(65px,.54fr) 44px}}
+
+/* Recent activity metadata is one compact line, never individual GPT letters. */
+html[data-hub-embedded] .focus-stream .call{gap:8px;align-items:center}
+html[data-hub-embedded] .focus-stream .call-main{min-width:0;flex:1}
+html[data-hub-embedded] .focus-stream .call-main .client-meta{display:flex;align-items:center;gap:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;word-break:normal;overflow-wrap:normal;font-size:10px}
+html[data-hub-embedded] .focus-stream .call-main .client-meta img{flex:none}
+html[data-hub-embedded] .focus-stream .ds-row-value{flex:none;white-space:nowrap;min-width:52px}
+
+@media(max-width:360px){html[data-hub-embedded] .navigation button{font-size:10px;padding-inline:1px}}

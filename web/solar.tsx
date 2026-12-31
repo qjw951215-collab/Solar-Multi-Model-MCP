@@ -501,6 +501,8 @@ type ModelRowProps={m:Model;vm:ReturnType<typeof modelRowVM>;selected:boolean;li
 const ModelRow=memo(function ModelRow({m,vm,selected,lit,pending,choose,toggle}:ModelRowProps){return <div><div className="model-row"><button className="model" onClick={()=>choose(vm.tool)} aria-pressed={selected}><BrandBadge provider={vm.provider} route={vm.tool} lit={lit} lazy/><span><b>{vm.name}</b><small>{vm.maker} · API {providerTitle(vm.provider)}</small><span className={"model-state "+vm.tone}>{vm.state}{vm.warning?" · 预算将尽":""} · {vm.paid?"付费":"免费"}</span></span><span className="chevron">›</span></button>{vm.ownerEnabled!==undefined&&<button className={"model-switch "+(vm.ownerEnabled?"on":"")+(vm.ownerEnabled&&!vm.configured?" waiting":"")} role="switch" aria-checked={vm.ownerEnabled} aria-label={(vm.ownerEnabled?"关闭 ":"启用 ")+vm.name} disabled={pending} onClick={()=>void toggle(m)}><span/></button>}</div></div>},(a,b)=>a.selected===b.selected&&a.lit===b.lit&&a.pending===b.pending&&a.choose===b.choose&&a.toggle===b.toggle&&a.m.enabledByTier===b.m.enabledByTier&&a.m.tier===b.m.tier&&sameRowVM(a.vm,b.vm));
 const emptyModels:Model[]=[],emptyEvents:Event[]=[];
 export default function Solar(){
+ const embedded=document.documentElement.hasAttribute("data-hub-embedded");
+ const [dashboardCount,setDashboardCount]=useState(8);
  const quotaCache=useRef<QuotaData|null>(null);
  const [footerClock]=useState(createMonitorClock);
  const [topologyOpen,setTopologyOpen]=useState(false);
@@ -651,9 +653,9 @@ export default function Solar(){
  const filtering=!!(search.trim()||provider||availability||billingFilter);
  const rowVMs=useMemo(()=>new Map(models.map(m=>[m.tool,modelRowVM(m,activeByModel.get(m.tool)??latest.get(m.tool),latest.get(m.tool),now)])),[models,activeByModel,latest,now]);
  const available=models.filter(m=>m.state==="ready"&&!m.catalogOnly&&!m.health?.consecutive_failures).length;
- const matches=useMemo(()=>tab!=="models"?emptyModels:models.filter(m=>matchesModel(rowVMs.get(m.tool)!,{query:search,provider,availability,billing:billingFilter})),[tab,models,rowVMs,billingFilter,provider,availability,search]);
+ const matches=useMemo(()=>tab!=="models"&&!(embedded&&tab==="overview")?emptyModels:models.filter(m=>matchesModel(rowVMs.get(m.tool)!,{query:search,provider,availability,billing:billingFilter})),[tab,embedded,models,rowVMs,billingFilter,provider,availability,search]);
  const grouped=useMemo(()=>modelGroups(matches),[matches]);
- const recentRows=[...actualEvents,...events.filter(e=>!actualEvents.some(a=>a.id===e.id)&&currentFailure(e))].slice(0,3);
+ const recentRows=embedded?[...new Map([...actualEvents,...events,...(data?.latest??[]),...(lastCompleted?[lastCompleted]:[])].filter(e=>e.dispatched===1&&currentFailure(e)).map(e=>[e.id,e])).values()].sort((a,b)=>b.updated_at-a.updated_at).slice(0,5):[...actualEvents,...events.filter(e=>!actualEvents.some(a=>a.id===e.id)&&currentFailure(e))].slice(0,3);
  const attention=useMemo(()=>modelAttentionSummary(models,latest,now),[models,latest,now]);
  const stateRows=useMemo(()=>isModelStateTab(tab)?modelStateRows(attention,tab,stateSearch):[],[attention,tab,stateSearch]);
  const costs=data?.siliconflow;
@@ -670,12 +672,41 @@ export default function Solar(){
    <button className="signal" aria-label={paused?"继续自动刷新":"暂停自动刷新"} title={paused?"继续自动刷新":"暂停自动刷新"} onClick={()=>setPaused(v=>!v)}>
     <i className={online&&!paused?"green":""}/>{online&&!paused?"在线":connText}<Icon id={paused?"play":"pause"}/>
    </button>
-   {tab!=="quota"&&<button aria-label="刷新数据" title="刷新数据" onClick={()=>void refresh()}><Icon id="refresh"/></button>}
+   {tab!=="quota"&&<button aria-label={embedded?"刷新多模型监控数据":"刷新数据"} title={embedded?"刷新多模型监控数据":"刷新数据"} onClick={()=>void refresh()}><Icon id="refresh"/></button>}
    <button className="settings-link" title="设置" aria-label="设置" aria-current={tab==="settings"?"page":undefined} onClick={()=>navigate(tab==="settings"?"overview":"settings")}><span aria-hidden="true">⋯</span></button>
   </div>
  </header>
  {error&&<p className="alert" role="alert">{error}，保留上次数据。</p>}
  {tab==="overview"&&<div className="overview">
+ {embedded&&<section className="embedded-model-dashboard" aria-label="多模型控制台">
+ <PageHeading title="多模型" description="统一管理多模型接入与运行状态"/>
+ <div className="embedded-metrics" aria-label="真实运行指标">
+  <button onClick={()=>navigate("state-verified")}><span className="metric-icon"><Icon id="siri"/></span><span><small>已验证可用</small><strong>{data?attention.verified+" / "+attention.enabled:"—"}</strong></span></button>
+  <button onClick={()=>showHistoryFor()}><span className="metric-icon"><Icon id="overview"/></span><span><small>今日请求成功率</small><strong>{todayStats&&todayStats.calls>0?(todayStats.success/todayStats.calls*100).toFixed(1)+"%":"—"}</strong></span></button>
+  <button onClick={()=>showHistoryFor(lastCompleted?.tool.replace(/_(?:ask|probe)$/,"")??"")}><span className="metric-icon"><Icon id="history"/></span><span><small>最近响应</small><strong>{duration(lastCompleted?.duration_ms)}</strong></span></button>
+  <button onClick={()=>navigate("quota")}><span className="metric-icon"><Icon id="quota"/></span><span><small>硅基流动余额{data?.sfBalance?.stale?" · 旧记录":""}</small><strong>{data?.sfBalance?.balance??"—"}</strong></span></button>
+ </div>
+ <div className="embedded-filter">
+  <SearchField placeholder="搜索模型、开发公司或 API" label="搜索总控台模型" value={search} onChange={v=>{setSearch(v);setDashboardCount(8)}}/>
+  <select aria-label="筛选 API 平台" value={provider} onChange={e=>{setProvider(e.target.value);setDashboardCount(8)}}><option value="">全部 API 平台</option>{providers.map(p=><option key={p} value={p}>{providerTitle(p)}</option>)}</select>
+  <select aria-label="筛选模型状态" value={availability} onChange={e=>{setAvailability(e.target.value);setDashboardCount(8)}}><option value="">全部状态</option><option value="ready">已验证可用</option><option value="issue">待处理</option><option value="off">未启用</option></select>
+  <button className="embedded-refresh" aria-label="刷新模型状态" onClick={()=>void refresh()}><Icon id="refresh"/></button>
+ </div>
+ <div className="embedded-list-heading"><h3>模型列表 {data?"("+matches.length+")":""}</h3><button className="text-button" onClick={()=>navigate("models")}>全部管理 ›</button></div>
+ {toggleError&&<p className="alert" role="alert">{toggleError}</p>}
+ <Surface className="embedded-model-table">
+  <div className="embedded-table-head" aria-hidden="true"><span>模型 / 开发公司</span><span>API 平台</span><span>状态 / 计费</span><span>最近响应</span><span>启用</span></div>
+  {matches.slice(0,dashboardCount).map(m=>{const vm=rowVMs.get(m.tool)!;const event=latest.get(m.tool);return <div className="embedded-model-row" key={m.tool}>
+   <button className="embedded-model-name" onClick={()=>choose(m.tool)} aria-pressed={selected===m.tool}><BrandBadge provider={vm.provider} route={vm.tool} lit={online&&!paused&&activeByModel.has(m.tool)} lazy/><span><b>{vm.name}</b><small>{vm.maker}<span className="embedded-mobile-provider"> · {providerTitle(vm.provider)}</span></small></span></button>
+   <span className="embedded-provider">{providerTitle(vm.provider)}</span>
+   <span className={"embedded-model-status "+vm.tone}><span><i/>{vm.ownerEnabled===false?"未启用":vm.state}</span><small>{vm.paid?"付费":"免费"}{vm.warning?" · 预算告警":""}</small></span>
+   <span className="embedded-response">{duration(event?.duration_ms)}</span>
+   {vm.ownerEnabled!==undefined?<button className={"model-switch "+(vm.ownerEnabled?"on":"")+(vm.ownerEnabled&&!vm.configured?" waiting":"")} role="switch" aria-checked={vm.ownerEnabled} aria-label={(vm.ownerEnabled?"关闭 ":"启用 ")+vm.name} disabled={!!pending} onClick={()=>void toggleModel(m)}><span/></button>:<span className="embedded-response">—</span>}
+  </div>})}
+  {!matches.length&&<p className="empty">{data?"没有符合条件的模型":"正在读取模型…"}</p>}
+  {matches.length>dashboardCount&&<button className="embedded-more text-button" onClick={()=>setDashboardCount(n=>n+8)}>显示更多 · {matches.length-dashboardCount} 款</button>}
+ </Surface>
+ </section>}
  <section className="focus-status" aria-label="模型服务">
  <PageHeading title="首页" description="运行状态与近期调用"/>
  <Surface className="service-state"><i className={online&&!paused?"green":""}/><div><b role="heading" aria-level={2}>{online&&!paused?"服务运行正常":connText}</b><small>{data?new Set(groupsAll.primary.map(m=>m.provider)).size+" 家供应商 · "+groupsAll.primary.length+" 款已启用":"正在读取服务状态"}</small></div><button className="text-button" onClick={()=>navigate("models")}>详情 ›</button></Surface>
@@ -690,7 +721,7 @@ export default function Solar(){
  <SectionHeading title="最近调用" action={<button className="text-button" onClick={()=>showHistoryFor()}>全部历史 ›</button>}/>
  <Surface className="recent-list">
  {recentRows.map(e=><button className="call" key={e.id} onClick={()=>showHistoryFor(e.tool.replace(/_(?:ask|probe)$/,""))}>
- <BrandBadge provider={e.provider} route={e.tool} lit={online&&!paused&&actualEvents.some(v=>v.id===e.id)}/><span className="call-main"><b>{(models.find(m=>m.tool+"_ask"===e.tool)?.short??e.model).split(" · ")[0]}</b><small>{modelMaker(e.tool.replace(/_probe$/,"_ask"))??"开发者未确认"} · API {providerTitle(e.provider)}</small><small className="client-meta">{clock(e.started_at)} · 客户端 <Mark mark={clientMark(e.client_family??"")} label={eventClientLabel(e.client_family)}/>{eventClientLabel(e.client_family)}</small></span>
+ <BrandBadge provider={e.provider} route={e.tool} lit={online&&!paused&&actualEvents.some(v=>v.id===e.id)}/><span className="call-main"><b>{(models.find(m=>m.tool+"_ask"===e.tool)?.short??e.model).split(" · ")[0]}</b><small>{modelMaker(e.tool.replace(/_probe$/,"_ask"))??"开发者未确认"} · API {providerTitle(e.provider)}</small><small className="client-meta" title={clock(e.started_at)+" · 客户端 "+eventClientLabel(e.client_family)}>{clock(e.started_at)} · {!embedded&&"客户端 "}<Mark mark={clientMark(e.client_family??"")} label={eventClientLabel(e.client_family)}/>{eventClientLabel(e.client_family)}</small></span>
  <RowValue value={duration(e.duration_ms)} caption={stateLabel(e)} tone={e.state==="success"?"success":e.state==="error"||e.state==="blocked"?"warning":"neutral"}/><span className="chevron">›</span></button>)}
  {!recentRows.length&&<p className="empty">{data?"暂无调用记录":"正在同步调用记录…"}</p>}
  </Surface>

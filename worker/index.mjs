@@ -1,3 +1,4 @@
+import {embedAdminHtml,embeddedAdminRequest} from '../lib/hub-embed.mjs';
 import {readRouteHealth} from '../lib/route-health.mjs';
 import {SolarModelJob,workflowScheduler,cleanupBackgroundJobs} from "./background-jobs.mjs";
 export {SolarModelJob};
@@ -70,7 +71,7 @@ async function siri(req,env,ctx,dialogue=false){
  const result=await siriApi(req,env,{dialogue,load:async e=>(await loadProviderSettings(e)).env,defer:p=>ctx.waitUntil(p)});
  return new Response(result.body,{status:result.status,headers:secure(result.headers)});
 }
-const defaultHandler={async fetch(req,env,ctx){
+const rawDefaultHandler={async fetch(req,env,ctx){
  const url=new URL(req.url),path=url.pathname,m=req.method;
  if(path==='/health')return respond('OK',200,{'Content-Type':'text/plain'});
  if(path==='/ready'){
@@ -217,6 +218,7 @@ const defaultHandler={async fetch(req,env,ctx){
  }
  return respond('Not found',404);
 }};
+const defaultHandler={async fetch(req,env,ctx){const out=await rawDefaultHandler.fetch(req,env,ctx),u=new URL(req.url);if(['/','/monitor','/setup','/setup/aihub-test','/setup/tackle-test','/setup/sf-test'].includes(u.pathname)&&embeddedAdminRequest(req,env,u.origin)&&await session(req,env))return await embedAdminHtml(req,out,env,u.origin);return out}};
 export default {scheduled(_controller,env,ctx){ctx.waitUntil(cleanupBackgroundJobs(env))},fetch(req,env,ctx){
  const url=new URL(req.url),origin=url.origin;
  if(env.PUBLIC_ORIGIN&&env.PUBLIC_ORIGIN!==origin)return respond('Unknown host',421);

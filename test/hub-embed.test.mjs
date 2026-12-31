@@ -1,0 +1,31 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {sameAccountHub,embeddedAdminRequest,embedAdminHtml} from '../lib/hub-embed.mjs';
+const hub='https://hub.test-account.workers.dev',service='https://model.test-account.workers.dev';
+const env={MCP_HUB_ISSUER:hub,MCP_HUB_PUBLIC_URL:service,MCP_HUB_EMBED_ENABLED:'true'};
+const iframe=(site='same-site',dest='iframe',url=service+'/monitor')=>new Request(url,{headers:{'Sec-Fetch-Dest':dest,'Sec-Fetch-Site':site}});
+const html=()=>new Response('<!doctype html><html lang="zh"><body>authenticated fixture</body></html>',{headers:{'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'self'; frame-ancestors 'none'; object-src 'none'",'X-Frame-Options':'DENY','ETag':'test'}});
+test('embedded admin framing requires explicit opt-in, exact service origin and same workers.dev account',()=>{
+ assert.equal(sameAccountHub(hub,service),true);
+ for(const bad of [service,'https://hub.other-account.workers.dev','http://hub.test-account.workers.dev',hub+'/path',hub+':444','https://evil.example'])assert.equal(sameAccountHub(bad,service),false);
+ assert.equal(embeddedAdminRequest(iframe(),env,service),hub);
+ for(const [req,cfg] of [[iframe(),{...env,MCP_HUB_EMBED_ENABLED:'false'}],[iframe(),{...env,MCP_HUB_PUBLIC_URL:hub}],[iframe('cross-site'),env],[iframe('same-site','document'),env],[iframe('same-site','iframe',hub+'/monitor'),env],[new Request(service+'/monitor'),env]])assert.equal(embeddedAdminRequest(req,cfg,service),null);
+});
+test('only authenticated management HTML can be wrapped; exact ancestor CSP, no cache, existing policy retained',async()=>{
+ const result=await embedAdminHtml(iframe(),html(),env,service);
+ const csp=result.headers.get('Content-Security-Policy');
+ assert.equal(csp,"default-src 'self'; frame-ancestors "+hub+"; object-src 'none'");
+ assert.equal(result.headers.get('X-Frame-Options'),null);
+ assert.equal(result.headers.get('Cache-Control'),'no-store, private');
+ assert.match(result.headers.get('Vary'),/Sec-Fetch-Dest/);
+ assert.equal(result.headers.get('ETag'),null);
+ assert.match(await result.text(),/<html data-hub-embedded lang="zh">/);
+ const standalone=await embedAdminHtml(new Request(service+'/monitor'),html(),env,service);
+ assert.equal(standalone.headers.get('X-Frame-Options'),'DENY');
+ assert.match(standalone.headers.get('Content-Security-Policy'),/frame-ancestors 'none'/);
+ assert.doesNotMatch(await standalone.text(),/data-hub-embedded/);
+ const other=new Response(JSON.stringify({ok:true}),{headers:{'Content-Type':'application/json','X-Frame-Options':'DENY'}});
+ assert.equal(await embedAdminHtml(iframe(),other,env,service),other);
+ const denied=new Response('denied',{status:403,headers:{'Content-Type':'text/html','X-Frame-Options':'DENY'}});
+ assert.equal(await embedAdminHtml(iframe(),denied,env,service),denied);
+});

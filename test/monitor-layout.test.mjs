@@ -77,7 +77,7 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
   }
   if(el.contentWindow.performance.getEntriesByType("resource").filter(r=>r.name.includes("/api/monitor?view=summary")).length!==1)throw Error("bootstrap request not reused");
   if(d().documentElement.dataset.theme!=='auto'||el.contentWindow.localStorage.getItem('solar-theme'))throw Error('theme override');
-  const bg=el.contentWindow.getComputedStyle(d().body).backgroundColor;const prefersDark=el.contentWindow.matchMedia('(prefers-color-scheme: dark)').matches;if(location.search.includes('dark=1')&&!prefersDark)throw Error('dark system emulation unavailable');if(bg!==(prefersDark?'rgb(7, 11, 24)':'rgb(217, 195, 220)'))throw Error('theme '+bg);
+  const bg=el.contentWindow.getComputedStyle(d().body).backgroundColor;const prefersDark=el.contentWindow.matchMedia('(prefers-color-scheme: dark)').matches;if(location.search.includes('dark=1')&&!prefersDark)throw Error('dark system emulation unavailable');if(bg!==(prefersDark?'rgb(9, 12, 17)':'rgb(242, 245, 250)'))throw Error('theme '+bg);
   const ribbon=one('.tide-ribbon');for(let j=0;j<35&&!ribbon?.naturalWidth;j++)await wait();if(!ribbon||!ribbon.naturalWidth||!ribbon.getAttribute('src').endsWith('.webp')||ribbon.getAttribute('alt')!==''||!one('.focus-stream .call .client-meta').innerText.includes('客户端'))throw Error('Tide artwork or explicit client label missing');
   for(let j=0;j<35&&!one('.hub-switch');j++)await wait();
   const head=one('.hero-head').getBoundingClientRect(),title=one('.hero-head h1').getBoundingClientRect(),logo=ribbon.getBoundingClientRect(),hub=one('.hub-switch')?.getBoundingClientRect();

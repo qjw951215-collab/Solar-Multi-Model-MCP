@@ -331,3 +331,10 @@ Deploy with Cloudflare without an AI subscription. Connecting an AI client may r
 
 ### 私人管理后台统一登录（可选）
 参见 [MCP Hub 统一登录与应急口令](docs/HUB_LOGIN.md)。新部署建议设置独立后台口令或 Hub；现有 MCP、Siri、App 和供应商密钥不共享给网页或 Hub。
+
+
+### 可选：个人统一控制台嵌入
+
+默认保留独立控制台及原有认证与安全策略。部署者若同时运行自己的统一管理台，可显式设置 `MCP_HUB_EMBED_ENABLED=true`，并将 `MCP_HUB_ISSUER`、`MCP_HUB_PUBLIC_URL` 配置为同一 Cloudflare Workers 账户中各自精确的 HTTPS 默认端口来源；仅对应的已认证管理页面可以被该指定管理台框入。非管理页面、未登录页面、OAuth 接口和 MCP/API 均保持原策略；不得共享管理员口令、Cookie 或 API 密钥。此模式不开放公共注册，不替代各服务独立权限。
+
+多模型面板保留真实拓扑、模型管理、任务/Siri 设置、余额、历史及 XT 专用连接入口，支持系统深浅色与手机布局。后台生图仍是明确付费授权和短期加密存储同意后才启用的可选工具，详见 [后台任务](docs/BACKGROUND-JOBS.md)。
