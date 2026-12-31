@@ -298,7 +298,20 @@ try{
  assert.equal((await json('/api/siri-settings',custom,{cookie:sess,Origin:'https://bad.example'})).status,403);
  assert.equal((await json('/api/siri-settings',custom,{cookie:sess,Origin:origin})).status,200);
  const saved=(await(await r('/api/monitor',{headers:{cookie:sess}})).json()).settings.siri;
- assert.deepEqual(saved,custom);
+ assert.deepEqual(saved,{...custom,quick:{...custom,reviewers:[]},complex:custom,native:{quick:false,complex:false}});
+ // Exercise both independently through the actual authenticated Worker route.
+ // Restore the legacy fixture for the remaining historical routing tests.
+ {
+ const originalSiri=(await db.prepare("SELECT config_json FROM siri_preferences WHERE id=1").bind().all()).results[0].config_json;
+ const splitCount=mockCalls,quick={section:"quick",mode:"custom",primary:"cf_llama_33",reviewers:[]},complex={section:"complex",mode:"custom",primary:"gpt_oss_20b",reviewers:["cf_llama_33"]};
+ assert.equal((await json('/api/siri-settings',quick,{cookie:sess,Origin:origin})).status,200);
+ assert.equal((await json('/api/siri-settings',complex,{cookie:sess,Origin:origin})).status,200);
+ const split=(await(await r('/api/monitor',{headers:{cookie:sess}})).json()).settings.siri;
+ assert.deepEqual(split.quick,{mode:"custom",primary:"cf_llama_33",reviewers:[]});
+ assert.deepEqual(split.complex,custom);
+ assert.deepEqual(split.native,{quick:true,complex:true});assert.equal(mockCalls,splitCount);
+ await db.prepare("UPDATE siri_preferences SET config_json=? WHERE id=1").bind(originalSiri).run();
+ }
  const customCount=mockCalls;
  const customReply=await json('/api/siri',{mode:'voice',prompt:'你好'},siriAuth);
  assert.equal((await customReply.json()).reply,'synthetic GPT-OSS reply');
