@@ -7,6 +7,12 @@ import SwiftUI
     @Published var draft=""
     @Published var attachment:Attachment?
     @Published private(set) var sending=false
+    @Published private(set) var sendPresentation:DialogueSendPresentation?{didSet{presentationRevision+=1}}
+    private var presentationRevision=0
+    // Retain a validated answer in memory if the local atomic write fails.
+    // This is never used to silently repeat inference or marked saved.
+    @Published private(set) var unsavedReplies:[UUID:DialogueSendPresentation]=[:]{didSet{presentationRevision+=1}}
+    var unsavedCurrentReply:DialogueSendPresentation?{selected.flatMap{unsavedReplies[$0]}}
     @Published var notice:String?
     @Published private(set) var capabilities = DialogueCapabilities.localMaximum
     @Published private(set) var contextNotice:String?
@@ -15,6 +21,11 @@ import SwiftUI
     @Published var showAppUpdate=false
     @Published private(set) var configured=false
     @Published private(set) var connectionHint:String?
+    @Published private(set) var connectionMode=AppConnectionMode(rawValue:UserDefaults.standard.string(forKey:"XT.connectionMode") ?? "") ?? .mcp
+    @Published private(set) var directSelection:DirectAPISelection?
+    private var connectionRevision=0
+    var serviceLabel:String{connectionMode == .direct ? (directSelection?.label ?? "API 直连 · 尚未配置") : "MCP 服务"}
+    var allowsAttachments:Bool{connectionMode == .mcp || !capabilities.mediaMimeTypes.isEmpty}
     @Published var autoRead=UserDefaults.standard.bool(forKey:"autoRead"){didSet{UserDefaults.standard.set(autoRead,forKey:"autoRead")}}
     let reader=Reader()
     let dictation=Dictation()
@@ -22,8 +33,31 @@ import SwiftUI
     private var activeTurnID:UUID?
     private var historyMutationGeneration=0
     private var attachmentGeneration=UUID()
-    private let store=HistoryStore.shared
+    private let worker=DialogueRequestWorker.shared
+    private let store:HistoryStore = {
+        #if DEBUG
+        if ProcessInfo.processInfo.environment["SOLAR_UI_TEST_CHAT_PERF"]=="1" {
+            return HistoryStore(directory:FileManager.default.temporaryDirectory.appendingPathComponent("XT-perf-"+UUID().uuidString))
+        }
+        #endif
+        return HistoryStore.shared
+    }()
     var current:Dialogue?{sessions.first(where:{$0.id==selected})}
+    var presentedDialogue:Dialogue?{
+        let durable=current
+        let recoverable=unsavedCurrentReply?.overlay(durable,selected:selected) ?? durable
+        return sendPresentation?.overlay(recoverable,selected:selected) ?? recoverable
+    }
+    var pendingTurnID:UUID?{activeTurnID}
+    var timelineRevision:Int{historyRevision+presentationRevision}
+    var draftHasQuestion:Bool{draft.contains(where:{!$0.isWhitespace})}
+    private var isPerformanceFixture:Bool{
+        #if DEBUG
+        return ProcessInfo.processInfo.environment["SOLAR_UI_TEST_CHAT_PERF"]=="1"
+        #else
+        return false
+        #endif
+    }
     // Snapshots from HistoryStore are already durably ordered. Avoid a deep
     // equality traversal of every historical turn on the UI thread.
     private func applySnapshot(_ value:[Dialogue]){sessions=value;historyRevision+=1}
@@ -49,16 +83,51 @@ import SwiftUI
             let value=try await store.list()
             if generation==historyMutationGeneration && !sending{applySnapshot(value)}
         }catch{if generation==historyMutationGeneration && !sending{notice=error.localizedDescription}}
+        if isPerformanceFixture{configured=true;capabilities = .localMaximum;connectionHint=nil;return}
+        await refreshConnection()
+    }
+    func refreshConnection()async{
+        let revision=connectionRevision
+        let mode=connectionMode
         do{
-            let credential=try Credentials.load()
+            if mode == .direct {
+                let selection=try await worker.directSelection()
+                guard !sending,revision==connectionRevision else{return}
+                directSelection=selection
+                configured=selection != nil
+                capabilities=selection?.capabilities ?? .localMaximum
+                connectionHint=configured ? nil:"尚未配置 API · 点击设置"
+                return
+            }
+            let credential=try await worker.loadCredential()
+            guard !sending,revision==connectionRevision else{return}
+            directSelection=nil
             configured=credential != nil;connectionHint=configured ? nil:"尚未连接 · 点击设置"
-            if let credential,!sending, let negotiated=try? await DialogueClient(credential:credential).fetchCapabilities(),
-                !sending, let currentCredential=try? Credentials.load(),
-                currentCredential.endpoint==credential.endpoint,currentCredential.token==credential.token {
+            if let credential,let negotiated=try? await DialogueClient(credential:credential).fetchCapabilities(),
+                !sending,revision==connectionRevision,let currentCredential=try? await worker.loadCredential(),
+                !sending,revision==connectionRevision,currentCredential.endpoint==credential.endpoint,currentCredential.token==credential.token {
                 capabilities=negotiated
             }
         }
-        catch{configured=false;connectionHint="本机安全连接暂不可读 · 点击设置"}
+        catch{if !sending,revision==connectionRevision{configured=false;directSelection=nil;connectionHint="本机安全连接暂不可读 · 点击设置"}}
+    }
+    func useConnection(_ mode:AppConnectionMode)async{
+        guard !sending else{return}
+        connectionRevision+=1
+        // Deliberate connection/profile changes must not silently carry an
+        // existing conversation into a different service. Keep unsent text,
+        // remove the old attachment, and start a fresh session when in chat.
+        reader.stop();dictation.stop();clearAttachment();contextNotice=nil
+        if selected != nil{selected=UUID()}
+        configured=false;directSelection=nil;capabilities = .localMaximum
+        connectionMode=mode
+        UserDefaults.standard.set(mode.rawValue,forKey:"XT.connectionMode")
+        await refreshConnection()
+    }
+    func directSelectionRemoved()async {
+        guard !sending,connectionMode == .direct else{return}
+        connectionRevision+=1
+        await refreshConnection()
     }
     func openSpeechSettings(){guard !sending else{return};dictation.stop();reader.stop();showSpeechSettings=true}
     func newChat(){guard !sending else{return};reader.stop();dictation.stop();selected=UUID();draft="";clearAttachment();notice=nil;contextNotice=nil}
@@ -67,95 +136,152 @@ import SwiftUI
     func beginAttachmentSelection()->UUID{attachmentGeneration=UUID();return attachmentGeneration}
     func clearAttachment(){attachment=nil;attachmentGeneration=UUID()}
     func attach(_ result:Result<Attachment,Error>,ticket:UUID){guard ticket==attachmentGeneration,selected != nil,!sending else{return};switch result{case .success(let item):attachment=item;case .failure(let error):notice=error.localizedDescription}}
+    private func prepareSend(original:String,prior:[Turn],item:Attachment?,consent:Bool,mode:AppConnectionMode,profileID:UUID?)async throws->DialogueRequestWorker.Prepared{
+        #if DEBUG
+        if isPerformanceFixture{
+            // Isolated scratch history and transport for XCUITest only. No
+            // credential is read from Keychain or transmitted to any server.
+            return try await worker.prepare(original:original,previous:prior,attachment:item,consent:consent,
+                loadCredential:{try DialogueCredential(endpoint:"https://example.invalid/api/dialogue",token:String(repeating:"a",count:64))},
+                transport:{request in
+                    let body=try JSONSerialization.jsonObject(with:request.httpBody ?? Data()) as? [String:Any]
+                    let status=(body?["mode"] as? String)=="status"
+                    try await Task.sleep(nanoseconds:status ? 8_000_000_000 : 300_000_000)
+                    let reply=DialogueReply(ok:true,reply:status ? "" : "合成响应 · 已收到完整回答",model:status ? nil : "模拟模型",provider:nil,
+                        capabilities:status ? .localMaximum:nil)
+                    return (try JSONEncoder().encode(reply),HTTPURLResponse(url:request.url!,statusCode:200,httpVersion:nil,headerFields:nil)!)
+                })
+        }
+        #endif
+        if mode == .direct {
+            return try await worker.prepareDirect(original:original,previous:prior,attachment:item,consent:consent,profileID:profileID)
+        }
+        return try await worker.prepare(original:original,previous:prior,attachment:item,consent:consent)
+    }
     func send(consentFor:UUID?=nil){
-        guard !sending,(!draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || attachment != nil),let sessionID=selected else{return}
+        let hasQuestion=draftHasQuestion
+        guard !sending,(hasQuestion || attachment != nil),let sessionID=selected else{return}
+        guard unsavedReplies[sessionID]==nil else{notice="本轮已收到回答但尚未保存。请先重试保存或复制回答；不会重新调用模型。";return}
         guard configured else{showConnection=true;return}
         guard attachment==nil || attachment?.id==consentFor else{notice=DialogueError.consentRequired.localizedDescription;return}
-        let originalDraft=draft, item=attachment,turnID=UUID(),prior=current?.turns ?? []
-        let question=draft.trimmingCharacters(in:.whitespacesAndNewlines)
-        let original=question.isEmpty ? "请分析附件。" : question
-        do{
-            guard let credential=try Credentials.load() else{throw DialogueError.notConfigured}
-            let client=DialogueClient(credential:credential),consent=item != nil && item?.id==consentFor
-            sending=true;activeTurnID=turnID;historyMutationGeneration+=1;notice=nil;contextNotice=nil;dictation.stop();reader.stop()
-            draft="";clearAttachment()
-            task=Task{[weak self] in
-                guard let self else{return}
-                var begun=false,dispatched=false,validatedReply=false
-                do{
-                    let negotiated=try await client.fetchCapabilities()
-                    capabilities=negotiated
-                    let context=try PromptContext.prepare(original,previous:prior,capabilities:negotiated)
-                    let prepared=try client.request(prompt:context.prompt,attachment:item,consent:consent,capabilities:negotiated)
-                    contextNotice=context.omittedTurns>0 ? "服务器接入容量有限，本轮未发送 \(context.omittedTurns) 条较早对话；本地记录仍保留。" : nil
-                    try Task.checkCancellation()
-                    let before=try await store.begin(sessionID:sessionID,turnID:turnID,prompt:original,attachmentKind:item?.mimeType)
-                    begun=true
-                    if activeTurnID==turnID{applySnapshot(before)}
-                    try Task.checkCancellation()
-                    dispatched=true
-                    let reply=try await client.execute(request:prepared)
-                    // A validated reply is known, even if stop is tapped at
-                    // this moment. Persist it rather than discard or replay it.
-                    validatedReply=true
-                    let after=try await store.complete(sessionID:sessionID,turnID:turnID,reply:reply)
+        let originalDraft=draft,item=attachment,turnID=UUID(),prior=current?.turns ?? [],now=Date()
+        let consent=item != nil && item?.id==consentFor
+        let mode=connectionMode,profileID=directSelection?.id
+        // Acknowledge immediately, without awaiting Keychain, status, encoding
+        // or disk. This overlay is not part of persisted history.
+        activeTurnID=turnID;historyMutationGeneration+=1;notice=nil;contextNotice=nil
+        sendPresentation = .preparing(sessionID:sessionID,turnID:turnID,
+            prompt:hasQuestion ? originalDraft : "请分析附件。",attachmentKind:item?.mimeType,now:now)
+        sending=true;draft="";clearAttachment();dictation.stop();reader.stop()
+        task=Task{[weak self] in
+            guard let self else{return}
+            var begun=false,dispatched=false,validatedReply=false
+            do{
+                let prepared=try await prepareSend(original:originalDraft,prior:prior,item:item,consent:consent,mode:mode,profileID:profileID)
+                capabilities=prepared.capabilities
+                contextNotice=prepared.omittedTurns>0 ? "服务器接入容量有限，本轮未发送 \(prepared.omittedTurns) 条较早对话；本地记录仍保留。" : nil
+                try Task.checkCancellation()
+                // Durably record the pending turn before any inference call.
+                let before=try await store.begin(sessionID:sessionID,turnID:turnID,prompt:prepared.original,attachmentKind:item?.mimeType,now:now)
+                begun=true
+                if activeTurnID==turnID{applySnapshot(before);sendPresentation=nil}
+                try Task.checkCancellation()
+                dispatched=true
+                let reply=try await worker.execute(prepared)
+                // A validated reply is known, even if stop is tapped at
+                // this moment. Show it while the atomic write is underway,
+                // and persist rather than discard or replay it.
+                validatedReply=true
+                if activeTurnID==turnID{
+                    sendPresentation=DialogueSendPresentation.preparing(sessionID:sessionID,turnID:turnID,
+                        prompt:prepared.original,attachmentKind:item?.mimeType,now:now).saving(reply)
+                }
+                let after=try await store.complete(sessionID:sessionID,turnID:turnID,reply:reply)
+                if activeTurnID==turnID{
+                    applySnapshot(after);sendPresentation=nil
+                    if !Task.isCancelled,selected==sessionID,autoRead,!isPerformanceFixture,
+                       let turn=current?.turns.first(where:{$0.id==turnID}){reader.read(turn)}
+                }
+            }catch{
+                let cancelled=error is CancellationError || Task.isCancelled
+                let state=SendOutcome.failure(dispatched:dispatched,cancelled:cancelled,error:error)
+                if !begun{
                     if activeTurnID==turnID{
-                        applySnapshot(after)
-                        if !Task.isCancelled,selected==sessionID,autoRead,
-                           let turn=current?.turns.first(where:{$0.id==turnID}){reader.read(turn)}
+                        // Nothing was sent. Remove the transient overlay and
+                        // restore the input so only an explicit resend is possible.
+                        sendPresentation=nil;if draft.isEmpty && attachment==nil{draft=originalDraft;attachment=item}
+                        if !cancelled,let issue=error as? DialogueError,[.notConfigured,.credentialUnavailable].contains(issue){
+                            showConnection=true
+                        }else{
+                            notice=cancelled ? "发送前已取消。":((error as? DirectAPIError)?.localizedDescription ?? (error as? DialogueError)?.localizedDescription ?? "未能确认服务器接入能力或安全保存本机记录。")+" 未发送模型请求。"
+                        }
                     }
-                }catch{
-                    let cancelled=error is CancellationError || Task.isCancelled
-                    let state=SendOutcome.failure(dispatched:dispatched,cancelled:cancelled,error:error)
-                    if !begun{
+                }else if validatedReply{
+                    if activeTurnID==turnID,let visible=sendPresentation{
+                        unsavedReplies[sessionID]=visible
+                        notice="已收到回答，但本机未能安全保存。回答会保留在当前运行中；请复制或重试保存，不会再次调用模型。"
+                    }
+                }else{
+                    do{
+                        let value=try await store.fail(sessionID:sessionID,turnID:turnID,status:state)
                         if activeTurnID==turnID{
-                            // The pending write did not succeed, so nothing
-                            // was sent. Restore input for an explicit resend.
-                            draft=originalDraft;attachment=item
-                            notice=cancelled ? "发送前已取消。":((error as? DialogueError)?.localizedDescription ?? "未能确认服务器接入能力或安全保存本机记录。")+" 未发送模型请求。"
-                        }
-                    }else{
-                        do{
-                            let value=try await store.fail(sessionID:sessionID,turnID:turnID,status:state)
-                            if activeTurnID==turnID{
-                                applySnapshot(value)
-                                if validatedReply{
-                                    notice="已收到回答，但本机未能安全保存；未自动重试。"
-                                }else if state == .unknown{
-                                    notice=(error as? DialogueError) == .responseTooLarge ? DialogueError.responseTooLarge.localizedDescription : "请求结果未知，可能已产生费用；未自动重试。"
-                                }else if state == .cancelledBeforeSend{
-                                    notice="发送前已取消。"
-                                }else{
-                                    notice=(error as? DialogueError)?.localizedDescription ?? "请求未完成。未自动重试。"
-                                }
+                            applySnapshot(value);sendPresentation=nil
+                            if state == .unknown{
+                                notice=(error as? DialogueError) == .responseTooLarge ? DialogueError.responseTooLarge.localizedDescription : "请求结果未知，可能已产生费用；未自动重试。"
+                            }else if state == .cancelledBeforeSend{
+                                notice="发送前已取消。"
+                            }else{
+                                notice=mode == .direct && (error as? DialogueError) == .authentication ? "供应商拒绝此 API Key。请检查该供应商的本机配置；未自动重试。":((error as? DialogueError)?.localizedDescription ?? "请求未完成。未自动重试。")
                             }
-                        }catch{
-                            // Previous durable pending turn remains readable as
-                            // unknown on next launch. Never pretend it was saved.
-                            if activeTurnID==turnID{notice="本机未能安全保存请求最终状态，可能已有费用；未自动重试。"}
                         }
+                    }catch{
+                        // Previous durable pending turn remains readable as
+                        // unknown on next launch. Never pretend it was saved.
+                        if activeTurnID==turnID{sendPresentation=nil;notice="本机未能安全保存请求最终状态，可能已有费用；未自动重试。"}
                     }
                 }
-                if activeTurnID==turnID{historyMutationGeneration+=1;sending=false;task=nil;activeTurnID=nil}
             }
-        }catch{
-            if let error=error as? DialogueError,[.notConfigured,.credentialUnavailable].contains(error){showConnection=true}
-            else{notice=error.localizedDescription}
+            if activeTurnID==turnID{sendPresentation=nil;historyMutationGeneration+=1;activeTurnID=nil;sending=false;task=nil}
         }
     }
     func stop(){task?.cancel()}
+    func retrySaveCurrentReply()async{
+        guard !sending,let sessionID=selected,let presentation=unsavedReplies[sessionID],let text=presentation.turn.reply else{return}
+        sending=true;historyMutationGeneration+=1
+        defer{sending=false;historyMutationGeneration+=1}
+        let t=presentation.turn
+        let reply=DialogueReply(ok:true,reply:text,model:t.model,provider:t.provider,
+            transportTruncated:t.transportTruncated,truncated:t.truncated)
+        do{
+            let saved=try await store.complete(sessionID:sessionID,turnID:t.id,reply:reply)
+            applySnapshot(saved);unsavedReplies.removeValue(forKey:sessionID)
+        }catch{notice="仍无法安全保存。请先复制回答，未重新调用模型。"}
+    }
     func delete(_ id:UUID)async{
         guard !sending else{return}
         historyMutationGeneration+=1
         defer{historyMutationGeneration+=1}
-        do{let value=try await store.delete(id);if selected==id{home()};applySnapshot(value)}
+        do{let value=try await store.delete(id);unsavedReplies.removeValue(forKey:id);if selected==id{home()};applySnapshot(value)}
         catch{notice=error.localizedDescription}
     }
     func clear()async{
         guard !sending else{return}
         historyMutationGeneration+=1
         defer{historyMutationGeneration+=1}
-        do{let value=try await store.clear();home();applySnapshot(value)}catch{notice=error.localizedDescription}
+        do{let value=try await store.clear();unsavedReplies.removeAll();home();applySnapshot(value)}catch{notice=error.localizedDescription}
     }
-    func unlink(){guard !sending else{return};do{try Credentials.clear();configured=false;capabilities = .localMaximum;connectionHint="尚未连接 · 点击设置";notice="已移除本机 APP 连接，历史对话仍保留。"}catch{notice=error.localizedDescription}}
+    func unlink(){guard !sending else{return}
+        if connectionMode == .direct {
+            // Disable send synchronously, preventing an old-profile dispatch
+            // while Keychain removal is awaiting the worker.
+            connectionRevision+=1;configured=false;directSelection=nil
+            capabilities = .localMaximum;connectionHint="尚未配置 API · 点击设置"
+            Task {
+                do{try await worker.removeDirectSelection();await directSelectionRemoved();notice="已移除本机选中的 API 连接，其他配置与历史仍保留。"}
+                catch{await refreshConnection();notice=error.localizedDescription}
+            }
+            return
+        }
+        do{try Credentials.clear();configured=false;capabilities = .localMaximum;connectionHint="尚未连接 · 点击设置";notice="已移除本机 APP 连接，历史对话仍保留。"}catch{notice=error.localizedDescription}
+    }
 }

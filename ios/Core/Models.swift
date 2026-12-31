@@ -22,7 +22,7 @@ struct Dialogue: Codable, Identifiable, Equatable, Sendable {
     let createdAt: Date
     var updatedAt: Date
     var turns: [Turn]
-    var title: String { String((turns.first?.prompt ?? "新对话").replacingOccurrences(of:"\n",with:" ").prefix(35)) }
+    var title: String { String(String((turns.first?.prompt ?? "新对话").prefix(35)).replacingOccurrences(of:"\n",with:" ").prefix(35)) }
     var summary: String {
         guard let last=turns.last(where:{$0.reply != nil}),let reply=last.reply else{return turns.last?.prompt ?? ""}
         return (last.isIncomplete ? "［不完整回答］" : "")+reply
@@ -137,10 +137,14 @@ enum PromptContext {
         guard leftChars>0,leftBytes>0 else{return Selection(prompt:question,omittedTurns:eligible.count)}
         var pairs:[String]=[]
         for turn in eligible.reversed(){
-            let row="用户："+turn.prompt+(turn.isIncomplete ? "\n助手（此前回答不完整，仅供参考）：" : "\n助手：")+(turn.reply ?? "")+"\n"
-            let chars=row.utf16.count,bytes=row.utf8.count
+            try Task.checkCancellation()
+            let assistant=turn.isIncomplete ? "\n助手（此前回答不完整，仅供参考）：" : "\n助手："
+            let answer=turn.reply ?? ""
+            // Check the measured parts before allocating a possibly huge row.
+            let parts=["用户：",turn.prompt,assistant,answer,"\n"]
+            let chars=parts.reduce(0){$0+$1.utf16.count},bytes=parts.reduce(0){$0+$1.utf8.count}
             guard chars<=leftChars,bytes<=leftBytes else{break}
-            pairs.append(row);leftChars-=chars;leftBytes-=bytes
+            pairs.append(parts.joined());leftChars-=chars;leftBytes-=bytes
         }
         guard !pairs.isEmpty else{return Selection(prompt:question,omittedTurns:eligible.count)}
         return Selection(prompt:start+pairs.reversed().joined()+end+question,omittedTurns:eligible.count-pairs.count)
