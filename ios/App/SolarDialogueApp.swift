@@ -29,6 +29,48 @@ import AVFoundation
             task:{AnyView(XTConnectedTaskView(model:model))})
     }
 }
+/// The approved XT “Luminous precision” palette. All color decisions are
+/// appearance-dependent, while primary/secondary text remains system-adaptive.
+enum XTVisual {
+    static func canvas(_ scheme:ColorScheme)->Color {
+        scheme == .dark ? Color(red:0.035,green:0.038,blue:0.047):Color(red:0.965,green:0.966,blue:0.978)
+    }
+    static func surface(_ scheme:ColorScheme)->Color {
+        scheme == .dark ? Color(red:0.095,green:0.097,blue:0.115):Color(red:0.991,green:0.991,blue:0.997)
+    }
+    static func raised(_ scheme:ColorScheme)->Color {
+        scheme == .dark ? Color(red:0.145,green:0.149,blue:0.174):Color(red:0.925,green:0.928,blue:0.955)
+    }
+    static func border(_ scheme:ColorScheme)->Color {
+        Color.primary.opacity(scheme == .dark ? 0.13:0.10)
+    }
+    static func accent(_ scheme:ColorScheme)->Color {
+        scheme == .dark ? Color(red:0.71,green:0.70,blue:1):Color(red:0.30,green:0.26,blue:0.73)
+    }
+    static func selected(_ scheme:ColorScheme)->Color {
+        accent(scheme).opacity(scheme == .dark ? 0.19:0.12)
+    }
+    static func userBubble(_ scheme:ColorScheme)->Color {
+        scheme == .dark ? Color(red:0.235,green:0.214,blue:0.385):Color(red:0.86,green:0.85,blue:0.985)
+    }
+}
+
+/// A single quiet, fixed light trace, not an animation or a hit target.
+/// Reserved for the real connection/status card and tool cards.
+struct XTLightTrace:View {
+    @Environment(\.colorScheme) private var scheme
+    var body:some View {
+        GeometryReader{geometry in
+            Path{path in
+                let w=geometry.size.width,h=geometry.size.height
+                path.move(to:CGPoint(x:w*0.50,y:h))
+                path.addQuadCurve(to:CGPoint(x:w,y:h*0.12),control:CGPoint(x:w*0.85,y:h*0.69))
+            }
+            .stroke(LinearGradient(colors:[.clear,XTVisual.accent(scheme).opacity(0.7),Color.cyan.opacity(0.55),.clear],startPoint:.bottomLeading,endPoint:.topTrailing),style:StrokeStyle(lineWidth:1.1,lineCap:.round))
+        }.allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
 private extension View {
     @ViewBuilder func solarSurface<S:Shape>(_ shape:S)->some View {
         if #available(iOS 26.0, *) {self.glassEffect(.clear.interactive(),in:shape)
@@ -40,25 +82,24 @@ private extension View {
 private struct RoundButton:View{
     let icon:String,label:String
     var disabled=false
+    var emphasized=false
     let action:()->Void
+    @Environment(\.colorScheme) private var scheme
     var body:some View{
         Button(action:action){
-            Image(systemName:icon).font(.system(size:21,weight:.medium)).frame(width:56,height:56)
-                .solarSurface(Circle())
+            Image(systemName:icon).font(.system(size:19,weight:.medium)).frame(width:48,height:48)
+                .foregroundStyle(emphasized ? (scheme == .dark ? Color.black:Color.white):Color.primary)
+                .background(emphasized ? XTVisual.accent(scheme):XTVisual.raised(scheme),in:Circle())
+                .overlay(Circle().strokeBorder(XTVisual.border(scheme),lineWidth:0.7))
+                .contentShape(Circle())
         }.buttonStyle(.plain).disabled(disabled).accessibilityLabel(label)
     }
 }
 private struct SolarBackdrop:View{
     @Environment(\.colorScheme) private var scheme
     var body:some View{
-        LinearGradient(colors:scheme == .dark
-            ? [Color(red:0.07,green:0.09,blue:0.14),Color(red:0.035,green:0.047,blue:0.073),Color(red:0.025,green:0.03,blue:0.05)]
-            : [Color(red:0.955,green:0.955,blue:0.992),Color(red:0.987,green:0.983,blue:0.993),Color(red:0.964,green:0.972,blue:0.985)],
-            startPoint:.topLeading,endPoint:.bottomTrailing)
-        .overlay(alignment:.topTrailing){
-            RadialGradient(colors:[(scheme == .dark ? Color.indigo:Color.purple).opacity(scheme == .dark ? 0.065:0.035),.clear],center:.topTrailing,startRadius:0,endRadius:280)
-        }
-        .ignoresSafeArea()
+        LinearGradient(colors:[XTVisual.canvas(scheme),scheme == .dark ? Color(red:0.016,green:0.018,blue:0.022):Color(red:0.988,green:0.988,blue:0.997)],startPoint:.topLeading,endPoint:.bottomTrailing)
+            .ignoresSafeArea()
     }
 }
 struct SolarMark:View{
@@ -249,25 +290,15 @@ struct ChatView:View{
     @State private var consentID:UUID?
     @State private var showDelete=false
     @FocusState private var focus:Bool
+    @Environment(\.colorScheme) private var scheme
     var body:some View{
         let presented=model.presentedDialogue
         VStack(spacing:0){
-            header(title:presented?.title)
-            HStack(spacing:10){
-                Button{focus=false;model.showConnection=true}label:{
-                    Label(model.serviceLabel,systemImage:"point.3.connected.trianglepath.dotted").font(.caption).lineLimit(1)
-                }.buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel(model.serviceLabel).accessibilityIdentifier("solar.chat.connection")
-                if model.connectionMode == .direct {
-                    Button{focus=false;model.showDirectModelSwitch=true}label:{
-                        Label("切换模型",systemImage:"chevron.up.chevron.down").font(.caption.weight(.semibold)).fixedSize()
-                    }.accessibilityIdentifier("solar.direct.quickSwitch")
-                }
-                if let onTask{
-                    Button{focus=false;onTask()}label:{
-                        Label("执行任务",systemImage:"list.bullet.clipboard").font(.caption.weight(.semibold)).fixedSize()
-                    }.accessibilityIdentifier("xt.chat.task")
-                }
-            }.padding(.horizontal,20).padding(.bottom,4).disabled(model.sending)
+            header
+            if let onTask{
+                Button{focus=false;onTask()}label:{Label("执行任务",systemImage:"list.bullet.clipboard").font(.caption.weight(.semibold))}
+                    .accessibilityIdentifier("xt.chat.task").disabled(model.sending)
+            }
             if let dialogue=presented,!dialogue.turns.isEmpty{
                 ChatTimeline(dialogue:dialogue,revision:model.timelineRevision,pendingID:model.pendingTurnID,
                     preparingID:model.sendPresentation?.stage == .preparing ? model.sendPresentation?.turn.id:nil,
@@ -395,24 +426,43 @@ struct ChatView:View{
             Task{await dictation.begin{model.draft=prefix.isEmpty ? $0 : prefix+" "+$0}}
         }
     }
-    private func header(title:String?)->some View{
-        HStack{
-            RoundButton(icon:onSidebar == nil ? "chevron.left":"sidebar.left",label:onSidebar == nil ? "返回对话":"打开侧栏",disabled:model.sending){
+    private var header:some View{
+        HStack(spacing:7){
+            Button{
                 focus=false
                 if let onSidebar{onSidebar()}else if let onBack{onBack()}else{model.home()}
-            }.accessibilityIdentifier(onSidebar == nil ? "xt.chat.back":"xt.sidebar.open")
-            if let title{
-                Text(title).font(.headline).lineLimit(1).truncationMode(.tail).frame(maxWidth:.infinity)
-            }else{Spacer(minLength:0)}
+            }label:{
+                Image(systemName:onSidebar == nil ? "chevron.left":"line.3.horizontal")
+                    .font(.system(size:19,weight:.medium)).frame(width:44,height:44).contentShape(Rectangle())
+            }.buttonStyle(.plain).disabled(model.sending)
+                .accessibilityLabel(onSidebar == nil ? "返回对话":"打开侧栏")
+                .accessibilityIdentifier(onSidebar == nil ? "xt.chat.back":"xt.sidebar.open")
+            HStack(spacing:0){
+                Button{focus=false;model.showConnection=true}label:{
+                    HStack(spacing:5){
+                        Circle().fill(model.configured ? Color.green:Color.secondary).frame(width:6,height:6).accessibilityHidden(true)
+                        Text(model.serviceLabel).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
+                        if model.connectionMode != .direct {Image(systemName:"chevron.down").font(.caption2)}
+                    }.padding(.horizontal,10).frame(minHeight:44).contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityLabel(model.serviceLabel).accessibilityIdentifier("solar.chat.connection")
+                if model.connectionMode == .direct{
+                    Button{focus=false;model.showDirectModelSwitch=true}label:{
+                        Image(systemName:"chevron.up.chevron.down").font(.caption.weight(.semibold)).frame(width:44,height:44).contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityLabel("切换模型").accessibilityIdentifier("solar.direct.quickSwitch")
+                }
+            }.frame(maxWidth:254).background(XTVisual.raised(scheme),in:Capsule())
+                .overlay(Capsule().strokeBorder(XTVisual.border(scheme),lineWidth:0.65))
+                .frame(maxWidth:.infinity)
+                .disabled(model.sending)
             if model.current != nil{
                 Menu{
                     Toggle("自动朗读",isOn:$model.autoRead)
                     Button("朗读声音",systemImage:"waveform"){model.openSpeechSettings()}.accessibilityIdentifier("solar.voice.settings")
                     Button("删除会话",systemImage:"trash",role:.destructive){showDelete=true}
-                }label:{Image(systemName:"ellipsis").font(.system(size:20,weight:.semibold)).frame(width:56,height:56).solarSurface(Circle())}
+                }label:{Image(systemName:"ellipsis").font(.system(size:19,weight:.semibold)).frame(width:44,height:44).contentShape(Rectangle())}
                 .disabled(model.sending).accessibilityLabel("会话选项")
-            }else{Color.clear.frame(width:56,height:56)}
-        }.padding(.horizontal,18).padding(.vertical,9).overlay(alignment:.bottom){if model.current != nil{Divider()}}
+            }else{Color.clear.frame(width:44,height:44).accessibilityHidden(true)}
+        }.padding(.horizontal,16).padding(.vertical,6)
     }
     private func attachmentChip(_ a:Attachment)->some View{
         HStack{
@@ -429,14 +479,17 @@ struct ChatView:View{
                 }.accessibilityIdentifier("solar.attachment.camera.menu")
                 Button("照片",systemImage:"photo"){if beginMediaSelection(){showPhotos=true}}.accessibilityIdentifier("solar.attachment.photo.menu")
                 Button("文件",systemImage:"doc"){if beginMediaSelection(){showFiles=true}}.accessibilityIdentifier("solar.attachment.file.menu")
-            }label:{Image(systemName:"plus").font(.system(size:22,weight:.medium)).frame(width:56,height:56).solarSurface(Circle())}
+            }label:{Image(systemName:"plus").font(.system(size:20,weight:.medium)).frame(width:48,height:48)
+                .background(XTVisual.raised(scheme),in:Circle()).overlay(Circle().strokeBorder(XTVisual.border(scheme),lineWidth:0.7))}
             .disabled(model.sending || !model.allowsAttachments).accessibilityLabel("添加附件")
             TextField("问问星语",text:$model.draft,axis:.vertical)
-                .lineLimit(1...5).padding(.horizontal,17).padding(.vertical,13)
-                .solarSurface(RoundedRectangle(cornerRadius:25)).focused($focus).disabled(model.sending).accessibilityIdentifier("solar.chat.input")
-            if model.sending{RoundButton(icon:"stop.fill",label:"停止等待"){model.stop()}}
+                .lineLimit(1...5).padding(.horizontal,15).padding(.vertical,12).frame(minHeight:48)
+                .background(XTVisual.surface(scheme),in:RoundedRectangle(cornerRadius:24))
+                .overlay(RoundedRectangle(cornerRadius:24).strokeBorder(XTVisual.border(scheme),lineWidth:0.8))
+                .focused($focus).disabled(model.sending).accessibilityIdentifier("solar.chat.input")
+            if model.sending{RoundButton(icon:"stop.fill",label:"停止等待",emphasized:true){model.stop()}}
             else if (model.draftHasQuestion || model.attachment != nil) && !dictation.recording{
-                RoundButton(icon:"arrow.up",label:"发送"){
+                RoundButton(icon:"arrow.up",label:"发送",emphasized:true){
                     if !model.configured{focus=false;model.showConnection=true}
                     else if let a=model.attachment{consentID=a.id;showMediaConsent=true}else{focus=false;model.send()}
                 }
@@ -445,6 +498,6 @@ struct ChatView:View{
                     toggleDictation()
                 }
             }
-        }.padding(.horizontal,20).padding(.vertical,10)
+        }.padding(.horizontal,16).padding(.vertical,8)
     }
 }

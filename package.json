@@ -15,7 +15,7 @@
     "build:worker": "npm run build && wrangler deploy --dry-run --outdir .worker-build",
     "deploy:worker": "npm run build && wrangler d1 migrations apply solar-mcp-monitor --remote && wrangler deploy",
     "smoke:live": "node test/smoke-live.mjs",
-    "test:worker": "npm run build:worker && node test/worker.integration.mjs",
+    "test:worker": "npm run build:worker && node test/worker.integration.mjs && node test/worker.async-image.integration.mjs",
     "deploy": "node scripts/prepare-public-deploy.mjs && npm run build && wrangler d1 migrations apply DB --remote --config wrangler.public.generated.jsonc && wrangler deploy --config wrangler.public.generated.jsonc"
   },
   "dependencies": {

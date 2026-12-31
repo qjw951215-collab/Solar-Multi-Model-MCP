@@ -73,6 +73,7 @@ private struct ChatTurnRow:View,Equatable {
     let saving:Bool
     let reader:Reader
     let dictation:Dictation
+    @Environment(\.colorScheme) private var scheme
     nonisolated static func ==(lhs:Self,rhs:Self)->Bool {
         // Turn UUID identifies immutable prompt; history only transitions a
         // pending turn once (no edit operation). The transient flag changes
@@ -88,7 +89,9 @@ private struct ChatTurnRow:View,Equatable {
                 VStack(alignment:.trailing,spacing:5){
                     if turn.attachmentKind != nil{Label("已选择附件",systemImage:"paperclip").font(.caption).foregroundStyle(.secondary)}
                     Text(turn.prompt).font(.body).textSelection(.enabled).accessibilityIdentifier("solar.chat.prompt")
-                }.padding(.horizontal,16).padding(.vertical,12).background(.thinMaterial,in:RoundedRectangle(cornerRadius:24))
+                }.padding(.horizontal,16).padding(.vertical,12)
+                    .background(XTVisual.userBubble(scheme),in:RoundedRectangle(cornerRadius:19))
+                    .overlay(RoundedRectangle(cornerRadius:19).strokeBorder(XTVisual.border(scheme),lineWidth:0.65))
             }
             if let response=turn.reply{
                 if turn.transportTruncated == true { Label("不完整的旧协议回答",systemImage:"exclamationmark.triangle").font(.caption).foregroundStyle(.orange) }

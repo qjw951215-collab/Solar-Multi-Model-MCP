@@ -142,6 +142,15 @@ final class XTWorkbenchShellUITests:XCTestCase {
             let historyRow=app.buttons["xt.sidebar.chat.00000000-0000-0000-0000-000000000001"]
             XCTAssertTrue(historyRow.waitForExistence(timeout:5))
             capture(app,name:"XT-ChatSidebar-"+style)
+            if style=="light"{
+                let search=app.textFields["xt.sidebar.search"]
+                XCTAssertTrue(search.waitForExistence(timeout:5));search.tap()
+                search.typeText("unmatchedfixture")
+                XCTAssertTrue(app.staticTexts["未找到匹配标题"].waitForExistence(timeout:5))
+                XCTAssertFalse(historyRow.exists)
+                app.buttons["清除搜索"].tap()
+                XCTAssertTrue(historyRow.waitForExistence(timeout:5))
+            }
             newChat.tap()
             XCTAssertTrue(app.staticTexts["今天想聊什么？"].waitForExistence(timeout:5))
             openChatSidebar(app);capture(app,name:"XT-ChatNewSidebar-"+style)
