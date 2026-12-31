@@ -18,7 +18,13 @@ intent=(root/'App/AskXTIntent.swift').read_text()
 assert 'AppIntent' not in '\n'.join(p.read_text() for p in root.joinpath('App').glob('*.swift') if p.name!='AskXTIntent.swift')
 assert 'openAppWhenRun: Bool { false }' in intent and 'IntentModes { .background }' in intent
 assert '.requiresAuthentication' in intent and 'AppShortcutsProvider' in intent
-assert plistlib.loads((root/'App/Info.plist').read_bytes())['CFBundleDisplayName']=='XT'
+info=plistlib.loads((root/'App/Info.plist').read_bytes())
+assert info['CFBundleDisplayName']=='XT'
+assert info['INAlternativeAppNames']==[{'INAlternativeAppName':'JT'}]
+assert 'static func refreshRegistration()' in intent and 'updateAppShortcutParameters()' in intent
+assert 'XTShortcuts.refreshRegistration()' in (root/'App/SolarDialogueApp.swift').read_text()
+assert 'static var title: LocalizedStringResource = "启用 JT"' in intent
+assert 'shortTitle: "启用 JT"' in intent
 for forbidden in ('HistoryStore','AVSpeechSynthesizer','UIApplication','Credentials.save','print('):
  assert forbidden not in intent+(root/'Core/VoiceQuestion.swift').read_text(), forbidden
 for lang in ['zh-Hans','zh-Hant','en']:
