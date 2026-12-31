@@ -34,7 +34,20 @@ final class LaunchTests:XCTestCase {
         XCTAssertTrue(connection.waitForExistence(timeout:5))
         connection.tap()
         XCTAssertTrue(app.navigationBars["连接设置"].waitForExistence(timeout:5))
+        let code=app.secureTextFields["solar.connection.code"]
+        XCTAssertTrue(code.waitForExistence(timeout:5))
+        code.tap()
+        if !app.keyboards.firstMatch.waitForExistence(timeout:3){code.tap()}
+        code.typeText("invalid")
+        let save=app.buttons["solar.connection.save"]
+        if !save.isHittable{app.swipeUp()}
+        save.tap()
+        XCTAssertTrue(app.staticTexts["solar.connection.error"].waitForExistence(timeout:5))
+        let manual=app.switches["solar.connection.manual"]
+        if !manual.isHittable{app.swipeDown()}
+        XCTAssertTrue(manual.waitForExistence(timeout:5));manual.tap()
         let endpoint=app.textFields["solar.connection.endpoint"],token=app.secureTextFields["solar.connection.token"]
+        if !endpoint.isHittable{app.swipeUp()}
         XCTAssertTrue(endpoint.waitForExistence(timeout:5));XCTAssertTrue(token.exists)
         endpoint.tap()
         if !app.keyboards.firstMatch.waitForExistence(timeout:3){endpoint.tap()}
@@ -161,7 +174,8 @@ final class LaunchTests:XCTestCase {
             let connection=app.buttons["solar.connection.open"]
             XCTAssertTrue(connection.waitForExistence(timeout:5));connection.tap()
             XCTAssertTrue(app.navigationBars["连接设置"].waitForExistence(timeout:5))
-            XCTAssertTrue(app.secureTextFields["solar.connection.token"].exists)
+            XCTAssertTrue(app.secureTextFields["solar.connection.code"].exists)
+            XCTAssertTrue(app.switches["solar.connection.manual"].exists)
             capture("Solar-Connection-"+style,app)
             app.buttons["取消"].tap()
             app.buttons["新对话"].tap()

@@ -82,6 +82,51 @@ final class CoreTests:XCTestCase{
             XCTAssertThrowsError(try DialogueCredential(endpoint:"https://example.invalid/api/dialogue",token:invalid))
         }
     }
+    private func connectionCode(_ value:[String:Any])throws->String {
+        let bytes=try JSONSerialization.data(withJSONObject:value,options:[.sortedKeys])
+        return "XT1."+bytes.base64EncodedString().replacingOccurrences(of:"+",with:"-").replacingOccurrences(of:"/",with:"_").replacingOccurrences(of:"=",with:"")
+    }
+    func testConnectionCodeLocalDecodeAndStatusOnlyActivation() async throws {
+        let endpoint="https://example.invalid/api/dialogue"
+        let code=try connectionCode(["endpoint":endpoint,"token":token])
+        let decoded=try XTConnectionCode.decode("  "+code+"\n")
+        XCTAssertEqual(decoded.endpoint.absoluteString,endpoint);XCTAssertEqual(decoded.token,token)
+        let server=MockServer()
+        var authenticated=false,writes=0
+        try await ConnectionSetup.activate(code:code,authenticate:{authenticated=true},transport:{request in
+            XCTAssertTrue(authenticated);return await server.receive(request)
+        },save:{credential in
+            XCTAssertTrue(authenticated);XCTAssertEqual(credential.endpoint.absoluteString,endpoint);XCTAssertEqual(credential.token,self.token);writes+=1
+        })
+        let requests=await server.all()
+        XCTAssertEqual(requests.count,1);XCTAssertEqual(writes,1)
+        XCTAssertEqual(requests.first?.url?.absoluteString,endpoint)
+        XCTAssertEqual(requests.first?.value(forHTTPHeaderField:"Authorization"),"Bearer "+token)
+        let body=try JSONSerialization.jsonObject(with:requests[0].httpBody!) as? [String:String]
+        XCTAssertEqual(body,["mode":"status"])
+    }
+    func testConnectionCodeInvalidBeforeAuthenticationOrTransport() async throws {
+        let server=MockServer()
+        let endpoint="https://example.invalid/api/dialogue"
+        let values:[[String:Any]]=[
+            ["endpoint":"http://example.invalid/api/dialogue","token":token],
+            ["endpoint":"https://example.invalid/mcp","token":token],
+            ["endpoint":endpoint+"?key=x","token":token],
+            ["endpoint":"https://alice@example.invalid/api/dialogue","token":token],
+            ["endpoint":endpoint,"token":"short"],
+            ["endpoint":endpoint,"token":token,"extra":true],
+            ["endpoint":endpoint],
+        ]
+        var invalid=["XT2.invalid","XT1.a","XT1.%%%",String(repeating:"x",count:5000)]
+        invalid += try values.map{try connectionCode($0)}
+        for value in invalid {
+            do {
+                try await ConnectionSetup.activate(code:value,authenticate:{XCTFail("Invalid code must not authenticate")},transport:{request in await server.receive(request)},save:{_ in XCTFail("Invalid code must not save")})
+                XCTFail("Invalid code accepted")
+            } catch {XCTAssertEqual(error as? DialogueError,.invalidConnectionCode)}
+        }
+        let requests=await server.all();XCTAssertTrue(requests.isEmpty)
+    }
     func testInAppSetupNormalizesAndSavesOnlyAfterStatus()async throws{
         let server=MockServer()
         var saved:DialogueCredential?

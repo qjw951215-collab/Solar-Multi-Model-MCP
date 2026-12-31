@@ -86,6 +86,7 @@ struct RootView:View{
             model.dictation.stop();model.reader.stop()
         }
         .sheet(isPresented:$model.showConnection){ConnectionSetupView(model:model)}
+        .sheet(isPresented:$model.showDirectModelSwitch){DirectAPIModelSwitchView(model:model)}
         .sheet(isPresented:$model.showSpeechSettings){VoiceSettingsView(reader:model.reader)}
         .sheet(isPresented:$model.showAppUpdate){AppUpdateView()}
         .alert("XT",isPresented:Binding(get:{model.notice != nil},set:{if !$0{model.notice=nil}})){
@@ -118,10 +119,17 @@ struct HistoryView:View{
     var body:some View{
         VStack(spacing:0){
             header
-            Button{model.showConnection=true}label:{
-                Label(model.serviceLabel,systemImage:"point.3.connected.trianglepath.dotted").font(.caption).lineLimit(1)
-            }.buttonStyle(.plain).foregroundStyle(.secondary).padding(.horizontal,20).padding(.bottom,4)
-              .accessibilityIdentifier("solar.connection.current")
+            HStack(spacing:10){
+                Button{model.showConnection=true}label:{
+                    Label(model.serviceLabel,systemImage:"point.3.connected.trianglepath.dotted").font(.caption).lineLimit(1)
+                }.buttonStyle(.plain).foregroundStyle(.secondary)
+                  .accessibilityIdentifier("solar.connection.current")
+                if model.connectionMode == .direct {
+                    Button{focus=false;model.showDirectModelSwitch=true}label:{
+                        Label("切换模型",systemImage:"chevron.up.chevron.down").font(.caption.weight(.semibold)).fixedSize()
+                    }.accessibilityIdentifier("solar.direct.quickSwitch")
+                }
+            }.padding(.horizontal,20).padding(.bottom,4).disabled(model.sending)
             if searching{
                 HStack{
                     Image(systemName:"magnifyingglass").foregroundStyle(.secondary)
@@ -215,10 +223,16 @@ struct ChatView:View{
         let presented=model.presentedDialogue
         VStack(spacing:0){
             header(title:presented?.title)
-            Button{focus=false;model.showConnection=true}label:{
-                Label(model.serviceLabel,systemImage:"point.3.connected.trianglepath.dotted").font(.caption).lineLimit(1)
-            }.buttonStyle(.plain).foregroundStyle(.secondary).padding(.horizontal,20).padding(.bottom,4)
-              .disabled(model.sending).accessibilityIdentifier("solar.chat.connection")
+            HStack(spacing:10){
+                Button{focus=false;model.showConnection=true}label:{
+                    Label(model.serviceLabel,systemImage:"point.3.connected.trianglepath.dotted").font(.caption).lineLimit(1)
+                }.buttonStyle(.plain).foregroundStyle(.secondary).accessibilityIdentifier("solar.chat.connection")
+                if model.connectionMode == .direct {
+                    Button{focus=false;model.showDirectModelSwitch=true}label:{
+                        Label("切换模型",systemImage:"chevron.up.chevron.down").font(.caption.weight(.semibold)).fixedSize()
+                    }.accessibilityIdentifier("solar.direct.quickSwitch")
+                }
+            }.padding(.horizontal,20).padding(.bottom,4).disabled(model.sending)
             if let dialogue=presented,!dialogue.turns.isEmpty{
                 ChatTimeline(dialogue:dialogue,revision:model.timelineRevision,pendingID:model.pendingTurnID,
                     preparingID:model.sendPresentation?.stage == .preparing ? model.sendPresentation?.turn.id:nil,

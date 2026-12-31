@@ -2,7 +2,7 @@ import AppIntents
 
 struct AskXTIntent: AppIntent {
     static var title: LocalizedStringResource = "问问星语"
-    static var description = IntentDescription("把这个问题发给已连接的 SolarOS 服务，由 Siri 读出回答。")
+    static var description = IntentDescription("把这个问题发给 XT 当前启用的服务，由 Siri 读出回答。")
     static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
     static var openAppWhenRun: Bool { false }
 
@@ -13,7 +13,7 @@ struct AskXTIntent: AppIntent {
     var question: String
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let outcome = await VoiceQuestion.run(question, followUp: { answer in
+        let outcome = await VoiceQuestion.runSelected(question, followUp: { answer in
             // Deliver the answer once, as the prompt for the next turn. Asking for
             // a new value suspends this invocation instead of restarting perform().
             let prompt: IntentDialog = answer.isEmpty ? "你想问什么？" : "\(answer)"
@@ -25,7 +25,7 @@ struct AskXTIntent: AppIntent {
         case .answer(let text):
             dialog = "\(text)"
         case .needsConnection:
-            dialog = "请先在 XT 的连接设置中验证服务。"
+            dialog = "请先在 XT 的连接设置中检查当前连接。"
         case .silent:
             // No synthesized fallback or technical error text from the app.
             dialog = ""

@@ -1,5 +1,5 @@
 "问问星语" = "Ask 星语 a question";
-"把这个问题发给已连接的 SolarOS 服务，由 Siri 读出回答。" = "Send this question to your connected SolarOS service and let Siri read the answer.";
+"把这个问题发给 XT 当前启用的服务，由 Siri 读出回答。" = "Send this question to the service selected in XT and let Siri read the answer.";
 "问题" = "Question";
 "你想问什么？" = "What would you like to ask?";
-"请先在 XT 的连接设置中验证服务。" = "Verify the connection in XT settings first.";
+"请先在 XT 的连接设置中检查当前连接。" = "Check your current connection in XT settings first.";

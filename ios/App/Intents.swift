@@ -7,6 +7,8 @@ struct ConnectionSetupView:View {
     @Environment(\.dismiss) private var dismiss
     @State private var endpoint=""
     @State private var token=""
+    @State private var code=""
+    @State private var manual=false
     @State private var busy=false
     @State private var failure:String?
     var body:some View {
@@ -24,31 +26,49 @@ struct ConnectionSetupView:View {
                             Task{await model.useConnection(.mcp);dismiss()}
                         }.accessibilityIdentifier("solar.connection.mcp")
                     }
-                } footer:{Text("API 直连仅适用于 XT APP，不更改 Siri 原生 MCP 连接。切换时开始新对话，保留未发送文字但移除附件。")}
+                } footer:{Text("两种连接均支持 Siri「问问星语」。MCP 模型由控制台管理；API 模型在本机切换。切换时开始新对话，保留未发送文字但移除附件。")}
                 Section {
+                    SecureField("粘贴 XT 专用连接码",text:$code)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .accessibilityLabel("XT 专用连接码").accessibilityIdentifier("solar.connection.code")
+                        .disabled(manual)
+                    if !manual, let decoded=try? XTConnectionCode.decode(code) {
+                        LabeledContent("连接服务器",value:decoded.endpoint.host ?? "")
+                            .accessibilityIdentifier("solar.connection.codeHost")
+                    }
+                    Toggle("手动填写地址与密钥",isOn:$manual)
+                        .accessibilityIdentifier("solar.connection.manual")
+                        .onChange(of:manual){_,_ in code="";token="";failure=nil}
+                    if manual {
                     TextField("https://YOUR-SERVER/api/dialogue",text:$endpoint)
                         .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                         .accessibilityLabel("服务器地址").accessibilityIdentifier("solar.connection.endpoint")
                     SecureField("64 位 APP 访问密钥",text:$token)
                         .textInputAutocapitalization(.never).autocorrectionDisabled()
                         .accessibilityLabel("APP 访问密钥").accessibilityIdentifier("solar.connection.token")
-                } header:{Text("连接 SolarOS 服务")}
-                  footer:{Text("在本机验证身份后仅检查服务连接，不调用模型。密钥只存于本机钥匙串。连接后可对 Siri 说“问问星语”。追问会携带本次对话内容发送至已连接的服务，可能产生模型费用。说“结束”可停止。")}
+                    }
+                } header:{Text("MCP 连接（控制台选模）")}
+                  footer:{Text("从可信的 MCP 控制台生成连接码，私下复制到这里；连接码等同密钥，勿公开。验证设备身份后仅检查服务状态，不调用模型。原地址及密钥方式仍可用。连接后对 Siri 说“问问星语”，问答可能产生供应商费用；说“结束”可停止。")}
                 Section {
                     if let failure{Text(failure).foregroundStyle(.secondary).accessibilityIdentifier("solar.connection.error")}
                     Button {
-                        let url=endpoint,secret=token
+                        let url=endpoint,secret=token,connectionCode=code,useManual=manual
                         failure=nil;busy=true
                         Task {
                             do {
-                                try await ConnectionSetup.activate(endpoint:url,rawToken:secret,authenticate:{
+                                let authenticate:() async throws -> Void = {
                                     let context=LAContext()
                                     guard context.canEvaluatePolicy(.deviceOwnerAuthentication,error:nil) else{throw DialogueError.deviceAuthentication}
                                     do {
                                         guard try await context.evaluatePolicy(.deviceOwnerAuthentication,localizedReason:"安全保存 XT 连接") else{throw DialogueError.deviceAuthentication}
                                     }catch{throw DialogueError.deviceAuthentication}
-                                },save:{try Credentials.save($0)})
-                                token="";endpoint="";busy=false
+                                }
+                                if useManual {
+                                    try await ConnectionSetup.activate(endpoint:url,rawToken:secret,authenticate:authenticate,save:{try Credentials.save($0)})
+                                } else {
+                                    try await ConnectionSetup.activate(code:connectionCode,authenticate:authenticate,save:{try Credentials.save($0)})
+                                }
+                                code="";token="";endpoint="";busy=false
                                 await model.useConnection(.mcp)
                                 dismiss()
                             } catch {
@@ -60,7 +80,7 @@ struct ConnectionSetupView:View {
                         if busy{ProgressView("正在验证…")}
                         else{Text("验证并保存").font(.body.weight(.semibold)).frame(maxWidth:.infinity)}
                     }
-                    .disabled(busy || endpoint.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || token.isEmpty)
+                    .disabled(busy || (manual ? (endpoint.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || token.isEmpty) : code.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty))
                     .accessibilityIdentifier("solar.connection.save")
                 }
             }
@@ -68,7 +88,7 @@ struct ConnectionSetupView:View {
             .tint(Color.indigo.opacity(0.85))
             .navigationTitle("连接设置")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar{ToolbarItem(placement:.cancellationAction){Button("取消"){token="";endpoint="";dismiss()}.disabled(busy)}}
+            .toolbar{ToolbarItem(placement:.cancellationAction){Button("取消"){code="";token="";endpoint="";dismiss()}.disabled(busy)}}
             .interactiveDismissDisabled(busy)
             .onAppear{if let existing=try? Credentials.load(){endpoint=existing.endpoint.absoluteString}}
         }

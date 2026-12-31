@@ -356,6 +356,34 @@ struct DialogueClient: Sendable {
     }
 }
 
+/// XT1 is a portable *secret*, not a URL to open. Decode locally, validate
+/// its exact HTTPS dialogue endpoint and token, then require explicit device
+/// authentication and the existing read-only status handshake before saving.
+enum XTConnectionCode {
+    static func decode(_ raw: String) throws -> DialogueCredential {
+        let input = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard input.utf8.count <= 4096, input.hasPrefix("XT1.") else {
+            throw DialogueError.invalidConnectionCode
+        }
+        let payload = String(input.dropFirst(4))
+        guard !payload.isEmpty, payload.utf8.allSatisfy({
+            (65...90).contains($0) || (97...122).contains($0) || (48...57).contains($0) || $0 == 45 || $0 == 95
+        }), payload.count % 4 != 1 else { throw DialogueError.invalidConnectionCode }
+        let encoded = payload.replacingOccurrences(of:"-",with:"+").replacingOccurrences(of:"_",with:"/")
+        let padded = encoded + String(repeating:"=",count:(4-encoded.count%4)%4)
+        guard let bytes=Data(base64Encoded:padded),
+              bytes.base64EncodedString().replacingOccurrences(of:"+",with:"-").replacingOccurrences(of:"/",with:"_").replacingOccurrences(of:"=",with:"") == payload,
+              let value=(try? JSONSerialization.jsonObject(with:bytes)) as? [String:Any],
+              Set(value.keys)==Set(["endpoint","token"]),
+              let endpoint=value["endpoint"] as? String,
+              let token=value["token"] as? String,
+              let credential=try? DialogueCredential(endpoint:endpoint,token:token) else {
+            throw DialogueError.invalidConnectionCode
+        }
+        return credential
+    }
+}
+
 enum ConnectionSetup {
     // Accept a pasted Bearer token or whitespace-separated hex; the credential
     // constructor still enforces exactly 64 ASCII hexadecimal bytes.
@@ -363,6 +391,11 @@ enum ConnectionSetup {
         var words=raw.split(whereSeparator:{$0.isWhitespace}).map(String.init)
         if words.first?.lowercased()=="bearer"{words.removeFirst()}
         return words.joined()
+    }
+    static func activate(code:String,authenticate:()async throws->Void,
+                         transport:DialogueClient.Transport?=nil,save:(DialogueCredential)throws->Void)async throws{
+        let credential=try XTConnectionCode.decode(code)
+        try await activate(endpoint:credential.endpoint.absoluteString,rawToken:credential.token,authenticate:authenticate,transport:transport,save:save)
     }
     static func activate(endpoint:String,rawToken:String,authenticate:()async throws->Void,
                          transport:DialogueClient.Transport?=nil,save:(DialogueCredential)throws->Void)async throws{

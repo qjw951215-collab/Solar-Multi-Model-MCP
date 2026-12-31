@@ -189,3 +189,228 @@ extension VoiceQuestionTests {
         XCTAssertNil(cache.read(credential))
     }
 }
+
+extension VoiceQuestionTests {
+    private func directFixture(id: UUID = UUID(), base: String = "https://voice.invalid/v1",
+                               key: String = "fixture-key-direct", model: String = "voice-mock",
+                               wire: DirectAPIProtocol = .openAI, maxTokens: Int? = nil) throws -> DirectAPIProfile {
+        DirectAPIProfile(id:id,name:"Mock voice",
+            credential:try DirectAPICredential(base:base,key:key,model:model,wireProtocol:wire,nativeMaxTokens:maxTokens))
+    }
+
+    private actor DirectVoiceMock {
+        private var requests: [URLRequest] = []
+        private let response: String
+        private let status: Int
+        init(_ response: String = #"{"model":"voice-mock","choices":[{"message":{"content":"**你好**！😊"},"finish_reason":"stop"}]}"#,status: Int = 200) {
+            self.response=response;self.status=status
+        }
+        func call(_ request: URLRequest) -> (Data, HTTPURLResponse) {
+            requests.append(request)
+            return (Data(response.utf8),HTTPURLResponse(url:request.url!,statusCode:status,httpVersion:nil,headerFields:nil)!)
+        }
+        func all() -> [URLRequest] { requests }
+    }
+
+    /// Same entry point used by AskXTIntent, exercising three direct turns,
+    /// fresh invocation context, native selection, and spoken emoji cleanup.
+    func testSelectedDirectVoiceThreeTurnsWithoutMCPOrDiscoveryAndFreshStart() async throws {
+        let profile=try directFixture()
+        let server=DirectVoiceMock()
+        var followed=[String]()
+        var mcpLoads=0
+        let output=await VoiceQuestion.runSelected("我叫小明",loadMode:{.direct},
+            load:{mcpLoads+=1;return nil},loadDirect:{profile},
+            transport:{_ in XCTFail("Direct voice must not call MCP");throw DialogueError.notConfigured},
+            directTransport:{await server.call($0)},followUp:{ answer in
+                followed.append(answer)
+                switch followed.count {case 1:return "我叫什么？";case 2:return "再说一次";default:return "结束。"}
+            })
+        XCTAssertEqual(output,.silent)
+        XCTAssertEqual(mcpLoads,0)
+        XCTAssertEqual(followed,["你好！","你好！","你好！"])
+        let fresh=await VoiceQuestion.runSelected("新问题",loadMode:{.direct},loadDirect:{profile},directTransport:{await server.call($0)})
+        XCTAssertEqual(fresh,.answer("你好！"))
+        let calls=await server.all()
+        XCTAssertEqual(calls.count,4)
+        XCTAssertTrue(calls.allSatisfy{$0.url?.absoluteString=="https://voice.invalid/v1/chat/completions" && $0.httpMethod=="POST"})
+        XCTAssertTrue(calls.allSatisfy{$0.value(forHTTPHeaderField:"Authorization")=="Bearer fixture-key-direct"})
+        XCTAssertTrue(calls.allSatisfy{$0.value(forHTTPHeaderField:DialogueClient.voiceHintHeader)==nil})
+        let payloads=try calls.map{try XCTUnwrap(JSONSerialization.jsonObject(with:XCTUnwrap($0.httpBody)) as? [String:Any])}
+        XCTAssertTrue(payloads.allSatisfy{$0["model"] as? String=="voice-mock" && $0["max_tokens"]==nil && $0["mode"]==nil})
+        let bodies=try payloads.map{try XCTUnwrap($0["messages"] as? [[String:String]])}
+        XCTAssertEqual(bodies[0],[["role":"user","content":"我叫小明"]])
+        XCTAssertEqual(bodies[1].map{$0["role"]},["user","assistant","user"])
+        XCTAssertEqual(bodies[1].map{$0["content"]},["我叫小明","**你好**！😊","我叫什么？"])
+        XCTAssertEqual(bodies[2].map{$0["content"]},["我叫小明","**你好**！😊","我叫什么？","**你好**！😊","再说一次"])
+        XCTAssertEqual(bodies[3],[["role":"user","content":"新问题"]])
+    }
+
+    func testSelectedModeDoesNotReadOtherCredentialsAndMissingDirectNeverFallsBack() async throws {
+        let server=DirectVoiceMock(),mcp=MockServer()
+        var mcpLoads=0,directLoads=0
+        let missing=await VoiceQuestion.runSelected("问题",loadMode:{.direct},load:{mcpLoads+=1;return try fixture()},
+            loadDirect:{directLoads+=1;return nil},transport:{await mcp.receive($0)},directTransport:{await server.call($0)})
+        XCTAssertEqual(missing,.needsConnection)
+        XCTAssertEqual(mcpLoads,0);XCTAssertEqual(directLoads,1)
+        let exit=await VoiceQuestion.runSelected("退出 Siri",loadMode:{.direct},load:{mcpLoads+=1;return nil},
+            loadDirect:{directLoads+=1;return nil},transport:{await mcp.receive($0)},directTransport:{await server.call($0)})
+        XCTAssertEqual(exit,.silent)
+        XCTAssertEqual(directLoads,1)
+        let unknown=await VoiceQuestion.runSelected("问题",loadMode:{nil},load:{mcpLoads+=1;return nil},
+            loadDirect:{directLoads+=1;return nil},transport:{await mcp.receive($0)},directTransport:{await server.call($0)})
+        XCTAssertEqual(unknown,.needsConnection)
+        XCTAssertEqual(mcpLoads,0);XCTAssertEqual(directLoads,1)
+        let calls=await server.all(),mcpCalls=await mcp.all()
+        XCTAssertTrue(calls.isEmpty);XCTAssertTrue(mcpCalls.isEmpty)
+        let result=await VoiceQuestion.runSelected("问题",loadMode:{.mcp},load:fixture,
+            loadDirect:{XCTFail("MCP should not read direct profile");return nil},transport:{await mcp.receive($0)})
+        XCTAssertEqual(result,.answer("合成测试"))
+        let finalMCP=await mcp.all()
+        XCTAssertEqual(finalMCP.count,2)
+    }
+
+    func testSelectedDirectSiriStopsOnModelProviderProfileOrModeChange() async throws {
+        let initial=try directFixture()
+        let variants=[
+            try directFixture(id:initial.id,model:"other-model"),
+            try directFixture(id:initial.id,base:"https://different.invalid/v1"),
+            try directFixture(id:initial.id,key:"fixture-new-key"),
+            try directFixture(id:initial.id,model:"voice-mock",wire:.gemini),
+            try directFixture()
+        ]
+        for next in variants {
+            let server=DirectVoiceMock()
+            var selection=initial
+            let output=await VoiceQuestion.runSelected("第一问",loadMode:{.direct},
+                load:{XCTFail("No MCP fallback");return nil},loadDirect:{selection},
+                directTransport:{await server.call($0)},followUp:{_ in selection=next;return "第二问"})
+            XCTAssertEqual(output,.silent)
+            let calls=await server.all()
+            XCTAssertEqual(calls.count,1)
+            XCTAssertEqual(calls[0].url?.host,"voice.invalid")
+        }
+        let server=DirectVoiceMock(),mcp=MockServer()
+        var mode=AppConnectionMode.direct
+        let output=await VoiceQuestion.runSelected("第一问",loadMode:{mode},load:fixture,loadDirect:{initial},
+            transport:{await mcp.receive($0)},directTransport:{await server.call($0)},
+            followUp:{_ in mode = .mcp;return "第二问"})
+        XCTAssertEqual(output,.silent)
+        let calls=await server.all(),mcpCalls=await mcp.all()
+        XCTAssertEqual(calls.count,1);XCTAssertTrue(mcpCalls.isEmpty)
+    }
+
+    private final class VoiceSelectionBox: @unchecked Sendable {
+        private let lock=NSLock()
+        private var value:DirectAPIProfile
+        init(_ value:DirectAPIProfile){self.value=value}
+        func read()->DirectAPIProfile{lock.lock();defer{lock.unlock()};return value}
+        func replace(_ value:DirectAPIProfile){lock.lock();defer{lock.unlock()};self.value=value}
+    }
+
+    func testDirectChangeWhileWaitingSuppressesOldReply() async throws {
+        let profile=try directFixture(),next=try directFixture(id:profile.id,model:"other-model")
+        let selection=VoiceSelectionBox(profile),server=DirectVoiceMock()
+        let output=await VoiceQuestion.runSelected("第一问",loadMode:{.direct},loadDirect:{selection.read()},
+            directTransport:{request in
+                let response=await server.call(request)
+                selection.replace(next)
+                return response
+            },followUp:{_ in XCTFail("Old response should not be spoken after switch");return "再问"})
+        XCTAssertEqual(output,.silent)
+        let calls=await server.all()
+        XCTAssertEqual(calls.count,1)
+    }
+
+    func testDirectConnectionGenerationInvalidatesRestoredSelection() async throws {
+        let profile=try directFixture()
+        let server=DirectVoiceMock()
+        var generation="first"
+        let result=await VoiceQuestion.runSelected("第一问",loadMode:{.direct},loadDirect:{profile},
+            loadGeneration:{generation},directTransport:{await server.call($0)},followUp:{_ in
+                // User switched away and back; exact profile is now restored
+                // but a new selection generation ends the old conversation.
+                generation="changed"
+                return "第二问"
+            })
+        XCTAssertEqual(result,.silent)
+        let calls=await server.all();XCTAssertEqual(calls.count,1)
+    }
+
+    func testDirectAuthTimeoutTruncationAndStaleInputNeverReplay() async throws {
+        let profile=try directFixture(),unauthorized=DirectVoiceMock("{}",status:401)
+        let denied=await VoiceQuestion.runSelected("第一问",loadMode:{.direct},loadDirect:{profile},
+            directTransport:{await unauthorized.call($0)},followUp:{_ in XCTFail("Unauthorized reply");return "再问"})
+        XCTAssertEqual(denied,.needsConnection)
+        let authCalls=await unauthorized.all();XCTAssertEqual(authCalls.count,1)
+        let timed=DirectVoiceMock()
+        let timeout=await VoiceQuestion.runSelected("第一问",loadMode:{.direct},loadDirect:{profile},directTransport:{ request in
+            _=await timed.call(request);throw URLError(.timedOut)
+        })
+        XCTAssertEqual(timeout,.silent)
+        let timeCalls=await timed.all();XCTAssertEqual(timeCalls.count,1)
+
+        let truncated=DirectVoiceMock(#"{"choices":[{"message":{"content":"不完整"},"finish_reason":"length"}]}"#)
+        let incomplete=await VoiceQuestion.runSelected("问题",loadMode:{.direct},loadDirect:{profile},directTransport:{await truncated.call($0)},
+            followUp:{_ in XCTFail("Truncated reply should not be spoken");return "再问"})
+        XCTAssertEqual(incomplete,.silent)
+        let truncCalls=await truncated.all();XCTAssertEqual(truncCalls.count,1)
+
+        for end in ["结束","退出 Siri","  ","第一问","cancel-test"] {
+            let server=DirectVoiceMock()
+            let output=await VoiceQuestion.runSelected("第一问",loadMode:{.direct},loadDirect:{profile},directTransport:{await server.call($0)},
+                followUp:{_ in if end=="cancel-test" { throw CancellationError() }; return end})
+            XCTAssertEqual(output,.silent)
+            let calls=await server.all();XCTAssertEqual(calls.count,1)
+        }
+    }
+
+    func testDirectVoiceUsesNativeGeminiAndClaudeWireProtocols() async throws {
+        let gemini=try directFixture(base:"https://voice.invalid/v1beta",model:"models/mock",wire:.gemini)
+        let geminiResponse=DirectVoiceMock(#"{"modelVersion":"mock","candidates":[{"content":{"parts":[{"text":"隐藏思考","thought":true},{"text":"答案😊"}]},"finishReason":"STOP"}]}"#)
+        var geminiFollowed=0
+        let gem=await VoiceQuestion.runSelected("第一问",loadMode:{.direct},loadDirect:{gemini},
+            directTransport:{await geminiResponse.call($0)},followUp:{text in
+                XCTAssertEqual(text,"答案");geminiFollowed+=1;return geminiFollowed==1 ? "第二问":"结束"
+            })
+        XCTAssertEqual(gem,.silent)
+        let gemCalls=await geminiResponse.all()
+        XCTAssertEqual(gemCalls.count,2)
+        XCTAssertTrue(gemCalls.allSatisfy{$0.url?.path=="/v1beta/models/mock:generateContent" && $0.value(forHTTPHeaderField:"x-goog-api-key")=="fixture-key-direct" && $0.value(forHTTPHeaderField:"Authorization")==nil})
+        let gemPayload=try XCTUnwrap(JSONSerialization.jsonObject(with:XCTUnwrap(gemCalls.last?.httpBody)) as? [String:Any])
+        let contents=try XCTUnwrap(gemPayload["contents"] as? [[String:Any]])
+        XCTAssertEqual(contents.compactMap{$0["role"] as? String},["user","model","user"])
+
+        let claude=try directFixture(model:"claude-mock",wire:.anthropic,maxTokens:128000)
+        let events=[
+            #"data: {"type":"message_start","message":{"model":"claude-mock"}}"#,
+            #"data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"答案😊"}}"#,
+            #"data: {"type":"message_delta","delta":{"stop_reason":"end_turn"}}"#,
+            #"data: {"type":"message_stop"}"#
+        ].joined(separator:"\n\n")+"\n\n"
+        let claudeResponse=DirectVoiceMock(events)
+        var claudeFollowed=0
+        let cla=await VoiceQuestion.runSelected("第一问",loadMode:{.direct},loadDirect:{claude},
+            directTransport:{await claudeResponse.call($0)},followUp:{text in
+                XCTAssertEqual(text,"答案");claudeFollowed+=1;return claudeFollowed==1 ? "第二问":"结束"
+            })
+        XCTAssertEqual(cla,.silent)
+        let claCalls=await claudeResponse.all()
+        XCTAssertEqual(claCalls.count,2)
+        XCTAssertTrue(claCalls.allSatisfy{$0.url?.path=="/v1/messages" && $0.value(forHTTPHeaderField:"anthropic-version")=="2026-10-21"})
+        let claPayload=try XCTUnwrap(JSONSerialization.jsonObject(with:XCTUnwrap(claCalls.last?.httpBody)) as? [String:Any])
+        XCTAssertEqual(claPayload["max_tokens"] as? Int,128000)
+        XCTAssertEqual((claPayload["messages"] as? [[String:String]])?.map{$0["role"]},["user","assistant","user"])
+    }
+
+    func testMCPVoiceChangingToDirectStopsInsteadOfForwarding() async throws {
+        let direct=try directFixture(),server=MockServer(),directServer=DirectVoiceMock()
+        var mode=AppConnectionMode.mcp
+        let result=await VoiceQuestion.runSelected("第一问",loadMode:{mode},load:fixture,loadDirect:{direct},
+            transport:{await server.receive($0)},directTransport:{await directServer.call($0)},
+            followUp:{_ in mode = .direct;return "第二问"})
+        XCTAssertEqual(result,.silent)
+        let calls=await server.all(),directCalls=await directServer.all()
+        XCTAssertEqual(calls.count,2);XCTAssertTrue(directCalls.isEmpty)
+    }
+}

@@ -53,9 +53,10 @@ test("JT display names, stable SolarOS MCP identity, and public docs retain the 
  assert.match(guide,/2,000,000/);assert.match(guide,/8 MiB/);assert.match(guide,/transport_truncated/);
  assert.doesNotMatch(guide,/1–2000 字|单文件 512 KiB|图片最长边 2048 像素/);
  const project=read("ios/SolarDialogue.xcodeproj/project.pbxproj"),speech=read("ios/App/Speech.swift"),client=read("ios/Core/SiriClient.swift");
- // Public release and the verified binary version must agree.
- const releaseBuild=/MARKETING_VERSION = 1\.7\.0; CURRENT_PROJECT_VERSION = 14;/g;
+ // 1.8.0 candidate binary advances independently of the verified public 1.7.0 download.
+ const releaseBuild=/MARKETING_VERSION = 1\.8\.0; CURRENT_PROJECT_VERSION = 15;/g;
  assert.equal([...project.matchAll(releaseBuild)].length,2);
+ assert.match(native,/1\.8\.0 构建 15 · 双模式 Siri、选模与快捷连接（候选）/);
  assert.match(native,/1\.7\.0 构建 14 · API 直连与聊天流畅度/);
  assert.match(native,/1\.6\.3 构建 13 · Siri 注册修订/);
  assert.match(read("ios/App/Info.plist"),/<key>INAlternativeAppName<\/key><string>星语<\/string>/);

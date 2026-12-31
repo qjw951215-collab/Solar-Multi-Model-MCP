@@ -17,6 +17,7 @@ import SwiftUI
     @Published private(set) var capabilities = DialogueCapabilities.localMaximum
     @Published private(set) var contextNotice:String?
     @Published var showConnection=false
+    @Published var showDirectModelSwitch=false
     @Published var showSpeechSettings=false
     @Published var showAppUpdate=false
     @Published private(set) var configured=false
@@ -36,7 +37,7 @@ import SwiftUI
     private let worker=DialogueRequestWorker.shared
     private let store:HistoryStore = {
         #if DEBUG
-        if ProcessInfo.processInfo.environment["SOLAR_UI_TEST_CHAT_PERF"]=="1" {
+        if ProcessInfo.processInfo.environment["SOLAR_UI_TEST_CHAT_PERF"]=="1" || DirectModelSwitchFixture.enabled {
             return HistoryStore(directory:FileManager.default.temporaryDirectory.appendingPathComponent("XT-perf-"+UUID().uuidString))
         }
         #endif
@@ -58,11 +59,29 @@ import SwiftUI
         return false
         #endif
     }
+    #if DEBUG
+    private var modelSwitchFixtureInitialized=false
+    #endif
     // Snapshots from HistoryStore are already durably ordered. Avoid a deep
     // equality traversal of every historical turn on the UI thread.
     private func applySnapshot(_ value:[Dialogue]){sessions=value;historyRevision+=1}
     func refresh()async{
         #if DEBUG
+        if DirectModelSwitchFixture.enabled {
+            if !modelSwitchFixtureInitialized {
+                modelSwitchFixtureInitialized=true
+                let now=Date()
+                let item=Turn(id:UUID(),createdAt:now,prompt:"旧供应商问题",reply:"旧供应商回答",
+                    model:"mock-a",provider:"fixture",attachmentKind:nil,state:.completed)
+                applySnapshot([Dialogue(id:DirectModelSwitchFixture.dialogueID,createdAt:now,updatedAt:now,turns:[item])])
+                connectionMode = .direct
+                if let chosen=DirectModelSwitchFixture.profiles.selected {
+                    let selection=DirectAPISelection(chosen)
+                    directSelection=selection;capabilities=selection.capabilities;configured=true;connectionHint=nil
+                }
+            }
+            return
+        }
         // Read-only synthetic history for native simulator screenshots only.
         if ProcessInfo.processInfo.environment["SOLAR_UI_TEST_FIXTURE"]=="1"{
             let now=Date()
@@ -113,6 +132,7 @@ import SwiftUI
     }
     func useConnection(_ mode:AppConnectionMode)async{
         guard !sending else{return}
+        VoiceConnectionGeneration.changed()
         connectionRevision+=1
         // Deliberate connection/profile changes must not silently carry an
         // existing conversation into a different service. Keep unsent text,
@@ -124,8 +144,23 @@ import SwiftUI
         UserDefaults.standard.set(mode.rawValue,forKey:"XT.connectionMode")
         await refreshConnection()
     }
+    /// Selection was durably saved by the model-switch worker. Preserve the
+    /// draft but never carry the open conversation into a different profile
+    /// or model. A no-op selection does not replace the current conversation.
+    func applyQuickDirectSelection(_ value:DirectAPISelection){
+        guard !sending,connectionMode == .direct else{return}
+        connectionRevision+=1
+        if directSelection != value {
+            VoiceConnectionGeneration.changed()
+            reader.stop();dictation.stop();clearAttachment();contextNotice=nil
+            if selected != nil{selected=UUID()}
+        }
+        directSelection=value;capabilities=value.capabilities
+        configured=true;connectionHint=nil
+    }
     func directSelectionRemoved()async {
         guard !sending,connectionMode == .direct else{return}
+        VoiceConnectionGeneration.changed()
         connectionRevision+=1
         await refreshConnection()
     }
@@ -138,6 +173,7 @@ import SwiftUI
     func attach(_ result:Result<Attachment,Error>,ticket:UUID){guard ticket==attachmentGeneration,selected != nil,!sending else{return};switch result{case .success(let item):attachment=item;case .failure(let error):notice=error.localizedDescription}}
     private func prepareSend(original:String,prior:[Turn],item:Attachment?,consent:Bool,mode:AppConnectionMode,profileID:UUID?)async throws->DialogueRequestWorker.Prepared{
         #if DEBUG
+        if DirectModelSwitchFixture.enabled {throw DialogueError.notConfigured}
         if isPerformanceFixture{
             // Isolated scratch history and transport for XCUITest only. No
             // credential is read from Keychain or transmitted to any server.
@@ -271,6 +307,7 @@ import SwiftUI
         do{let value=try await store.clear();unsavedReplies.removeAll();home();applySnapshot(value)}catch{notice=error.localizedDescription}
     }
     func unlink(){guard !sending else{return}
+        VoiceConnectionGeneration.changed()
         if connectionMode == .direct {
             // Disable send synchronously, preventing an old-profile dispatch
             // while Keychain removal is awaiting the worker.
