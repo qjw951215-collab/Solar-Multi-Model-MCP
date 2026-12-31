@@ -22,7 +22,7 @@ struct XTProjectsView:View{
     var body:some View{
         List{
             if let item=selected {
-                Section("已关联对话") {
+                Section {
                     Button{
                         linking=true
                     }label:{
@@ -46,9 +46,9 @@ struct XTProjectsView:View{
                                 .swipeActions{Button("取消关联",role:.destructive){library.unlink(dialogue.id,from:item.id)}}
                         }
                     }else{ProgressView("正在读取…")}
-                } footer:{Text("项目只组织本机对话，不会自动向模型或第三方发送其他会话内容。")}
+                } header:{Text("已关联对话")} footer:{Text("项目只组织本机对话，不会自动向模型或第三方发送其他会话内容。")}
             }else{
-                Section("本机项目") {
+                Section {
                     Button{
                         editingName="";creating=true
                     }label:{
@@ -82,7 +82,7 @@ struct XTProjectsView:View{
                             Button("删除",role:.destructive){deleting=item}
                         }
                     }
-                }footer:{Text("项目仅保存在本机；删除项目不会删除对话历史。")}
+                }header:{Text("本机项目")} footer:{Text("项目仅保存在本机；删除项目不会删除对话历史。")}
             }
             if let failure=library.failure{
                 Text(failure).foregroundStyle(.red).font(.caption)
