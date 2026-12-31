@@ -37,7 +37,7 @@ actor DialogueRequestWorker {
         try Task.checkCancellation()
         guard let credential=try loadCredential() else{throw DialogueError.notConfigured}
         let client=DialogueClient(credential:credential,transport:transport)
-        let negotiated=try await client.fetchCapabilities()
+        let negotiated=try await client.fetchTransportCapabilities()
         try Task.checkCancellation()
         let trimmed=original.trimmingCharacters(in:.whitespacesAndNewlines)
         let question=trimmed.isEmpty && attachment != nil ? "请分析附件。" : trimmed

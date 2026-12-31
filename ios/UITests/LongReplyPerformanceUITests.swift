@@ -162,7 +162,13 @@ final class NativePerformanceAcceptanceUITests:XCTestCase {
         XCTAssertEqual(m["requests"],1);m["xcuiTapAndPromptObservedMs"]=ax
         report("long-reply",m)
         let options=XCTMeasureOptions();options.iterationCount=3
-        measure(metrics:[XCTClockMetric(),XCTMemoryMetric(application:app),XCTHitchMetric(application:app)],options:options){
+        var metrics:[XCTMetric]=[XCTClockMetric(),XCTMemoryMetric(application:app)]
+        if #available(iOS 26.0, *) {
+            metrics.append(XCTHitchMetric(application:app))
+        }else{
+            print("XT_NATIVE_BENCH hitch-metric-unavailable runtime-before-iOS26")
+        }
+        measure(metrics:metrics,options:options){
             let scroll=app.scrollViews.firstMatch
             XCTAssertTrue(scroll.exists)
             scroll.swipeUp();scroll.swipeUp();scroll.swipeDown();scroll.swipeDown()

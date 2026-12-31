@@ -168,6 +168,20 @@ final class CoreTests:XCTestCase{
         XCTAssertNoThrow(try client.request(prompt:String(repeating:"长",count:20_000)))
         XCTAssertThrowsError(try client.request(prompt:String(repeating:"中",count:2001),capabilities:.legacy))
     }
+    func testTransportOnlyHintIsNotVoiceOrFullStatus()async throws {
+        let server=MockServer(),client=DialogueClient(credential:try config(),transport:{request in await server.receive(request)})
+        _=try await client.fetchTransportCapabilities()
+        _=try await client.fetchCapabilities()
+        _=try await client.fetchCapabilitiesResponse(voice:true)
+        _=try await client.ask(prompt:"合成问题")
+        let reqs=await server.all()
+        XCTAssertEqual(reqs.count,4)
+        XCTAssertEqual(reqs[0].value(forHTTPHeaderField:DialogueClient.voiceHintHeader),"dialogue")
+        XCTAssertNil(reqs[1].value(forHTTPHeaderField:DialogueClient.voiceHintHeader))
+        XCTAssertEqual(reqs[2].value(forHTTPHeaderField:DialogueClient.voiceHintHeader),"voice")
+        XCTAssertNil(reqs[3].value(forHTTPHeaderField:DialogueClient.voiceHintHeader))
+        XCTAssertTrue(reqs.allSatisfy{$0.value(forHTTPHeaderField:"Authorization")=="Bearer "+token})
+    }
     func testProtocolCapabilitiesAndFullReply()async throws {
         let capabilities=DialogueCapabilities.localMaximum
         let longReply=String(repeating:"完整回答",count:10_000)

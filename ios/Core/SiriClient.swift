@@ -319,14 +319,21 @@ struct DialogueClient: Sendable {
     func fetchCapabilities()async throws -> DialogueCapabilities {
         try await fetchCapabilitiesResponse(voice:false).0
     }
-    // A v2 server can answer the voice hint without scanning its full model
-    // catalog. A legacy server ignores the header and gives the prior response.
-    func fetchCapabilitiesResponse(voice:Bool)async throws -> (DialogueCapabilities,Bool) {
+    // Only ordinary per-send preflight opts into transport-only metadata.
+    // Setup/refresh can continue checking the full connection state. No cache
+    // or retry is introduced: each send authenticates its exact credential.
+    func fetchTransportCapabilities()async throws -> DialogueCapabilities {
+        try await fetchCapabilitiesResponse(voice:false,transportOnly:true).0
+    }
+    // Legacy servers ignore these explicit status-only hints. The dialogue
+    // hint is never set on an ask and is entirely separate from voice routing.
+    func fetchCapabilitiesResponse(voice:Bool,transportOnly:Bool=false)async throws -> (DialogueCapabilities,Bool) {
         var req=URLRequest(url:credential.endpoint,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:30)
         req.httpMethod="POST";req.setValue("application/json",forHTTPHeaderField:"Content-Type")
         req.setValue("Bearer "+credential.token,forHTTPHeaderField:"Authorization")
         req.setValue("2",forHTTPHeaderField:Self.protocolHeader)
         if voice { req.setValue("voice",forHTTPHeaderField:Self.voiceHintHeader) }
+        else if transportOnly { req.setValue("dialogue",forHTTPHeaderField:Self.voiceHintHeader) }
         req.httpBody=try JSONSerialization.data(withJSONObject:["mode":"status"])
         try Task.checkCancellation()
         let(data,http)=try await transport(req)
