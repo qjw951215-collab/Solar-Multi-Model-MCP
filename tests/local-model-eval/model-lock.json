@@ -1,0 +1,47 @@
+{
+  "runtime": {
+    "release": "b13866",
+    "commit": "7d9b57b78",
+    "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13866/llama-b13866-bin-ubuntu-x64.tar.gz",
+    "bytes": 24926563,
+    "sha256": "d08b17a5361a6588b59d56caddc4d4677d2cb86c7857328612577e095db7e243",
+    "server_sha256": "364cb40ff678d3b46e972fef8ef25abbe53b7e922b6ce6c6982a6eec0cdaa5af"
+  },
+  "models": {
+    "lfm-text": {
+      "repo": "LiquidAI/LFM3-1.7B-GGUF",
+      "revision": "cd0c74c575b5c416f3011b5b4c298077f26ca8c2",
+      "file": "LFM3-1.7B-BF16.gguf",
+      "bytes": 3466626336,
+      "sha256": "39158a79f56edb85e0c4252ce6447b8d7883ef82ffedd02f0cda7c84da5e9f68",
+      "scope": "text-only evaluation of post-trained text checkpoint; vendor BF16 GGUF with FP32 ancillary tensors",
+      "architecture": "lfm3"
+    },
+    "gemma-text": {
+      "repo": "ggml-org/gemma-4-E2B-it-GGUF",
+      "revision": "2a8538c2e2d4687953a86c422c7c623cfd022880",
+      "file": "gemma-4-E2B-it-BF16.gguf",
+      "bytes": 9311299520,
+      "sha256": "64fd524bfc9d53be67c27a63ddd98df0930883a4bcb855f8bc60470f6c4ef5ee",
+      "scope": "text path only, BF16 GGUF conversion of Google instruction-tuned model; no mmproj loaded; NOT full multimodal or original safetensors test"
+    }
+  },
+  "not_run": {
+    "gemma_original_safetensors": {
+      "repo": "google/gemma-4-E2B-it",
+      "revision": "4adf15748de9e1a0097b6274cee9c15836c41c37",
+      "file": "model.safetensors",
+      "bytes": 10246621918,
+      "sha256": "2db5482b20d746879bb3ef79b5203e9075a2e2b98f54ec7c2f281c1477ddc550",
+      "reason": "different Transformers runtime and full original multi-modal model; separate test needed"
+    },
+    "gemma_bf16_mmproj": {
+      "repo": "ggml-org/gemma-4-E2B-it-GGUF",
+      "revision": "2a8538c2e2d4687953a86c422c7c623cfd022880",
+      "file": "mmproj-gemma-4-E2B-it-BF16.gguf",
+      "bytes": 986833696,
+      "sha256": "81a9cc75a12f1cd9fa91d69896794e1791489c423a59fbf0d50cf5ad633493c0",
+      "reason": "must separately verify complete BF16 model+projector runtime, image/audio/video capability, memory and disk; text lane cannot assert those results"
+    }
+  }
+}

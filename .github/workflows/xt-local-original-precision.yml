@@ -1,0 +1,67 @@
+# PROPOSAL ONLY. Review independently before placing in an active branch.
+# Real project integration test only; no general-purpose compute or training.
+name: XT original precision local text integration
+on:
+  push:
+    branches: [test/xt-local-original-precision]
+    paths:
+      - '.github/workflows/xt-local-original-precision.yml'
+      - 'tests/local-model-eval/**'
+permissions:
+  contents: read
+concurrency:
+  group: xt-local-original-precision-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  evaluate:
+    if: github.repository == 'qjw951215-collab/Solar-Multi-Model-MCP' && github.event.repository.private == false && github.ref == 'refs/heads/test/xt-local-original-precision'
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        model: [lfm-text, gemma-text]
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0, official tag verified
+        with:
+          persist-credentials: false
+      - name: Verify actual memory and disk; fetch only immutable public model/runtime
+        id: prepare
+        shell: bash
+        env:
+          MODEL: ${{ matrix.model }}
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tests/local-model-eval -p "test_fixture_contract.py" -v
+          python3 tests/local-model-eval/prepare.py --model "$MODEL" --directory "$RUNNER_TEMP/xt-local-eval" --summary "$GITHUB_STEP_SUMMARY"
+      - name: Evaluate entirely offline in isolated Linux network namespace
+        if: steps.prepare.outputs.ready == 'true'
+        shell: bash
+        env:
+          MODEL: ${{ matrix.model }}
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/xt-local-eval"
+          # No token, cloud/MCP variables, or outbound interfaces are passed to inference.
+          # If namespace isolation cannot be established, the test fails closed.
+          owner="$(id -un)"
+          sudo unshare --net --fork --kill-child=SIGTERM bash -ceu '
+            ip link set lo up
+            test -z "$(ip -4 route show default)"
+            test -z "$(ip -6 route show default)"
+            test "$(ip -o link show | wc -l)" -eq 1
+            exec runuser -u "$1" -- env -i PATH=/usr/bin:/bin HOME="$2" PYTHONUNBUFFERED=1 python3 "$3" --model "$4" --directory "$5"
+          ' bash "$owner" "$work" "$GITHUB_WORKSPACE/tests/local-model-eval/evaluate.py" "$MODEL" "$work"
+      - name: Publish small synthetic evidence in run summary (no artifact storage)
+        if: always()
+        shell: bash
+        env:
+          MODEL: ${{ matrix.model }}
+        run: |
+          set -euo pipefail
+          python3 tests/local-model-eval/report.py --model "$MODEL" --directory "$RUNNER_TEMP/xt-local-eval" --summary "$GITHUB_STEP_SUMMARY"
+      # No upload-artifact/cache action, no weights, no deployment, no write token.
+      # Every synthetic case is also printed as one JSON line in the Actions log.
