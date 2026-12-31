@@ -26,9 +26,10 @@ struct DialogueReply: Codable, Equatable, Sendable {
 /// inspect them. This delegate enforces a decompressed-body cap as data arrives.
 final class BoundedDialogueTransport: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     static let statusResponseBytes = 128 * 1024
+    static let catalogueResponseBytes = 4 * 1024 * 1024
     static let maximumResponseBytes = 64 * 1024 * 1024
     private let responseLimit: Int
-    private var overflowError: DialogueError { responseLimit == Self.statusResponseBytes ? .invalidResponse : .responseTooLarge }
+    private var overflowError: DialogueError { responseLimit == Self.maximumResponseBytes ? .responseTooLarge : .invalidResponse }
     init(responseLimit: Int = BoundedDialogueTransport.statusResponseBytes) { self.responseLimit = responseLimit; super.init() }
     private typealias Output = (Data, HTTPURLResponse)
     private let lock = NSLock()
@@ -72,11 +73,11 @@ final class BoundedDialogueTransport: NSObject, URLSessionDataDelegate, @uncheck
         return config
     }
 
-    static func send(_ request: URLRequest, testConfiguration: URLSessionConfiguration? = nil, shared: VoiceDialogueSession? = nil) async throws -> (Data, HTTPURLResponse) {
+    static func send(_ request: URLRequest, testConfiguration: URLSessionConfiguration? = nil, shared: VoiceDialogueSession? = nil, catalogue: Bool = false) async throws -> (Data, HTTPURLResponse) {
         let timing = Timing.forRequest(request)
         var bounded = request
         bounded.timeoutInterval = timing.request
-        let delegate = BoundedDialogueTransport(responseLimit: timing == .status ? statusResponseBytes : maximumResponseBytes)
+        let delegate = BoundedDialogueTransport(responseLimit: timing == .status ? (catalogue ? catalogueResponseBytes : statusResponseBytes) : maximumResponseBytes)
         // The shared session is reserved for inference; the short read-only
         // status still uses its own resource deadline. Each ask keeps its cap.
         return try await delegate.perform(bounded, configuration: testConfiguration ?? configuration(timing),

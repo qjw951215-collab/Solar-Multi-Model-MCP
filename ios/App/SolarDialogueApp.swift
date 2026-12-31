@@ -118,6 +118,10 @@ struct HistoryView:View{
     var body:some View{
         VStack(spacing:0){
             header
+            Button{model.showConnection=true}label:{
+                Label(model.serviceLabel,systemImage:"point.3.connected.trianglepath.dotted").font(.caption).lineLimit(1)
+            }.buttonStyle(.plain).foregroundStyle(.secondary).padding(.horizontal,20).padding(.bottom,4)
+              .accessibilityIdentifier("solar.connection.current")
             if searching{
                 HStack{
                     Image(systemName:"magnifyingglass").foregroundStyle(.secondary)
@@ -144,7 +148,7 @@ struct HistoryView:View{
         }message:{Text("本机的问题和回答将删除；服务器不会收到删除请求。")}
         .confirmationDialog("移除本机连接？",isPresented:$showUnlink,titleVisibility:.visible){
             Button("移除",role:.destructive){model.unlink()}
-        }message:{Text("只移除本机 APP 访问密钥，不修改服务器。")}
+        }message:{Text(model.connectionMode == .direct ? "只移除当前选中的本机 API 配置，其他供应商与历史保留，不撤销 API Key。":"只移除本机 APP 访问密钥，不修改服务器。")}
         .confirmationDialog("删除这条对话？",isPresented:Binding(get:{deleting != nil},set:{if !$0{deleting=nil}}),titleVisibility:.visible){
             Button("删除",role:.destructive){if let value=deleting{Task{await model.delete(value.id)}};deleting=nil}
         }
@@ -159,7 +163,7 @@ struct HistoryView:View{
                 Button("朗读声音",systemImage:"waveform"){model.openSpeechSettings()}.accessibilityIdentifier("solar.voice.settings")
                 Button("版本更新",systemImage:"arrow.down.app"){model.showAppUpdate=true}.accessibilityIdentifier("solar.update.settings")
                 Button("连接设置",systemImage:"key"){model.showConnection=true}
-                Button("移除本机连接",systemImage:"key.horizontal",role:.destructive){showUnlink=true}
+                Button(model.connectionMode == .direct ? "移除当前 API 配置":"移除本机连接",systemImage:"key.horizontal",role:.destructive){showUnlink=true}
                 Button("清空历史",systemImage:"trash",role:.destructive){showClear=true}
             }label:{Image(systemName:"line.3.horizontal.decrease").font(.system(size:22,weight:.medium)).frame(width:56,height:56).solarSurface(Circle())}
             .accessibilityLabel("对话选项")
@@ -193,7 +197,7 @@ struct HistoryView:View{
 }
 struct ChatView:View{
     @ObservedObject var model:DialogueModel
-    @ObservedObject var reader:Reader
+    let reader:Reader
     @ObservedObject var dictation:Dictation
     @State private var picker:PhotosPickerItem?
     @State private var selectionTicket:UUID?
@@ -208,14 +212,30 @@ struct ChatView:View{
     @State private var showDelete=false
     @FocusState private var focus:Bool
     var body:some View{
+        let presented=model.presentedDialogue
         VStack(spacing:0){
-            header
-            if let d=model.current,!d.turns.isEmpty{conversation(d)}
+            header(title:presented?.title)
+            Button{focus=false;model.showConnection=true}label:{
+                Label(model.serviceLabel,systemImage:"point.3.connected.trianglepath.dotted").font(.caption).lineLimit(1)
+            }.buttonStyle(.plain).foregroundStyle(.secondary).padding(.horizontal,20).padding(.bottom,4)
+              .disabled(model.sending).accessibilityIdentifier("solar.chat.connection")
+            if let dialogue=presented,!dialogue.turns.isEmpty{
+                ChatTimeline(dialogue:dialogue,revision:model.timelineRevision,pendingID:model.pendingTurnID,
+                    preparingID:model.sendPresentation?.stage == .preparing ? model.sendPresentation?.turn.id:nil,
+                    savingID:model.sendPresentation?.stage == .saving ? model.sendPresentation?.turn.id:nil,
+                    reader:reader,dictation:dictation).equatable()
+            }
             else{emptyChat}
             if !model.configured{Button(model.connectionHint ?? "尚未连接 · 点击设置"){focus=false;model.showConnection=true}.font(.caption).foregroundStyle(.secondary).padding(.bottom,6)}
             if let a=model.attachment{attachmentChip(a)}
             if let error=dictation.error{Text(error).font(.caption2).foregroundStyle(.secondary)}
             if let contextNotice=model.contextNotice { Text(contextNotice).font(.caption).foregroundStyle(.secondary).padding(.horizontal,20) }
+            if model.unsavedCurrentReply != nil {
+                HStack {
+                    Text("回答尚未保存，请先复制或重试保存。").font(.caption).foregroundStyle(.orange)
+                    Button("重试保存"){Task{await model.retrySaveCurrentReply()}}.font(.caption.weight(.semibold)).disabled(model.sending)
+                }.padding(.horizontal,20)
+            }
             composer
         }
         .photosPicker(isPresented:$showPhotos,selection:$picker,matching:.images)
@@ -229,7 +249,7 @@ struct ChatView:View{
                 return try await MediaImportWorker.shared.run { try MediaPicker.image(imported.attachment.data,name:imported.attachment.name,capabilities:caps) }
             }
         }
-        .fileImporter(isPresented:$showFiles,allowedContentTypes:[.image,.pdf,.audio,.movie],allowsMultipleSelection:false){result in
+        .fileImporter(isPresented:$showFiles,allowedContentTypes:model.connectionMode == .direct ? [.image]:[.image,.pdf,.audio,.movie],allowsMultipleSelection:false){result in
             guard let ticket=selectionTicket,let session=selectionSession,isCurrentSelection(ticket,session) else{return}
             switch result{
             case .success(let urls):
@@ -265,7 +285,7 @@ struct ChatView:View{
         .confirmationDialog("确认发送附件",isPresented:$showMediaConsent,titleVisibility:.visible){
             Button("同意并发送"){focus=false;model.send(consentFor:consentID)}
             Button("取消",role:.cancel){}
-        }message:{Text("单个附件只发送给服务器选定的媒体模型（自动匹配兼容模型）。请确认不含个人或机密数据；已授权的上游服务可能计费。")}
+        }message:{Text(model.connectionMode == .direct ? "附件将直接发送至当前选中的 API 模型。请确认不含个人或机密数据，此请求可能产生供应商费用。":"单个附件只发送给服务器选定的媒体模型（自动匹配兼容模型）。请确认不含个人或机密数据；已授权的上游服务可能计费。")}
         .confirmationDialog("删除此会话？",isPresented:$showDelete,titleVisibility:.visible){
             Button("删除",role:.destructive){if let id=model.selected{Task{await model.delete(id)}}}
         }
@@ -328,11 +348,11 @@ struct ChatView:View{
             Task{await dictation.begin{model.draft=prefix.isEmpty ? $0 : prefix+" "+$0}}
         }
     }
-    private var header:some View{
+    private func header(title:String?)->some View{
         HStack{
             RoundButton(icon:"chevron.left",label:"返回对话",disabled:model.sending){focus=false;model.home()}
             Spacer()
-            if let title=model.current?.title{Text(title).font(.headline).lineLimit(1).truncationMode(.tail)}
+            if let title{Text(title).font(.headline).lineLimit(1).truncationMode(.tail)}
             Spacer()
             if model.current != nil{
                 Menu{
@@ -343,79 +363,6 @@ struct ChatView:View{
                 .disabled(model.sending).accessibilityLabel("会话选项")
             }else{Color.clear.frame(width:56,height:56)}
         }.padding(.horizontal,24).padding(.vertical,9).overlay(alignment:.bottom){if model.current != nil{Divider()}}
-    }
-    // A small geometry preference, no comparison of all turn bodies.
-    private struct BottomOffset:PreferenceKey{
-        static var defaultValue:CGFloat?{nil}
-        static func reduce(value:inout CGFloat?,nextValue:()->CGFloat?){if let next=nextValue(){value=next}}
-    }
-    @State private var followsLatest=true
-    private func conversation(_ dialogue:Dialogue)->some View{
-        GeometryReader{viewport in
-            ScrollViewReader{proxy in
-                ScrollView{
-                    LazyVStack(alignment:.leading,spacing:23){
-                        ForEach(dialogue.turns){turn in
-                            turnView(turn).id(turn.id)
-                        }
-                        Color.clear.frame(height:1)
-                            .background{GeometryReader{geometry in
-                                Color.clear.preference(key:BottomOffset.self,value:geometry.frame(in:.named("solar.conversation")).minY)
-                            }}.id("bottom")
-                    }.padding(.horizontal,21).padding(.vertical,22)
-                }.coordinateSpace(name:"solar.conversation")
-                 .scrollDismissesKeyboard(.interactively)
-                 .simultaneousGesture(DragGesture(minimumDistance:12).onChanged{drag in
-                     // A downward finger movement reads older content; don't
-                     // jump back when a pending answer lands during this.
-                     if drag.translation.height>12{followsLatest=false}
-                 })
-                 .onPreferenceChange(BottomOffset.self){offset in
-                     if let offset,offset>=0,offset<=viewport.size.height+80{followsLatest=true}
-                 }
-                 .onAppear{followsLatest=true;proxy.scrollTo("bottom",anchor:.bottom)}
-                 .onChange(of:dialogue.updatedAt){_,_ in
-                     guard followsLatest else{return}
-                     withAnimation(.easeOut(duration:0.2)){proxy.scrollTo("bottom",anchor:.bottom)}
-                 }
-            }
-        }
-    }
-    private func turnView(_ turn:Turn)->some View{
-        VStack(alignment:.leading,spacing:14){
-            HStack{
-                Spacer(minLength:24)
-                VStack(alignment:.trailing,spacing:5){
-                    if turn.attachmentKind != nil{Label("已选择附件",systemImage:"paperclip").font(.caption).foregroundStyle(.secondary)}
-                    Text(turn.prompt).font(.body).textSelection(.enabled)
-                }.padding(.horizontal,16).padding(.vertical,12).background(.thinMaterial,in:RoundedRectangle(cornerRadius:24))
-            }
-            if let response=turn.reply{
-                if turn.transportTruncated == true { Label("不完整的旧协议回答",systemImage:"exclamationmark.triangle").font(.caption).foregroundStyle(.orange) }
-                if turn.truncated == true { Label("上游模型未完整生成回答",systemImage:"exclamationmark.triangle").font(.caption).foregroundStyle(.orange) }
-                if let name=turn.model,!name.isEmpty {
-                    VStack(alignment:.leading,spacing:3){
-                        Label(name,systemImage:"sparkle").font(.subheadline.weight(.semibold)).lineLimit(2)
-                        if let provider=turn.provider,!provider.isEmpty{Text("服务商 · "+provider).font(.caption2).foregroundStyle(.secondary).lineLimit(1)}
-                    }.foregroundStyle(.primary)
-                } else if let provider=turn.provider,!provider.isEmpty {
-                    Text("服务商 · "+provider).font(.caption2).foregroundStyle(.secondary)
-                }
-                Text(response).font(.body).lineSpacing(6).textSelection(.enabled).frame(maxWidth:.infinity,alignment:.leading)
-                HStack(spacing:4){
-                    Button{UIPasteboard.general.string=response}label:{Image(systemName:"document.on.document").frame(width:44,height:44)}.accessibilityLabel("复制回答")
-                    Button{
-                        dictation.stop();reader.read(turn)
-                    }label:{Image(systemName:reader.activeID==turn.id ? (reader.paused ? "play.fill":"pause.fill"):"speaker.wave.2").frame(width:44,height:44)}
-                    .accessibilityLabel(reader.activeID==turn.id ? (reader.paused ? "继续朗读":"暂停朗读"):"朗读回答").accessibilityIdentifier("solar.reply.read."+turn.id.uuidString).accessibilityValue(reader.testSpeechValue)
-                    if reader.activeID==turn.id{Button{reader.stop()}label:{Image(systemName:"stop.fill").frame(width:44,height:44)}.accessibilityLabel("停止朗读")}
-                    Spacer()
-                }.font(.system(size:18)).foregroundStyle(.secondary).buttonStyle(.plain)
-                if reader.noticeID==turn.id,let note=reader.notice{Text(note).font(.caption).foregroundStyle(.secondary)}
-            }else if turn.state == .pending && model.sending{
-                ProgressView("正在请求…").font(.caption)
-            }else{Text(turn.state == .pending || turn.state == .unknown ? "请求结果未知，可能已产生费用；未自动重发。":turn.state == .cancelledBeforeSend ? "发送前已取消。":"请求未完成，未自动重试。").font(.caption).foregroundStyle(.secondary)}
-        }
     }
     private func attachmentChip(_ a:Attachment)->some View{
         HStack{
@@ -433,12 +380,12 @@ struct ChatView:View{
                 Button("照片",systemImage:"photo"){if beginMediaSelection(){showPhotos=true}}.accessibilityIdentifier("solar.attachment.photo.menu")
                 Button("文件",systemImage:"doc"){if beginMediaSelection(){showFiles=true}}.accessibilityIdentifier("solar.attachment.file.menu")
             }label:{Image(systemName:"plus").font(.system(size:22,weight:.medium)).frame(width:56,height:56).solarSurface(Circle())}
-            .disabled(model.sending).accessibilityLabel("添加附件")
+            .disabled(model.sending || !model.allowsAttachments).accessibilityLabel("添加附件")
             TextField("问问星语",text:$model.draft,axis:.vertical)
                 .lineLimit(1...5).padding(.horizontal,17).padding(.vertical,13)
                 .solarSurface(RoundedRectangle(cornerRadius:25)).focused($focus).disabled(model.sending).accessibilityIdentifier("solar.chat.input")
             if model.sending{RoundButton(icon:"stop.fill",label:"停止等待"){model.stop()}}
-            else if (!model.draft.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || model.attachment != nil) && !dictation.recording{
+            else if (model.draftHasQuestion || model.attachment != nil) && !dictation.recording{
                 RoundButton(icon:"arrow.up",label:"发送"){
                     if !model.configured{focus=false;model.showConnection=true}
                     else if let a=model.attachment{consentID=a.id;showMediaConsent=true}else{focus=false;model.send()}

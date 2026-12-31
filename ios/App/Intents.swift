@@ -13,6 +13,19 @@ struct ConnectionSetupView:View {
         NavigationStack {
             Form {
                 Section {
+                    LabeledContent("当前 App 连接",value:model.connectionMode.title)
+                    NavigationLink {
+                        DirectAPISettingsView(onActivate:{await model.useConnection(.direct);dismiss()},
+                                              onClearSelection:{await model.directSelectionRemoved()})
+                    } label:{Label("API 直连 / 供应商管理",systemImage:"point.3.connected.trianglepath.dotted")}
+                    .accessibilityIdentifier("solar.connection.direct")
+                    if model.connectionMode == .direct {
+                        Button("切回原 MCP 服务"){
+                            Task{await model.useConnection(.mcp);dismiss()}
+                        }.accessibilityIdentifier("solar.connection.mcp")
+                    }
+                } footer:{Text("API 直连仅适用于 XT APP，不更改 Siri 原生 MCP 连接。切换时开始新对话，保留未发送文字但移除附件。")}
+                Section {
                     TextField("https://YOUR-SERVER/api/dialogue",text:$endpoint)
                         .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                         .accessibilityLabel("服务器地址").accessibilityIdentifier("solar.connection.endpoint")
@@ -36,7 +49,7 @@ struct ConnectionSetupView:View {
                                     }catch{throw DialogueError.deviceAuthentication}
                                 },save:{try Credentials.save($0)})
                                 token="";endpoint="";busy=false
-                                await model.refresh()
+                                await model.useConnection(.mcp)
                                 dismiss()
                             } catch {
                                 failure=(error as? DialogueError)?.localizedDescription ?? "无法连接服务，原有连接未修改。请检查地址和网络后手动重试。"

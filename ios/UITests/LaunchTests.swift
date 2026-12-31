@@ -36,20 +36,98 @@ final class LaunchTests:XCTestCase {
         XCTAssertTrue(app.navigationBars["连接设置"].waitForExistence(timeout:5))
         let endpoint=app.textFields["solar.connection.endpoint"],token=app.secureTextFields["solar.connection.token"]
         XCTAssertTrue(endpoint.waitForExistence(timeout:5));XCTAssertTrue(token.exists)
-        endpoint.tap();endpoint.typeText("https://example.invalid/api/dialogue")
-        token.tap();token.typeText("invalid")
+        endpoint.tap()
+        if !app.keyboards.firstMatch.waitForExistence(timeout:3){endpoint.tap()}
+        endpoint.typeText("https://example.invalid/api/dialogue")
+        token.tap()
+        if !app.keyboards.firstMatch.waitForExistence(timeout:3){token.tap()}
+        token.typeText("invalid")
         // Invalid local input stops before device authentication or transport.
         app.buttons["solar.connection.save"].tap()
         XCTAssertTrue(app.staticTexts["solar.connection.error"].waitForExistence(timeout:5))
         app.buttons["取消"].tap()
+        XCTAssertTrue(app.navigationBars["连接设置"].waitForNonExistence(timeout:8))
         app.buttons["新对话"].tap()
-        let input=app.descendants(matching:.any).matching(identifier:"solar.chat.input").firstMatch
-        XCTAssertTrue(input.waitForExistence(timeout:5))
+        let input=app.textFields["solar.chat.input"]
+        XCTAssertTrue(input.waitForExistence(timeout:8))
         input.tap()
-        input.typeText("Solar native typing")
-        XCTAssertTrue((input.value as? String ?? "").contains("Solar native typing"))
+        if !app.keyboards.firstMatch.waitForExistence(timeout:4){input.tap()}
+        let expected="Solar native typing"
+        input.typeText(expected)
+        let typedPredicate=NSPredicate(format:"value CONTAINS %@",expected)
+        if XCTWaiter.wait(for:[XCTNSPredicateExpectation(predicate:typedPredicate,object:input)],timeout:4) != .completed {
+            // A simulator may still be finishing the previous keyboard dismissal.
+            // Retry only if no input was accepted; partial text must fail as usual.
+            let actual=input.value as? String ?? ""
+            if actual.isEmpty || actual == "问问星语" {
+                input.tap()
+                if !app.keyboards.firstMatch.waitForExistence(timeout:4){input.tap()}
+                input.typeText(expected)
+            }
+        }
+        XCTAssertEqual(XCTWaiter.wait(for:[XCTNSPredicateExpectation(predicate:typedPredicate,object:input)],timeout:5),.completed,"Native chat input must contain the typed text.")
         XCTAssertTrue(app.buttons["发送"].waitForExistence(timeout:5))
         // No Send tap: this verifies only the native input flow, never inference.
+    }
+    // Test provider selection first on a fresh simulator process. The previous
+    // CI run could not terminate the preceding mock-send app before this test.
+    func testADirectProviderPresetFillsOfficialURLWithoutInference()throws{
+        continueAfterFailure=false
+        let app=XCUIApplication()
+        app.launch()
+        defer { if app.state == .runningForeground || app.state == .runningBackground { app.terminate() } }
+        XCTAssertTrue(app.staticTexts["对话"].waitForExistence(timeout:10))
+        let connection=app.buttons["solar.connection.open"]
+        XCTAssertTrue(connection.waitForExistence(timeout:5));connection.tap()
+        let entry=app.descendants(matching:.any).matching(identifier:"solar.connection.direct").firstMatch
+        XCTAssertTrue(entry.waitForExistence(timeout:5));entry.tap()
+        let add=app.buttons["solar.direct.add"]
+        XCTAssertTrue(add.waitForExistence(timeout:5));add.tap()
+        let picker=app.descendants(matching:.any).matching(identifier:"solar.direct.preset").firstMatch
+        XCTAssertTrue(picker.waitForExistence(timeout:5));picker.tap()
+        let choice=app.buttons["阿里云百炼 / 通义千问 · 北京"]
+        XCTAssertTrue(choice.waitForExistence(timeout:8));choice.tap()
+        let url=app.textFields["solar.direct.base"]
+        XCTAssertTrue(url.waitForExistence(timeout:5))
+        XCTAssertEqual(url.value as? String,"https://dashscope.aliyuncs.com/compatible-mode/v1")
+        XCTAssertTrue(app.secureTextFields["solar.direct.key"].exists)
+        let discover=app.buttons["solar.direct.discover"]
+        if !discover.exists { app.swipeUp() }
+        XCTAssertTrue(discover.waitForExistence(timeout:5))
+        XCTAssertFalse(discover.isEnabled,"No key means no discovery or paid call.")
+        capture("XT-DirectProviderPreset",app)
+    }
+    func testChatSendShowsPendingBeforeSlowStatusAndAllowsStop()throws{
+        continueAfterFailure=false
+        let app=XCUIApplication()
+        app.launchEnvironment["SOLAR_UI_TEST_CHAT_PERF"]="1"
+        app.launch()
+        defer { if app.state == .runningForeground || app.state == .runningBackground { app.terminate() } }
+        XCTAssertTrue(app.staticTexts["对话"].waitForExistence(timeout:10))
+        app.buttons["新对话"].tap()
+        let input=app.descendants(matching:.any).matching(identifier:"solar.chat.input").firstMatch
+        XCTAssertTrue(input.waitForExistence(timeout:5));input.tap();input.typeText("XT mock send")
+        app.buttons["发送"].tap()
+        // Mock status takes eight seconds. This prompt must be visible while
+        // preflight is still suspended, rather than wait for network or disk.
+        let pending=app.descendants(matching:.any).matching(identifier:"solar.chat.preparing").firstMatch
+        XCTAssertTrue(pending.waitForExistence(timeout:4))
+        XCTAssertEqual(app.staticTexts["solar.chat.prompt"].firstMatch.label,"XT mock send")
+        let stop=app.buttons["停止等待"]
+        XCTAssertTrue(stop.exists);stop.tap()
+        let cancelled=app.alerts.firstMatch
+        XCTAssertTrue(cancelled.waitForExistence(timeout:5));XCTAssertTrue(cancelled.staticTexts["发送前已取消。"].exists)
+        cancelled.buttons["好"].tap()
+        XCTAssertTrue((input.value as? String ?? "").contains("XT mock send"))
+        XCTAssertFalse(app.staticTexts["合成响应 · 已收到完整回答"].exists)
+
+        app.buttons["发送"].tap()
+        let reply=app.descendants(matching:.any).matching(identifier:"solar.chat.reply").firstMatch
+        XCTAssertTrue(reply.waitForExistence(timeout:20))
+        XCTAssertTrue(app.buttons["复制回答"].waitForExistence(timeout:5))
+        XCTAssertTrue(app.buttons["发送"].exists || app.buttons["语音输入"].exists)
+        XCTAssertFalse(app.buttons["停止等待"].exists)
+        capture("XT-MockSendComplete",app)
     }
     func testNativeVisualStatesInBothAppearances()throws{
         continueAfterFailure=false

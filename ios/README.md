@@ -1,6 +1,44 @@
-# XT · JT 多模型 原生 iPhone 客户端 1.6.3
+# XT · JT 多模型 原生 iPhone 客户端 1.7.0
 
-正式版，构建 13。原 Solar 改名为 XT，保留原图标、Bundle ID、钥匙串和聊天数据格式。升级时用同一团队签名并覆盖安装。本版支持 Siri 会话内追问。
+正式版，构建 14。原 Solar 改名为 XT，保留原图标、Bundle ID、钥匙串和聊天数据格式。升级时用同一团队签名并覆盖安装。本版支持 Siri 会话内追问。
+
+## 1.7.0 构建 14 · API 直连与聊天流畅度
+
+通过 GitHub Actions 核心协议模拟、iOS 模拟器交互及无签名设备构建测试；实际真机和各供应商真实推理取决于系统、网络与账户授权。
+
+### 独立 API 直连：不需要 MCP
+
+1. 打开 XT，进入「连接设置 → API 直连 → 添加 API 供应商」。
+2. 选择供应商预设，自动填好对应的 **API Base URL 和通信协议**；然后去该供应商官方开发者控制台的「API Keys / 密钥管理」创建并复制自己的 API Key。Key 属于你自己的账号，不要发给别人。用户只要填写 Key；需要自有网关、独立工作空间或不同区域时，可以修改 Base URL 或选择自定义供应商。
+3. Base URL 是供应商官方 API 文档的**接口根地址**，不是供应商官网、登录地址或完整请求路径。不包括 `/chat/completions`、`/models` 或查询参数。例如百炼中国站是 `https://dashscope.aliyuncs.com/compatible-mode/v1`；百炼推荐的业务空间专属域名也可填写。Key 必须对应相同地域和计费方案。
+4. 点击「读取模型列表（不调用模型）」，从返回目录选择模型。目录只代表供应商返回的型号，不等于实际推理权限、费用或图片能力已验证。若供应商没有兼容模型目录（例如某些百炼、火山方舟账户），从该供应商控制台或 API 文档复制模型 ID / 接入点 ID，使用手动未验证入口。不会自动试用或重发推理。
+5. 保存并启用，开始聊天。支持保存多个供应商及切换；选择新的供应商会开始新会话，手动打开旧会话继续提问会将其已完成的文字历史发送给当前供应商。用户使用自己的余额，不依赖本项目作者的账户或服务器。
+
+**预设的获取地址与 Key 指南**（官方文档，不等于已经进行了付费真机推理）：
+
+| 供应商 | 官方 API / Key 说明 |
+| --- | --- |
+| 硅基流动 | [快速开始](https://docs.siliconflow.cn/docs/userguide/quickstart) |
+| TackleKey | [兼容 SDK 配置](https://tacklekey.com/integrations/openai-sdk-base-url) |
+| AIHubMix | [开发者入口](https://aihubmix.com/developers) |
+| 阿里百炼（北京、新加坡、香港、美国） | [Base URL 与计费方案](https://help.aliyun.com/zh/model-studio/base-url) |
+| DeepSeek | [API 文档](https://api-docs.deepseek.com/) |
+| Kimi 中国 / 国际 | [中国站](https://platform.kimi.com/docs/get-api-key) / [国际站](https://platform.kimi.ai/docs/get-your-api-key) |
+| 智谱 GLM | [官方 API 文档](https://docs.bigmodel.cn/cn/best-practice/case/ai-search-engine) |
+| 火山方舟 / 豆包 | [OpenAI 兼容](https://docs.volcengine.com/docs/ark/compatible-with-openai-sdk?lang=zh) |
+| MiniMax | [模型调用](https://platform.minimax.io/docs/guides/text-generation) |
+| OpenAI | [模型接口](https://developers.openai.com/api/reference/resources/models/methods/list) |
+| Anthropic Claude | [模型接口](https://platform.claude.com/docs/en/api/models/list) |
+| Google Gemini | [模型接口](https://aistudio.google.com/api-reference/models) |
+| OpenRouter | [快速开始](https://openrouter.ai/docs/quickstart) |
+| Groq | [兼容说明](https://console.groq.com/docs/openai) |
+| Mistral AI | [Chat Completions](https://docs.mistral.ai/inference/conversations/chat-completion) |
+| NVIDIA NIM | [推理接口](https://docs.api.nvidia.com/nim/reference/llm-apis) |
+
+- 直连实现 OpenAI 兼容 Chat Completions、Claude 原生 Messages 和 Gemini 原生 GenerateContent 三种协议。其他兼容服务可使用自定义协议与 Base URL。Claude 原生接口必须传入 `max_tokens`，采用模型目录公布或用户按官方文档填写的真实上限，不设置额外推理额度。Claude SSE 完整接收后展示，不宣称全协议逐字流式输出。
+- 直连密钥独立于 MCP 和 Siri 的凭据，使用设备本机 Keychain；不向维护者服务器、其他供应商或日志发送密钥。HTTP 重定向拒绝；不自动重试或充值。
+- 直连支持文字和经用户确认兼容模型的图片。PDF、音频、视频及 MCP 调度功能仍使用 MCP 模式。Siri 原生 App Intent 继续使用原有 MCP 服务设置，不依赖 API 直连模式。
+- 对话点击发送即显示待发送问题，读取凭据、请求编码、上下文与 JSON 解析不阻塞界面；派发前仍安全保存 pending 记录，答复经验证后立即展示并异步保存完整历史。取消不会自动重发。长文本显示与滚动优化不截断答案、不限制模型思考或推理时间。真实性能以 iPhone 真机为准。
 
 ## 1.6.3 构建 13 · Siri 注册修订
 
@@ -25,15 +63,15 @@
 
 真机验收时请分别测试主屏幕、其他 App 前台、锁屏与断网。检查是否保持当前界面、Siri 是否仅回答一次、后台调用记录是否符合预期、断网恢复后是否无重发，并确认原有对话仍在。另试「我叫小明」→「我叫什么」→「结束」，确认结束词不发起推理，重新唤起不带上次上下文。模拟器验证不包含真实语音唤起。
 
-[下载 XT 1.6.3（未签名 IPA）](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/tag/solar-ios-v1.6.3) · [服务器部署及连接](../docs/DIALOGUE.md) · [项目 MIT 许可](../LICENSE)。
+[下载 XT 1.7.0（未签名 IPA）](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/tag/solar-ios-v1.7.0) · [服务器部署及连接](../docs/DIALOGUE.md) · [项目 MIT 许可](../LICENSE)。
 
-下载文件 `XT-1.6.3.ipa` 共 2,095,177 字节。签名前请核对 SHA-256。
+下载文件 `XT-1.7.0.ipa` 共 2,317,259 字节。签名前请核对 SHA-256。
 
 ```text
-f7af6c678140fcd613887fcf0219385866a24a0dfbaeaf7d1f1af81dec9d9324
+cbba9c612b97ee54b3c8a81c524e0d0fb36549f2cf129de26a80eee87fc7d162
 ```
 
-## 一次性连接（App 内）
+## 一次性 MCP 连接（App 内）
 - **从 1.1 升级**：使用原来的同一开发团队、签名和 Bundle ID `org.solar.dialogue` 覆盖安装，不要卸载原 App；正常升级保留本机历史。旧版 Siri 凭据不读取、不自动迁移或删除；1.2 需使用独立 APP 密钥配置一次。签名或团队变化可能导致原本机数据或凭据不可读，请勿卸载原 App。
 - 配置过独立 APP 密钥即可直接聊天。未配置时，从首页「连接设置」或右上角菜单进入；聊天未连接时也可直接点击提示。没有独立登录页。
 - 输入自己的完整 HTTPS `https://YOUR-SERVER/api/dialogue` 地址和服务端独立 64 位十六进制 APP 访问密钥（`SOLAR_DIALOGUE_TOKEN`）（允许用户粘贴带 Bearer 前缀或空白的内容）。只在设备上粘贴自己的 APP 密钥，不要发给他人或截图。

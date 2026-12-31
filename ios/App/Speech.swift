@@ -193,6 +193,9 @@ private struct SpeechUtteranceReference:@unchecked Sendable {
     }
     func stop(){
         let owned=activeID != nil || engine.isSpeaking
+        // Most text sends have no active audio. Do not synchronously call
+        // AVSpeechSynthesizer or publish redundant state for that idle path.
+        guard owned || planTask != nil || !queued.isEmpty else{return}
         #if DEBUG
         if activeID != nil && !playback.pending.isEmpty{debugSpeechStopped=true}
         #endif
@@ -359,6 +362,9 @@ private struct SpeechUtteranceReference:@unchecked Sendable {
     func stop(){
         let owned=recording || audio.isRunning || tapInstalled || request != nil
         generation=UUID()
+        // The generation still invalidates an outstanding permission prompt;
+        // avoid audio-session/observable-state work for an idle text send.
+        guard owned || recognition != nil else{return}
         if audio.isRunning{audio.stop()}
         if tapInstalled{audio.inputNode.removeTap(onBus:0);tapInstalled=false}
         request?.endAudio();recognition?.cancel();recognition=nil;request=nil;recording=false
