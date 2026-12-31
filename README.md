@@ -13,6 +13,7 @@ Self-hosted Model Context Protocol gateway · 57 model routes in the base regist
 [![CI](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/actions/workflows/ci.yml/badge.svg)](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/qjw951215-collab/solar-multi-model-mcp)
+[![M8ven Score](https://m8ven.ai/badge/mcp/qjw951215-collab-solar-multi-model-mcp-aqq9qd?v=3c8a673ede105fb8a57bc47a9059dd37)](https://m8ven.ai/mcp/qjw951215-collab-solar-multi-model-mcp-aqq9qd?s=readme)
 
 [AI 一键安装](#ai-一键安装) · [直接部署](#三步自助部署) · [支持的 AI 客户端](#支持的-ai-客户端) · [模型目录](docs/MODELS.md) · [使用指南](#使用指南) · [English](#english)
 
