@@ -73,7 +73,8 @@ final class CoreTests:XCTestCase{
     }
 
     func testStrictCredential()throws{
-        XCTAssertEqual(Credentials.account,"dialogue-endpoint-v1")
+        XCTAssertEqual(Credentials.account,"dialogue-endpoint-v2")
+        XCTAssertNotEqual(Credentials.account,"dialogue-endpoint-v1")
         XCTAssertEqual(try config().endpoint.absoluteString,"https://example.invalid/api/dialogue")
         for invalid in ["http://example.invalid/api/dialogue","https://alice@example.invalid/api/dialogue","https://example.invalid/api/dialogue?q=1","https://example.invalid/api/dialogue#x","https://example.invalid/monitor","https://example.invalid/api/siri","https://example.invalid/api/dialogue/","https://example.invalid:1234/api/dialogue"]{
             XCTAssertThrowsError(try DialogueCredential(endpoint:invalid,token:token),invalid)
