@@ -46,19 +46,36 @@ final class LaunchTests:XCTestCase {
         app.buttons["solar.connection.save"].tap()
         XCTAssertTrue(app.staticTexts["solar.connection.error"].waitForExistence(timeout:5))
         app.buttons["取消"].tap()
+        XCTAssertTrue(app.navigationBars["连接设置"].waitForNonExistence(timeout:8))
         app.buttons["新对话"].tap()
-        let input=app.descendants(matching:.any).matching(identifier:"solar.chat.input").firstMatch
-        XCTAssertTrue(input.waitForExistence(timeout:5))
+        let input=app.textFields["solar.chat.input"]
+        XCTAssertTrue(input.waitForExistence(timeout:8))
         input.tap()
-        input.typeText("Solar native typing")
-        XCTAssertTrue((input.value as? String ?? "").contains("Solar native typing"))
+        if !app.keyboards.firstMatch.waitForExistence(timeout:4){input.tap()}
+        let expected="Solar native typing"
+        input.typeText(expected)
+        let typedPredicate=NSPredicate(format:"value CONTAINS %@",expected)
+        if XCTWaiter.wait(for:[XCTNSPredicateExpectation(predicate:typedPredicate,object:input)],timeout:4) != .completed {
+            // A simulator may still be finishing the previous keyboard dismissal.
+            // Retry only if no input was accepted; partial text must fail as usual.
+            let actual=input.value as? String ?? ""
+            if actual.isEmpty || actual == "问问星语" {
+                input.tap()
+                if !app.keyboards.firstMatch.waitForExistence(timeout:4){input.tap()}
+                input.typeText(expected)
+            }
+        }
+        XCTAssertEqual(XCTWaiter.wait(for:[XCTNSPredicateExpectation(predicate:typedPredicate,object:input)],timeout:5),.completed,"Native chat input must contain the typed text.")
         XCTAssertTrue(app.buttons["发送"].waitForExistence(timeout:5))
         // No Send tap: this verifies only the native input flow, never inference.
     }
-    func testDirectProviderPresetFillsOfficialURLWithoutInference()throws{
+    // Test provider selection first on a fresh simulator process. The previous
+    // CI run could not terminate the preceding mock-send app before this test.
+    func testADirectProviderPresetFillsOfficialURLWithoutInference()throws{
         continueAfterFailure=false
         let app=XCUIApplication()
         app.launch()
+        defer { if app.state == .runningForeground || app.state == .runningBackground { app.terminate() } }
         XCTAssertTrue(app.staticTexts["对话"].waitForExistence(timeout:10))
         let connection=app.buttons["solar.connection.open"]
         XCTAssertTrue(connection.waitForExistence(timeout:5));connection.tap()
@@ -69,12 +86,15 @@ final class LaunchTests:XCTestCase {
         let picker=app.descendants(matching:.any).matching(identifier:"solar.direct.preset").firstMatch
         XCTAssertTrue(picker.waitForExistence(timeout:5));picker.tap()
         let choice=app.buttons["阿里云百炼 / 通义千问 · 北京"]
-        XCTAssertTrue(choice.waitForExistence(timeout:5));choice.tap()
+        XCTAssertTrue(choice.waitForExistence(timeout:8));choice.tap()
         let url=app.textFields["solar.direct.base"]
         XCTAssertTrue(url.waitForExistence(timeout:5))
         XCTAssertEqual(url.value as? String,"https://dashscope.aliyuncs.com/compatible-mode/v1")
         XCTAssertTrue(app.secureTextFields["solar.direct.key"].exists)
-        XCTAssertFalse(app.buttons["solar.direct.discover"].isEnabled,"No key means no discovery or paid call.")
+        let discover=app.buttons["solar.direct.discover"]
+        if !discover.exists { app.swipeUp() }
+        XCTAssertTrue(discover.waitForExistence(timeout:5))
+        XCTAssertFalse(discover.isEnabled,"No key means no discovery or paid call.")
         capture("XT-DirectProviderPreset",app)
     }
     func testChatSendShowsPendingBeforeSlowStatusAndAllowsStop()throws{
@@ -82,6 +102,7 @@ final class LaunchTests:XCTestCase {
         let app=XCUIApplication()
         app.launchEnvironment["SOLAR_UI_TEST_CHAT_PERF"]="1"
         app.launch()
+        defer { if app.state == .runningForeground || app.state == .runningBackground { app.terminate() } }
         XCTAssertTrue(app.staticTexts["对话"].waitForExistence(timeout:10))
         app.buttons["新对话"].tap()
         let input=app.descendants(matching:.any).matching(identifier:"solar.chat.input").firstMatch
