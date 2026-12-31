@@ -176,6 +176,7 @@ final class NativePerformanceAcceptanceUITests:XCTestCase {
         XCTAssertTrue(first.waitForExistence(timeout:30))
         XCTAssertTrue(first.label.contains("合成超长回答开头"))
         var m=fields(app,needs:["replyFrame","replyValidated","replySaved","finished","replySlicesStarted","replySlicesReady"])
+        XCTAssertFalse(app.staticTexts["solar.chat.requesting"].exists,"A completed long response must replace the pending row, not merely add chunks.")
         XCTAssertGreaterThanOrEqual(m["replySlicesReady"]!,m["replySlicesStarted"]!)
         XCTAssertEqual(m["chars"],50000);XCTAssertEqual(m["savedChars"],50000)
         XCTAssertEqual(m["requests"],1);m["xcuiTapAndPromptObservedMs"]=ax

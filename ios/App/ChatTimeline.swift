@@ -1,6 +1,11 @@
 import SwiftUI
 import UIKit
 
+// A pending row and a long-reply header must not share SwiftUI identity.
+// Otherwise lazy row reuse can retain the pending cell or never mount the
+// task that prepares the already-validated answer.
+private struct LongReplyAnchor:Hashable{let turn:UUID}
+
 /// Do not rebuild the conversation when the composer, dictation, capability
 /// status, or speech progress changes. History revisions are cheap counters;
 /// never compare a full megabyte-sized response to decide whether to render.
@@ -24,8 +29,12 @@ struct ChatTimeline: View, Equatable {
     private struct ScrollKey:Equatable {
         let last:UUID?
         let replyVisible:Bool
+        let longReply:Bool
     }
-    private var scrollKey:ScrollKey{ScrollKey(last:dialogue.turns.last?.id,replyVisible:dialogue.turns.last?.reply != nil)}
+    private var scrollKey:ScrollKey{
+        let turn=dialogue.turns.last
+        return ScrollKey(last:turn?.id,replyVisible:turn?.reply != nil,longReply:(turn?.reply?.utf8.count ?? 0)>ReplyDisplayChunks.smallByteCount)
+    }
     @State private var followsLatest=true
 
     var body:some View {
@@ -60,7 +69,8 @@ struct ChatTimeline: View, Equatable {
                      // Avoid animated traversal/layout of a new long response.
                      // On receipt start at the newest turn, not the last line.
                      if current.last==old.last && current.replyVisible && !old.replyVisible {
-                         proxy.scrollTo(last,anchor:.top)
+                         if current.longReply{proxy.scrollTo(LongReplyAnchor(turn:last),anchor:.top)}
+                         else{proxy.scrollTo(last,anchor:.top)}
                      }else if old.last != current.last {
                          proxy.scrollTo("bottom",anchor:.bottom)
                      }
@@ -138,8 +148,8 @@ private struct ChatTurnRow:View,Equatable {
 }
 
 /// Long replies are separate children of the outer lazy timeline rather than
-/// one enormous VStack nested inside a turn. The prompt keeps the original
-/// turn ID as a scroll anchor; each visible chunk keeps its own stable ID.
+/// one enormous VStack nested inside a turn. The prompt has a distinct
+/// long-reply scroll anchor; each visible chunk keeps its own stable ID.
 /// The stored/copy/spoken response is still the complete original string.
 private struct LongChatTurnRows:View {
     let turn:Turn
@@ -152,21 +162,7 @@ private struct LongChatTurnRows:View {
     var body:some View{
         Group{
             ChatTurnRow(turn:turn,inProgress:false,preparing:false,saving:saving,reader:reader,dictation:dictation,showsReplyBody:false)
-                .equatable().id(turn.id).padding(.bottom,14)
-                .task(id:turn.id){
-                    guard chunks==nil else{return}
-                    #if DEBUG
-                    if NativePerfProbe.enabled { NativePerfProbe.shared.mark("replySlicesStarted") }
-                    #endif
-                    let original=response
-                    let worker=Task.detached(priority:.userInitiated){try ReplyDisplayChunks.slices(original)}
-                    let value=try? await withTaskCancellationHandler(operation:{try await worker.value},onCancel:{worker.cancel()})
-                    guard !Task.isCancelled,let value else{return}
-                    #if DEBUG
-                    if NativePerfProbe.enabled { NativePerfProbe.shared.mark("replySlicesReady") }
-                    #endif
-                    chunks=value
-                }
+                .equatable().id(LongReplyAnchor(turn:turn.id)).padding(.bottom,14)
             if let chunks{
                 ForEach(chunks.indices,id:\.self){index in
                     Text(String(chunks[index])).font(.body).lineSpacing(6).textSelection(.enabled)
@@ -178,7 +174,25 @@ private struct LongChatTurnRows:View {
                         #endif
                 }
             }else{
+                // Schedule from this newly mounted lazy child, not from the
+                // header reused by the prior pending row. A cancelled task is
+                // retried naturally if the placeholder becomes visible again.
                 ProgressView("正在呈现长回答…").font(.caption)
+                    .id(ChunkID(turn:turn.id,offset:-1))
+                    .task(id:turn.id){
+                        guard chunks==nil else{return}
+                        #if DEBUG
+                        if NativePerfProbe.enabled { NativePerfProbe.shared.mark("replySlicesStarted") }
+                        #endif
+                        let original=response
+                        let worker=Task.detached(priority:.userInitiated){try ReplyDisplayChunks.slices(original)}
+                        let value=try? await withTaskCancellationHandler(operation:{try await worker.value},onCancel:{worker.cancel()})
+                        guard !Task.isCancelled,let value else{return}
+                        #if DEBUG
+                        if NativePerfProbe.enabled { NativePerfProbe.shared.mark("replySlicesReady") }
+                        #endif
+                        chunks=value
+                    }
             }
             Group{
                 if saving{ProgressView("正在安全保存…").font(.caption).accessibilityIdentifier("solar.chat.saving")}
