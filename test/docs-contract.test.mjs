@@ -54,11 +54,11 @@ test("JT display names, stable SolarOS MCP identity, and public docs retain the 
  assert.doesNotMatch(guide,/1–2000 字|单文件 512 KiB|图片最长边 2048 像素/);
  const project=read("ios/SolarDialogue.xcodeproj/project.pbxproj"),speech=read("ios/App/Speech.swift"),client=read("ios/Core/SiriClient.swift");
  // The public release remains 1.6.2 while the native 1.6.3 candidate is under test.
- const candidateBuild=/MARKETING_VERSION = 1\.6\.3; CURRENT_PROJECT_VERSION = 12;/g;
+ const candidateBuild=/MARKETING_VERSION = 1\.6\.3; CURRENT_PROJECT_VERSION = 13;/g;
  assert.equal([...project.matchAll(candidateBuild)].length,2);
- assert.match(native,/1\.6\.3 构建 12 · Siri 注册修订（候选）/);
- assert.match(read("ios/App/Info.plist"),/<key>INAlternativeAppName<\/key><string>JT<\/string>/);
- assert.match(read("ios/App/AskXTIntent.swift"),/shortTitle: "向 JT 提问"/);
+ assert.match(native,/1\.6\.3 构建 13 · Siri 注册修订（候选）/);
+ assert.match(read("ios/App/Info.plist"),/<key>INAlternativeAppName<\/key><string>星语<\/string>/);
+ assert.match(read("ios/App/AskXTIntent.swift"),/shortTitle: "问问星语"/);
  assert.match(read("ios/App/SolarDialogueApp.swift"),/XTShortcuts\.refreshRegistration\(\)/);
  assert.match(native,/1\.6\.2 构建 10 · Siri 延迟优化/);
  assert.match(project,/PRODUCT_BUNDLE_IDENTIFIER = org\.solar\.dialogue;/);
