@@ -1,6 +1,6 @@
 # XT 独立 App 接入
 
-[下载 XT 1.6.2 未签名 IPA](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/tag/solar-ios-v1.6.2) · [原生 iOS 源码、功能及构建说明](../ios/README.md)
+[下载 XT 1.6.3 未签名 IPA](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/tag/solar-ios-v1.6.3) · [原生 iOS 源码、功能及构建说明](../ios/README.md)
 
 此方式连接你自己部署的 JT 多模型（Cloudflare Worker / Node / Docker），不使用作者的个人实例。XT 使用独立问答权限。通过 Siri 唤起 XT 时也使用此连接，无需管理员权限或旧版 Siri 口令。
 
@@ -11,11 +11,11 @@
 
 ## Siri 语音提问
 
-对 Siri 说「启用 XT」，听到提示后提出问题。在 Siri 等待下一次输入时可直接追问。说「结束」或关闭 Siri 可退出。后续请求携带本次会话的问答，不读取 App 的本地聊天记录。系统超时后需重新唤起。
+对 Siri 说「问问星语」，听到提示后提出问题。在 Siri 等待下一次输入时可直接追问。说「结束」或关闭 Siri 可退出。后续请求携带本次会话的问答，不读取 App 的本地聊天记录。系统超时后需重新唤起。
 
 ## API 合约（协议 2）
 
-- `POST /api/dialogue`，`Content-Type: application/json`，请求头 `Authorization: Bearer <SOLAR_DIALOGUE_TOKEN>`。XT 1.6.2 请求统一声明 `X-Solar-Dialogue-Protocol: 2`。
+- `POST /api/dialogue`，`Content-Type: application/json`，请求头 `Authorization: Bearer <SOLAR_DIALOGUE_TOKEN>`。XT 1.6.3 请求统一声明 `X-Solar-Dialogue-Protocol: 2`。
 - `{"mode":"status"}`：只读，不消耗推理额度。认证成功后返回 `capabilities`（协议与实际文字/媒体/像素/总请求限额）、独立 APP 模型选择及可选更新信息；客户端按实际能力校验，不需要额外供应商口令。
 - `{"mode":"ask","model":"auto","prompt":"你好"}`：当前单模型 / 自动路由问答。服务默认文字最多 2,000,000 UTF-16 代码单元，纯文字序列化 JSON 请求最多 8 MiB；服务所有者可配置 `SOLAR_TEXT_MAX_CHARS`（至 4,000,000）、`SOLAR_TEXT_BODY_MAX_BYTES`（至 16 MiB）。实际模型、供应商及客户端上下文限制仍适用；这不是模型 Token 配额。
 - `{"mode":"media","model":"auto","prompt":"描述图片","media":{"mime_type":"image/png","data":"BASE64"},"consent":true}`：明确同意后只提交一份非敏感附件，自动匹配有实际媒体能力的已配置模型（图片/PDF/MP3/M4A/WAV/MP4）。默认解码附件 ≤8 MiB、图片最长边 ≤4096 像素、总像素 ≤16,777,216；所有者可配置 `SOLAR_MEDIA_MAX_BYTES`（至 12 MiB）、`SOLAR_IMAGE_MAX_DIMENSION`（至 8192）、`SOLAR_IMAGE_MAX_PIXELS`（至 40,000,000）。JSON 总请求受 `max_request_bytes` 安全边界限制（最高 20 MiB）；具体以上述 status 和上游实际能力为准，非法格式或超限未派发模型请求。不要发送敏感文件。

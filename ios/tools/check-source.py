@@ -18,7 +18,13 @@ intent=(root/'App/AskXTIntent.swift').read_text()
 assert 'AppIntent' not in '\n'.join(p.read_text() for p in root.joinpath('App').glob('*.swift') if p.name!='AskXTIntent.swift')
 assert 'openAppWhenRun: Bool { false }' in intent and 'IntentModes { .background }' in intent
 assert '.requiresAuthentication' in intent and 'AppShortcutsProvider' in intent
-assert plistlib.loads((root/'App/Info.plist').read_bytes())['CFBundleDisplayName']=='XT'
+info=plistlib.loads((root/'App/Info.plist').read_bytes())
+assert info['CFBundleDisplayName']=='XT'
+assert info['INAlternativeAppNames']==[{'INAlternativeAppName':'星语'}]
+assert 'static func refreshRegistration()' in intent and 'updateAppShortcutParameters()' in intent
+assert 'XTShortcuts.refreshRegistration()' in (root/'App/SolarDialogueApp.swift').read_text()
+assert 'static var title: LocalizedStringResource = "问问星语"' in intent
+assert 'shortTitle: "问问星语"' in intent
 for forbidden in ('HistoryStore','AVSpeechSynthesizer','UIApplication','Credentials.save','print('):
  assert forbidden not in intent+(root/'Core/VoiceQuestion.swift').read_text(), forbidden
 for lang in ['zh-Hans','zh-Hant','en']:
@@ -26,9 +32,9 @@ for lang in ['zh-Hans','zh-Hant','en']:
  assert path in project
  lines=(root/'App'/path).read_text().splitlines()
  token='$'+'{applicationName}'
- prefix={'zh-Hans':'启用','zh-Hant':'啟用','en':'Activate '}[lang]
- assert lines == [f'"启用{token}" = "{prefix}{token}";', f'"{token}" = "{token}";']
- assert r'phrases: ["启用\(.applicationName)", "\(.applicationName)"]' in intent
+ localized={'zh-Hans':f'问问{token}','zh-Hant':f'問問{token}','en':f'Ask {token} a question'}[lang]
+ assert lines == [f'"问问{token}" = "{localized}";']
+ assert r'phrases: ["问问\(.applicationName)"]' in intent
 assert 'saveSiri(' not in '\n'.join(p.read_text() for p in swift)
 assert '/api/siri' not in '\n'.join(p.read_text() for p in swift)
 assert 'dialogue-endpoint-v1' in (root/'Core/Credentials.swift').read_text()

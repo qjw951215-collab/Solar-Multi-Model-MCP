@@ -1,7 +1,7 @@
 import AppIntents
 
 struct AskXTIntent: AppIntent {
-    static var title: LocalizedStringResource = "启用 XT"
+    static var title: LocalizedStringResource = "问问星语"
     static var description = IntentDescription("把这个问题发给已连接的 SolarOS 服务，由 Siri 读出回答。")
     static var authenticationPolicy: IntentAuthenticationPolicy { .requiresAuthentication }
     static var openAppWhenRun: Bool { false }
@@ -35,11 +35,16 @@ struct AskXTIntent: AppIntent {
 }
 
 struct XTShortcuts: AppShortcutsProvider {
+    // Register the built-in action again when the app launches after an update.
+    static func refreshRegistration() {
+        updateAppShortcutParameters()
+    }
+
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
             intent: AskXTIntent(),
-            phrases: ["启用\(.applicationName)", "\(.applicationName)"],
-            shortTitle: "启用 XT",
+            phrases: ["问问\(.applicationName)"],
+            shortTitle: "问问星语",
             systemImageName: "bubble.left.and.bubble.right"
         )
     }
