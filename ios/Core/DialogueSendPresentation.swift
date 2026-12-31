@@ -36,7 +36,10 @@ struct DialogueSendPresentation: Sendable {
 /// the reply used by history, copy, speech, or subsequent model context.
 enum ReplyDisplayChunks {
     static let smallByteCount=8_192
-    static let targetCharacters=2_048
+    // Bound work for a single visible Text layout, not the answer.
+    // Smaller rows reduce first-page layout and make long native scrolling
+    // more predictable with the keyboard open.
+    static let targetCharacters=512
     static func split(_ text:String,target:Int=targetCharacters)throws->[String] {
         try slices(text,target:target).map{String($0)}
     }

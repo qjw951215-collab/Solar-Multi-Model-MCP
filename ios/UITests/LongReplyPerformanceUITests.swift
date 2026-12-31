@@ -200,16 +200,30 @@ final class NativePerformanceAcceptanceUITests:XCTestCase {
         let after=fields(app,needs:["finished"])
         XCTAssertEqual(after["requests"],1)
         report("long-scroll-composer",after)
-        // Reach the genuine final displayed slice (not merely the saved count).
-        // Fast gestures are viewport-only; no new model request or shortening.
+        // Verify actual forward scrolling even with the keyboard/draft present.
+        // A 50,000-character answer can be over 60,000 points high: requiring
+        // a fixed number of swipes in a 357-point viewport does not establish
+        // that a user can navigate it efficiently. The product now provides
+        // a direct jump while preserving normal native scrolling.
         let scroll=app.scrollViews.firstMatch
-        var reachedEnd=false
-        for _ in 0..<64{
-            let endings=app.staticTexts.matching(NSPredicate(format:"identifier BEGINSWITH %@ AND label CONTAINS %@","solar.chat.reply.chunk.","合成超长回答末尾"))
-            if endings.firstMatch.exists,endings.firstMatch.isHittable{reachedEnd=true;break}
+        XCTAssertTrue(scroll.exists)
+        let later=app.staticTexts.matching(NSPredicate(format:"identifier BEGINSWITH %@ AND identifier != %@","solar.chat.reply.chunk.","solar.chat.reply.chunk.0"))
+        var advanced=false
+        for _ in 0..<12{
+            if later.allElementsBoundByIndex.contains(where:{$0.isHittable && $0.frame.intersects(scroll.frame)}){advanced=true;break}
             scroll.swipeUp(velocity:.fast)
         }
-        XCTAssertTrue(reachedEnd,"The original 50,000-character reply must remain fully reachable.")
+        XCTAssertTrue(advanced,"Native scrolling must expose later text slices.")
+        let endings=app.staticTexts.matching(NSPredicate(format:"identifier BEGINSWITH %@ AND label CONTAINS %@","solar.chat.reply.chunk.","合成超长回答末尾"))
+        let jump=app.buttons["solar.chat.jump.latest"]
+        if !(endings.firstMatch.exists && endings.firstMatch.isHittable){
+            XCTAssertTrue(jump.waitForExistence(timeout:5))
+            jump.tap()
+        }
+        XCTAssertTrue(endings.firstMatch.waitForExistence(timeout:15))
+        XCTAssertTrue(endings.firstMatch.isHittable && endings.firstMatch.frame.intersects(scroll.frame),"The real final slice of the original 50,000-character answer must be reachable on screen.")
+        XCTAssertTrue(endings.firstMatch.label.contains("合成超长回答末尾"))
+        XCTAssertTrue((input.value as? String ?? "").contains("composer still responsive"))
         XCTAssertEqual(fields(app,needs:["finished"])["requests"],1)
     }
     func testNativeLaunchMetrics(){

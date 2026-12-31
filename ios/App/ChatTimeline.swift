@@ -36,6 +36,7 @@ struct ChatTimeline: View, Equatable {
         return ScrollKey(last:turn?.id,replyVisible:turn?.reply != nil,longReply:(turn?.reply?.utf8.count ?? 0)>ReplyDisplayChunks.smallByteCount)
     }
     @State private var followsLatest=true
+    @State private var bottomVisible=false
 
     var body:some View {
         GeometryReader{viewport in
@@ -61,7 +62,29 @@ struct ChatTimeline: View, Equatable {
                      if drag.translation.height>12{followsLatest=false}
                  })
                  .onPreferenceChange(BottomOffset.self){offset in
-                     if let offset,offset>=0,offset<=viewport.size.height+80{followsLatest=true}
+                     let nearBottom=offset.map{$0>=0 && $0<=viewport.size.height+80} ?? false
+                     bottomVisible=nearBottom
+                     if nearBottom{followsLatest=true}
+                 }
+                 .overlay(alignment:.bottomTrailing){
+                     // A long response can be tens of thousands of points tall.
+                     // Keep the original text selectable and offer a direct,
+                     // nonanimated viewport jump instead of requiring dozens
+                     // of finger swipes. This never changes the stored answer.
+                     if scrollKey.longReply && !bottomVisible{
+                         Button{
+                             followsLatest=true
+                             proxy.scrollTo("bottom",anchor:.bottom)
+                         }label:{
+                             Image(systemName:"arrow.down").font(.system(size:16,weight:.semibold))
+                                 .frame(width:44,height:44)
+                                 .background(.regularMaterial,in:Circle())
+                                 .overlay(Circle().strokeBorder(Color.secondary.opacity(0.20),lineWidth:0.65))
+                         }.buttonStyle(.plain)
+                             .accessibilityLabel("跳至回答末尾")
+                             .accessibilityIdentifier("solar.chat.jump.latest")
+                             .padding(.trailing,14).padding(.bottom,10)
+                     }
                  }
                  .onAppear{followsLatest=true;proxy.scrollTo("bottom",anchor:.bottom)}
                  .onChange(of:scrollKey){old,current in
