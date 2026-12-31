@@ -385,7 +385,6 @@ struct ChatView:View{
         ScrollView{
             VStack(spacing:12){
                 Text("今天想聊什么？").font(.system(.title2,design:.default,weight:.semibold))
-                Text("智能调度 · 多模态").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
             }.frame(maxWidth:.infinity).padding(.horizontal,20).padding(.vertical,32)
         }.defaultScrollAnchor(.center).scrollBounceBehavior(.basedOnSize)
     }
@@ -402,7 +401,9 @@ struct ChatView:View{
                 focus=false
                 if let onSidebar{onSidebar()}else if let onBack{onBack()}else{model.home()}
             }.accessibilityIdentifier(onSidebar == nil ? "xt.chat.back":"xt.sidebar.open")
-            Text(title ?? "XT").font(.headline).lineLimit(1).truncationMode(.tail).frame(maxWidth:.infinity)
+            if let title{
+                Text(title).font(.headline).lineLimit(1).truncationMode(.tail).frame(maxWidth:.infinity)
+            }else{Spacer(minLength:0)}
             if model.current != nil{
                 Menu{
                     Toggle("自动朗读",isOn:$model.autoRead)

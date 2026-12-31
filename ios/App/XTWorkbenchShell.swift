@@ -215,11 +215,9 @@ private extension View {
             }
         case .chat:
             if showingHistory || model.selected==nil {
-                HistoryView(model:model,onOpen:openChat,onSidebar:{openSidebar()},
-                    onTask:modules.available(.task) ? {open(.task)}:nil)
+                HistoryView(model:model,onOpen:openChat,onSidebar:{openSidebar()})
             }else{
-                ChatView(model:model,reader:model.reader,dictation:model.dictation,onBack:history,onSidebar:{openSidebar()},
-                    onTask:modules.available(.task) ? {open(.task)}:nil)
+                ChatView(model:model,reader:model.reader,dictation:model.dictation,onBack:history,onSidebar:{openSidebar()})
             }
         case .workbench:
             if let destination{
@@ -364,8 +362,8 @@ private extension View {
                 LazyVStack(alignment:.leading,spacing:12){
                     HStack(alignment:.center,spacing:10){
                         VStack(alignment:.leading,spacing:4){
-                            Text("XT").font(.system(.largeTitle,design:.rounded).weight(.semibold))
-                            Text("工作概览").font(.subheadline).foregroundStyle(.secondary)
+                            Text("工作概览").font(.system(.title,design:.rounded).weight(.semibold))
+                            Text("任务、项目与对话").font(.subheadline).foregroundStyle(.secondary)
                         }.frame(maxWidth:.infinity,alignment:.leading).layoutPriority(1)
                         SolarMark(prominent:true).scaleEffect(0.53).frame(width:86,height:74)
                     }.padding(.top,3)
@@ -509,7 +507,7 @@ private extension View {
         VStack(alignment:.leading,spacing:10){
             HStack{
                 if tab != .chat{SolarMark().scaleEffect(0.30).frame(width:44,height:44)}
-                Text(tab == .chat ? "XT 对话":"XT").font(.title2.weight(.semibold))
+                Text(tab == .chat ? "对话":"XT").font(.title2.weight(.semibold))
                 Spacer(minLength:6)
                 Button(action:closeSidebar){Image(systemName:"xmark").font(.body.weight(.medium))
                     .frame(width:44,height:44).contentShape(Rectangle())}
