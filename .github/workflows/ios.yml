@@ -14,7 +14,7 @@ concurrency:
 jobs:
   verify:
     runs-on: macos-26
-    timeout-minutes: 75
+    timeout-minutes: 95
     defaults:
       run:
         working-directory: ios
@@ -41,22 +41,46 @@ jobs:
           grep -Eq 'SWIFT_OPTIMIZATION_LEVEL = -O$' /tmp/solar-simulator-settings.txt
           xcodebuild -project SolarDialogue.xcodeproj -scheme SolarDialogue -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build/simulator SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- build
           xcodebuild -project SolarDialogue.xcodeproj -scheme SolarDialogue -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build/device CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Capture actual native appearance previews first
+        timeout-minutes: 25
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/preview/appearance build/ui
+          xcrun simctl list devices available -j > build/preview/devices.json
+          udid=$(python3 -c 'import json;d=json.load(open("build/preview/devices.json"))["devices"];print(next(v["udid"] for k,vs in sorted(d.items(),reverse=True) for v in vs if v["isAvailable"] and "iPhone" in v["name"]))')
+          echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid" || true
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl install "$udid" build/simulator/Build/Products/Release-iphonesimulator/SolarDialogue.app
+          set +e
+          xcodebuild -project SolarDialogue.xcodeproj -scheme SolarDialogue -configuration Release -destination "platform=iOS Simulator,id=$udid" -derivedDataPath build/simulator -resultBundlePath build/ui/SolarVisual.xcresult -parallel-testing-enabled NO SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- -only-testing:SolarDialogueUITests/XTWorkbenchShellUITests/testNativeHomeWorkbenchSidebarLightAndDark -only-testing:SolarDialogueUITests/LaunchTests/testNativeVisualStatesInBothAppearances test
+          result=$?
+          set -e
+          xcrun xcresulttool export attachments --path build/ui/SolarVisual.xcresult --output-path build/preview/appearance
+          exit "$result"
+      - name: Upload actual native display preview
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SolarDialogue-native-appearance-preview
+          path: ios/build/preview/appearance/
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Native simulator UI launch, input and system appearance
         timeout-minutes: 55
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p build/preview build/ui
-          xcrun simctl list devices available -j > build/preview/devices.json
-          udid=$(python3 -c 'import json;d=json.load(open("build/preview/devices.json"))["devices"];print(next(v["udid"] for k,vs in sorted(d.items(),reverse=True) for v in vs if v["isAvailable"] and "iPhone" in v["name"]))')
-          xcrun simctl boot "$udid" || true
+          udid="$SIMULATOR_UDID"
           xcrun simctl bootstatus "$udid" -b
           xcrun simctl install "$udid" build/simulator/Build/Products/Release-iphonesimulator/SolarDialogue.app
           # XCUITest opens a real native chat, checks no fresh-launch modal, types
           # into the system input and intentionally does not send an inference.
           # Both original texts must start actual system utterance callbacks in <20s and finish all queued clauses; callbacks are not PCM/acoustic measurements.
           set +e
-          xcodebuild -project SolarDialogue.xcodeproj -scheme SolarDialogue -configuration Release -destination "platform=iOS Simulator,id=$udid" -derivedDataPath build/simulator -resultBundlePath build/ui/SolarUI.xcresult -parallel-testing-enabled NO SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- test
+          xcodebuild -project SolarDialogue.xcodeproj -scheme SolarDialogue -configuration Release -destination "platform=iOS Simulator,id=$udid" -derivedDataPath build/simulator -resultBundlePath build/ui/SolarUI.xcresult -parallel-testing-enabled NO SWIFT_ACTIVE_COMPILATION_CONDITIONS=DEBUG CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- -skip-testing:SolarDialogueUITests/XTWorkbenchShellUITests/testNativeHomeWorkbenchSidebarLightAndDark -skip-testing:SolarDialogueUITests/LaunchTests/testNativeVisualStatesInBothAppearances test
           test_result=$?
           set -e
           mkdir -p build/preview/interaction
@@ -115,4 +139,5 @@ jobs:
             ios/build/preview/light.png
             ios/build/preview/dark.png
             ios/build/preview/interaction/
+            ios/build/preview/appearance/
           retention-days: 7

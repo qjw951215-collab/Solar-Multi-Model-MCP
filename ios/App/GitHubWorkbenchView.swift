@@ -131,7 +131,7 @@ struct GitHubWorkbenchView:View {
             Text(selectedRun.name ?? "运行")
             ForEach(jobs){job in Button{loadLog(id,job.id)}label:{VStack(alignment:.leading){Text(job.name);Text(job.conclusion ?? job.status).font(.caption)}}.disabled(busy)}
             if let logText{Button("查看完整已取得日志"){preview(logText,"CI 日志")}}
-            if let job=logJobID,let run=selectedRun,let url=URL(string:"https://github.com/\(id.description)/actions/runs/\(run.id)/job/\(job)"){Link("在 GitHub 查看原始完整日志",destination:url)}
+            if let job=logJobID,let url=URL(string:"https://github.com/\(id.description)/actions/runs/\(selectedRun.id)/job/\(job)"){Link("在 GitHub 查看原始完整日志",destination:url)}
         }else {
             ForEach(runs){run in Button{loadJobs(id,run,1)}label:{VStack(alignment:.leading){Text(run.name ?? "#\(run.id)");Text(run.conclusion ?? run.status).font(.caption)}}.disabled(busy)}
         }
