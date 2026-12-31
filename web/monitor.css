@@ -696,3 +696,55 @@ html[data-hub-embedded] .focus-stream .call-main .client-meta img{flex:none}
 html[data-hub-embedded] .focus-stream .ds-row-value{flex:none;white-space:nowrap;min-width:52px}
 
 @media(max-width:360px){html[data-hub-embedded] .navigation button{font-size:10px;padding-inline:1px}}
+
+/* Model catalog: one hierarchy/grid, not an extra dashboard or new theme.
+   Keep full names, counts, status/billing and the independent switch readable. */
+.model-catalog-page{gap:20px;width:100%;min-width:0}
+.model-catalog-page .ds-page-heading{margin-bottom:0}
+.model-catalog-tools{min-width:0;display:grid;gap:8px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.model-catalog-tools .ds-search{margin:0}
+.model-catalog-tools .ds-filter-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.model-catalog-tools .ds-filter-row select{min-width:0;max-width:100%;background:var(--panel);border:1px solid var(--line);text-overflow:ellipsis}
+.model-catalog-tools .model-segments{gap:6px}
+.model-catalog-tools .model-segments button{font-variant-numeric:tabular-nums}
+.model-catalog-tools>.text-button{justify-self:start;min-height:44px;color:var(--accent)}
+.model-catalog-page .model-group{background:transparent;border:0;box-shadow:none}
+.model-catalog-page .group-head{justify-content:space-between;min-height:44px;padding:0 2px 5px}
+.model-catalog-page .group-head small{margin-left:6px;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+.model-catalog-page .model-list{padding-inline:14px;box-shadow:none}
+.model-catalog-page .model-row{gap:8px;min-height:72px}
+.model-catalog-page .model-row .model{gap:10px;min-width:0}
+.model-catalog-page .model-identity{flex:1;min-width:0;display:grid;gap:3px}
+.model-catalog-page .model-identity>b{line-height:1.32;overflow-wrap:anywhere}
+.model-catalog-page .model-identity>small{margin:0;line-height:1.32;overflow-wrap:anywhere}
+.model-catalog-page .model-state{margin:0;line-height:1.32;overflow-wrap:anywhere}
+.model-catalog-page .model-switch{flex:none}
+.selected-title{min-width:0;overflow-wrap:anywhere}
+.selected-title .selected-model-status{margin-top:4px}
+.selected-model-id{border-top:1px solid var(--line);padding-block:10px 2px;margin-top:12px;display:grid;gap:4px;min-width:0}
+.selected-model-id code{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.selected-model-id small{font-weight:650}
+html[data-hub-embedded] .embedded-list-heading{margin-top:4px}
+html[data-hub-embedded] .focus-status .service-state{padding:9px 12px;min-height:52px}
+html[data-hub-embedded] .focus-status .service-state b{font-size:18px;line-height:1.3}
+html[data-hub-embedded] .focus-status .service-state small{margin-top:3px;font-size:11px}
+html[data-hub-embedded] .focus-status .focus-metrics button{min-height:66px;margin-block:5px}
+html[data-hub-embedded] .focus-status .focus-metrics strong{font-size:24px}
+@media(min-width:760px){
+ .model-catalog-tools{grid-template-columns:minmax(200px,1fr) minmax(0,1.1fr);column-gap:12px}
+ .model-catalog-tools .model-segments{grid-column:1/-1;max-width:480px}
+ .model-catalog-page .model-identity{grid-template-columns:minmax(0,1fr) minmax(120px,.48fr);column-gap:18px;align-items:center}
+ .model-catalog-page .model-identity>b,.model-catalog-page .model-identity>small{grid-column:1}
+ .model-catalog-page .model-identity .model-state{grid-column:2;grid-row:1 / span 2;text-align:right}
+ .model-catalog-page .model-row{min-height:62px}
+ .model-catalog-page .model-list{padding-inline:18px}
+ .model-catalog-page .model-list>div:nth-child(-n+2){border-top:0}
+}
+@media(max-width:370px){
+ .model-catalog-page{gap:16px}
+ .model-catalog-tools .ds-filter-row{gap:5px}
+ .model-catalog-tools .ds-filter-row select{font-size:11px;padding-inline:6px}
+ .model-catalog-page .model-list{padding-inline:10px}
+ .model-catalog-page .model-row,.model-catalog-page .model-row .model{gap:7px}
+ .model-catalog-page .model-identity>b{font-size:14px}
+}

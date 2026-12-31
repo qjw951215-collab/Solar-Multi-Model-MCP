@@ -26,7 +26,7 @@ export function publicConfig(source) {
     workers_dev: true,
     preview_urls: false,
     keep_vars: true,
-    vars: {SOLAR_PAID_ONLY: "false", SOLAR_LOCAL_QUOTAS: "on", SOLAR_SF_PRIORITY: "free"},
+    vars: {SOLAR_PAID_ONLY: "false", SOLAR_LOCAL_QUOTAS: "on", SOLAR_SF_PRIORITY: "free", XT_CONNECTION_CODE_V2_ONLY: "true"},
     assets: {directory: "./dist", binding: "ASSETS", run_worker_first: true},
     d1_databases: [{binding: "DB", database_name: db[0].database_name, database_id: db[0].database_id, migrations_dir: "./drizzle"}],
     kv_namespaces: [{binding: "OAUTH_KV", id: kv[0].id}],

@@ -7,7 +7,8 @@ enum Credentials {
     private static let service="org.solar.dialogue"
     private static let lock=NSLock()
     // Independent app key. Never read, migrate, or delete the old Siri credential.
-    static let account="dialogue-endpoint-v1"
+    // A v2 installation must bind again; old v1 keys are never loaded.
+    static let account="dialogue-endpoint-v2"
     private struct Encoded:Codable {let endpoint:String;let token:String}
     #if canImport(Security)
     private static var query:[String:Any] {

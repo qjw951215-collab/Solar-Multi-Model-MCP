@@ -45,6 +45,8 @@ try{
  await db.prepare((await readFile('drizzle/0014_dialogue_preferences.sql','utf8')).replace(/^--[^\n]*\n/,'')).run();
  await db.prepare((await readFile('drizzle/0015_app_release_manifest.sql','utf8')).replace(/^--[^\n]*\n/,'')).run();
  await db.prepare(await readFile('drizzle/0018_dialogue_connection_codes.sql','utf8')).run();
+ assert.equal((await r('/ready',{headers:readyHeaders})).status,503);
+ await db.prepare(await readFile('drizzle/0019_dialogue_code_version.sql','utf8')).run();
  assert.equal(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='miniapp_read_sessions'").first(),null);
  assert.equal((await r('/health')).status,200);
  assert.equal(await(await r('/ready',{headers:readyHeaders})).text(),'READY');assert.equal(mockCalls,0);
@@ -363,7 +365,7 @@ try{
  assert.equal((await codePost(issueCode,{cookie:sess,Origin:'https://bad.example'})).status,403);
  assert.equal((await codePost({...issueCode,custom_token:"qjw951215"})).status,400);
  const issuedResponse=await codePost(issueCode);assert.equal(issuedResponse.status,200);assert.match(issuedResponse.headers.get('cache-control'),/no-store/);
- const issuedCode=await issuedResponse.json();assert.match(issuedCode.code,/^XT1\.[A-Za-z0-9_-]+$/);
+ const issuedCode=await issuedResponse.json();assert.match(issuedCode.code,/^XT2\.[A-Za-z0-9_-]+$/);
  const scoped=JSON.parse(Buffer.from(issuedCode.code.slice(4),'base64url').toString('utf8'));assert.equal(scoped.endpoint,origin+'/api/dialogue');assert.match(scoped.token,/^[a-f0-9]{64}$/);assert.notEqual(scoped.token,dialogueToken);
  const codeAuth={Authorization:'Bearer '+scoped.token};
  const codeList=await(await codePost({action:'list'})).json();assert.equal(codeList.codes[0].id,issuedCode.entry.id);assert.ok(!JSON.stringify(codeList).includes(scoped.token));assert.ok(!JSON.stringify(codeList).includes(dialogueToken));

@@ -84,7 +84,7 @@ final class CoreTests:XCTestCase{
     }
     private func connectionCode(_ value:[String:Any])throws->String {
         let bytes=try JSONSerialization.data(withJSONObject:value,options:[.sortedKeys])
-        return "XT1."+bytes.base64EncodedString().replacingOccurrences(of:"+",with:"-").replacingOccurrences(of:"/",with:"_").replacingOccurrences(of:"=",with:"")
+        return "XT2."+bytes.base64EncodedString().replacingOccurrences(of:"+",with:"-").replacingOccurrences(of:"/",with:"_").replacingOccurrences(of:"=",with:"")
     }
     func testConnectionCodeLocalDecodeAndStatusOnlyActivation() async throws {
         let endpoint="https://example.invalid/api/dialogue"
@@ -117,7 +117,7 @@ final class CoreTests:XCTestCase{
             ["endpoint":endpoint,"token":token,"extra":true],
             ["endpoint":endpoint],
         ]
-        var invalid=["XT2.invalid","XT1.a","XT1.%%%",String(repeating:"x",count:5000)]
+        var invalid=["XT2.invalid","XT2.a","XT2.%%%","XT1."+String(try connectionCode(["endpoint":endpoint,"token":token]).dropFirst(4)),String(repeating:"x",count:5000)]
         invalid += try values.map{try connectionCode($0)}
         for value in invalid {
             do {
