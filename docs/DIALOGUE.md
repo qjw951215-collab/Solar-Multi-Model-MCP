@@ -1,16 +1,16 @@
 # XT 独立 App 接入
 
-[下载 XT 1.7.0 未签名 IPA](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/tag/solar-ios-v1.7.0) · [原生 iOS 源码、功能及构建说明](../ios/README.md)
+[下载 XT 未签名 IPA](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases) · [原生 iOS 源码、功能及构建说明](../ios/README.md)
 
-1.7.0 新增纯 App API 直连：无需 MCP 或独立 App 口令，选择供应商预设、填写自己的 API Key 并读取模型目录，详见 [独立 API 直连](../ios/README.md)；直连仅限 App 内文字及兼容图片。以下是 MCP/Siri 连接方式。
+XT 支持独立 API 直连：无需 MCP 或独立 App 口令，选择供应商预设、填写自己的 API Key 并读取模型目录，详见 [独立 API 直连](../ios/README.md)；直连支持文字及兼容图片，原生 Siri 可跟随用户明确选中的模式。以下是 MCP/Siri 连接方式。
 
-## 1.8.0 候选 · 控制台快捷接入
+## 控制台快捷接入
 
-待正式验收的新版本支持从自己的 HTTPS JT 多模型控制台底部「XT 接入」创建独立连接码。设置自定义名称，默认生成 256 位随机密钥；高级用户可输入由可信随机源生成的 64 位十六进制密钥。无需提前配置旧版 APP 口令。复制一次完整 XT1 连接码进入新 XT，确认服务器、完成设备认证后发出只读连接验证。连接码包含 APP 访问密钥，必须私下保管，不放在 URL、仓库、截图或日志中。后台仅存密钥哈希，已发出的连接码不可重新显示，可撤销单条连接；所有使用同一代码的设备同时失去访问权限。已有独立 `SOLAR_DIALOGUE_TOKEN` 保持兼容，不会自动撤销。
+当前源码支持从自己的 HTTPS JT 多模型控制台底部「XT 接入」创建独立连接码。设置自定义名称，默认生成 256 位随机密钥；高级用户可输入由可信随机源生成的 64 位十六进制密钥。无需提前配置旧版 APP 口令。复制一次完整 XT1 连接码进入新 XT，确认服务器、完成设备认证后发出只读连接验证。连接码包含 APP 访问密钥，必须私下保管，不放在 URL、仓库、截图或日志中。后台仅存密钥哈希，已发出的连接码不可重新显示，可撤销单条连接；所有使用同一代码的设备同时失去访问权限。已有独立 `SOLAR_DIALOGUE_TOKEN` 保持兼容，不会自动撤销。
 
 MCP 模式的普通 APP 对话由控制台「XT 接入」的 APP 模型设置控制；Siri 语音问答、复杂问题设置独立配置。新 Siri 设置保存后按问题类型生效；未保存的对应原生语音场景保持原有 APP 路由。直接 API 模式的模型由 APP 选定，不经过 MCP。两个模式均使用同一「问问星语」入口，不自动回退或转送到其他连接。
 
-以下是 1.7.0 正式版和兼容手动接入方式。
+以下是兼容的独立 APP 口令手动接入方式。
 
 此方式连接你自己部署的 JT 多模型（Cloudflare Worker / Node / Docker），不使用作者的个人实例。XT 使用独立问答权限。通过 Siri 唤起 XT 时也使用此连接，无需管理员权限或旧版 Siri 口令。
 
@@ -21,11 +21,11 @@ MCP 模式的普通 APP 对话由控制台「XT 接入」的 APP 模型设置控
 
 ## Siri 语音提问
 
-对 Siri 说「问问星语」，听到提示后提出问题。在 Siri 等待下一次输入时可直接追问。说「结束」或关闭 Siri 可退出。后续请求携带本次会话的问答，不读取 App 的本地聊天记录。系统超时后需重新唤起。XT 1.8 候选版在正常结束时向 Siri 提交本次完整语义结果；系统历史是否显示每轮由 iOS 决定，不承诺写入苹果 Siri APP。需要完整可回看记录时，可在 XT 工作台 → 设置 → Siri 记录（仅本机）明确启用（默认关闭），独立保存成功生成的完整问答、可删除、不上传或备份，也不额外调用模型。
+对 Siri 说「问问星语」，听到提示后提出问题。在 Siri 等待下一次输入时可直接追问。说「结束」或关闭 Siri 可退出。后续请求携带本次会话的问答，不读取 App 的本地聊天记录。系统超时后需重新唤起。XT 在正常结束时向 Siri 提交本次完整语义结果；系统历史是否显示每轮由 iOS 决定，不承诺写入苹果 Siri APP。需要完整可回看记录时，可在 XT 工作台 → 设置 → Siri 记录（仅本机）明确启用（默认关闭），独立保存成功生成的完整问答、可删除、不上传或备份，也不额外调用模型。
 
 ## API 合约（协议 2）
 
-- `POST /api/dialogue`，`Content-Type: application/json`，请求头 `Authorization: Bearer <SOLAR_DIALOGUE_TOKEN>`。XT 1.7.0 请求统一声明 `X-Solar-Dialogue-Protocol: 2`。
+- `POST /api/dialogue`，`Content-Type: application/json`，请求头 `Authorization: Bearer <SOLAR_DIALOGUE_TOKEN>`。XT 请求统一声明 `X-Solar-Dialogue-Protocol: 2`。
 - `{"mode":"status"}`：只读，不消耗推理额度。认证成功后返回 `capabilities`（协议与实际文字/媒体/像素/总请求限额）、独立 APP 模型选择及可选更新信息；客户端按实际能力校验，不需要额外供应商口令。
 - `{"mode":"ask","model":"auto","prompt":"你好"}`：当前单模型 / 自动路由问答。服务默认文字最多 2,000,000 UTF-16 代码单元，纯文字序列化 JSON 请求最多 8 MiB；服务所有者可配置 `SOLAR_TEXT_MAX_CHARS`（至 4,000,000）、`SOLAR_TEXT_BODY_MAX_BYTES`（至 16 MiB）。实际模型、供应商及客户端上下文限制仍适用；这不是模型 Token 配额。
 - `{"mode":"media","model":"auto","prompt":"描述图片","media":{"mime_type":"image/png","data":"BASE64"},"consent":true}`：明确同意后只提交一份非敏感附件，自动匹配有实际媒体能力的已配置模型（图片/PDF/MP3/M4A/WAV/MP4）。默认解码附件 ≤8 MiB、图片最长边 ≤4096 像素、总像素 ≤16,777,216；所有者可配置 `SOLAR_MEDIA_MAX_BYTES`（至 12 MiB）、`SOLAR_IMAGE_MAX_DIMENSION`（至 8192）、`SOLAR_IMAGE_MAX_PIXELS`（至 40,000,000）。JSON 总请求受 `max_request_bytes` 安全边界限制（最高 20 MiB）；具体以上述 status 和上游实际能力为准，非法格式或超限未派发模型请求。不要发送敏感文件。
