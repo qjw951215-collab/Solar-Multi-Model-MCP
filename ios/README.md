@@ -1,10 +1,10 @@
-# XT · JT 多模型 原生 iPhone 客户端 1.6.3
+# XT · JT 多模型 原生 iPhone 客户端 1.7.0
 
-正式版，构建 13。原 Solar 改名为 XT，保留原图标、Bundle ID、钥匙串和聊天数据格式。升级时用同一团队签名并覆盖安装。本版支持 Siri 会话内追问。
+正式版，构建 14。原 Solar 改名为 XT，保留原图标、Bundle ID、钥匙串和聊天数据格式。升级时用同一团队签名并覆盖安装。本版支持 Siri 会话内追问。
 
-## 1.7.0 构建 14 · API 直连与聊天流畅度（候选）
+## 1.7.0 构建 14 · API 直连与聊天流畅度
 
-当前公开安装包仍为 1.6.3；本节描述正在验收的候选源码，不保证真机或每家供应商实测结果。
+通过 GitHub Actions 核心协议模拟、iOS 模拟器交互及无签名设备构建测试；实际真机和各供应商真实推理取决于系统、网络与账户授权。
 
 ### 独立 API 直连：不需要 MCP
 
@@ -63,15 +63,15 @@
 
 真机验收时请分别测试主屏幕、其他 App 前台、锁屏与断网。检查是否保持当前界面、Siri 是否仅回答一次、后台调用记录是否符合预期、断网恢复后是否无重发，并确认原有对话仍在。另试「我叫小明」→「我叫什么」→「结束」，确认结束词不发起推理，重新唤起不带上次上下文。模拟器验证不包含真实语音唤起。
 
-[下载 XT 1.6.3（未签名 IPA）](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/tag/solar-ios-v1.6.3) · [服务器部署及连接](../docs/DIALOGUE.md) · [项目 MIT 许可](../LICENSE)。
+[下载 XT 1.7.0（未签名 IPA）](https://github.com/qjw951215-collab/Solar-Multi-Model-MCP/releases/tag/solar-ios-v1.7.0) · [服务器部署及连接](../docs/DIALOGUE.md) · [项目 MIT 许可](../LICENSE)。
 
-下载文件 `XT-1.6.3.ipa` 共 2,095,177 字节。签名前请核对 SHA-256。
+下载文件 `XT-1.7.0.ipa` 共 2,317,259 字节。签名前请核对 SHA-256。
 
 ```text
-f7af6c678140fcd613887fcf0219385866a24a0dfbaeaf7d1f1af81dec9d9324
+cbba9c612b97ee54b3c8a81c524e0d0fb36549f2cf129de26a80eee87fc7d162
 ```
 
-## 一次性连接（App 内）
+## 一次性 MCP 连接（App 内）
 - **从 1.1 升级**：使用原来的同一开发团队、签名和 Bundle ID `org.solar.dialogue` 覆盖安装，不要卸载原 App；正常升级保留本机历史。旧版 Siri 凭据不读取、不自动迁移或删除；1.2 需使用独立 APP 密钥配置一次。签名或团队变化可能导致原本机数据或凭据不可读，请勿卸载原 App。
 - 配置过独立 APP 密钥即可直接聊天。未配置时，从首页「连接设置」或右上角菜单进入；聊天未连接时也可直接点击提示。没有独立登录页。
 - 输入自己的完整 HTTPS `https://YOUR-SERVER/api/dialogue` 地址和服务端独立 64 位十六进制 APP 访问密钥（`SOLAR_DIALOGUE_TOKEN`）（允许用户粘贴带 Bearer 前缀或空白的内容）。只在设备上粘贴自己的 APP 密钥，不要发给他人或截图。

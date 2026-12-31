@@ -1,6 +1,6 @@
 # AI 一键安装 · JT 多模型 2.3
 
-选择常用 AI，复制对应完整提示词，让它实际完成自己的私有部署。当前版本 JT 多模型 2.3、XT 1.6.3；基础目录 57 条路线，实际授权和模型能力由自己的部署决定。无 AI 会员也可经 Cloudflare 官方按钮完成安装；免费普通聊天仅能在工具不足时辅助操作，不承诺自动控制账户或直接连接 MCP。
+选择常用 AI，复制对应完整提示词，让它实际完成自己的私有部署。当前版本 JT 多模型 2.3、XT 1.7.0；基础目录 57 条路线，实际授权和模型能力由自己的部署决定。无 AI 会员也可经 Cloudflare 官方按钮完成安装；免费普通聊天仅能在工具不足时辅助操作，不承诺自动控制账户或直接连接 MCP。
 
 ## ChatGPT / Codex
 
@@ -14,7 +14,7 @@
 
 仅当我明确选择连接 ChatGPT 且有自定义 MCP 权限，按 docs/CHATGPT.md 用 OAuth 添加；若为 Codex CLI/IDE/桌面，按 docs/CLIENTS.md 的官方方式添加 Streamable HTTP、DCR 或本地 stdio。
 
-可选 XT 1.6.3 原生 iOS 客户端：仅我明确要求时，按 docs/DIALOGUE.md 配置独立 SOLAR_DIALOGUE_TOKEN，下载官方公开 IPA 并由我自行合法签名；不自动安装，不复用后台或 Siri 口令。后台加密作业预览默认关闭，不代替我开启。
+可选 XT 1.7.0 原生 iOS 客户端：仅我明确要求时，下载官方公开 IPA 并由我自行合法签名；App 独立 API 直连可选择供应商、自动填官方 Base URL、在本机输入自己的 API Key 并读取模型列表，不需要部署 MCP。若要使用 MCP 调度、Siri 或完整多模态，按 docs/DIALOGUE.md 配置独立 SOLAR_DIALOGUE_TOKEN。不自动安装，不复用后台或 Siri 口令。后台加密作业预览默认关闭，不代替我开启。
 
 如果当前客户端不支持 MCP 或账户没有连接权限，请先完成服务器安装并交付可访问的控制台，说明未能连接的真实原因和可用替代客户端，不假装已连接。最终交付我自己的 HTTPS /monitor、/setup、/mcp 地址、已验证的部署/授权状态及仍需我处理的最少步骤；不展示任何密钥，不把模拟测试当实际推理成功。
 ```
@@ -31,7 +31,7 @@
 
 若当前 Claude 有自定义远程连接器，使用 OAuth 自动注册 DCR；Claude Code 参照 docs/CLIENTS.md 的官方 HTTP OAuth 或本地 stdio 方式。
 
-可选 XT 1.6.3 原生 iOS 客户端：仅我明确要求时，按 docs/DIALOGUE.md 配置独立 SOLAR_DIALOGUE_TOKEN，下载官方公开 IPA 并由我自行合法签名；不自动安装，不复用后台或 Siri 口令。后台加密作业预览默认关闭，不代替我开启。
+可选 XT 1.7.0 原生 iOS 客户端：仅我明确要求时，下载官方公开 IPA 并由我自行合法签名；App 独立 API 直连可选择供应商、自动填官方 Base URL、在本机输入自己的 API Key 并读取模型列表，不需要部署 MCP。若要使用 MCP 调度、Siri 或完整多模态，按 docs/DIALOGUE.md 配置独立 SOLAR_DIALOGUE_TOKEN。不自动安装，不复用后台或 Siri 口令。后台加密作业预览默认关闭，不代替我开启。
 
 如果当前客户端不支持 MCP 或账户没有连接权限，请先完成服务器安装并交付可访问的控制台，说明未能连接的真实原因和可用替代客户端，不假装已连接。最终交付我自己的 HTTPS /monitor、/setup、/mcp 地址、已验证的部署/授权状态及仍需我处理的最少步骤；不展示任何密钥，不把模拟测试当实际推理成功。
 ```
@@ -48,7 +48,7 @@
 
 只有在 Gemini CLI 等实际支持 MCP 的环境，才按 docs/CLIENTS.md 使用 httpUrl 与 OAuth 或本地 stdio；普通 Gemini 网页/App 的自定义 MCP 接入尚未确认。
 
-可选 XT 1.6.3 原生 iOS 客户端：仅我明确要求时，按 docs/DIALOGUE.md 配置独立 SOLAR_DIALOGUE_TOKEN，下载官方公开 IPA 并由我自行合法签名；不自动安装，不复用后台或 Siri 口令。后台加密作业预览默认关闭，不代替我开启。
+可选 XT 1.7.0 原生 iOS 客户端：仅我明确要求时，下载官方公开 IPA 并由我自行合法签名；App 独立 API 直连可选择供应商、自动填官方 Base URL、在本机输入自己的 API Key 并读取模型列表，不需要部署 MCP。若要使用 MCP 调度、Siri 或完整多模态，按 docs/DIALOGUE.md 配置独立 SOLAR_DIALOGUE_TOKEN。不自动安装，不复用后台或 Siri 口令。后台加密作业预览默认关闭，不代替我开启。
 
 如果当前客户端不支持 MCP 或账户没有连接权限，请先完成服务器安装并交付可访问的控制台，说明未能连接的真实原因和可用替代客户端，不假装已连接。最终交付我自己的 HTTPS /monitor、/setup、/mcp 地址、已验证的部署/授权状态及仍需我处理的最少步骤；不展示任何密钥，不把模拟测试当实际推理成功。
 ```
@@ -65,7 +65,7 @@
 
 普通豆包自定义 MCP 接入尚未确认；若是支持该功能的豆包工作电脑版，按 docs/DOUBAO-DESKTOP.md 添加 OAuth/DCR 私人连接器或个人插件，不发布商店。
 
-可选 XT 1.6.3 原生 iOS 客户端：仅我明确要求时，按 docs/DIALOGUE.md 配置独立 SOLAR_DIALOGUE_TOKEN，下载官方公开 IPA 并由我自行合法签名；不自动安装，不复用后台或 Siri 口令。后台加密作业预览默认关闭，不代替我开启。
+可选 XT 1.7.0 原生 iOS 客户端：仅我明确要求时，下载官方公开 IPA 并由我自行合法签名；App 独立 API 直连可选择供应商、自动填官方 Base URL、在本机输入自己的 API Key 并读取模型列表，不需要部署 MCP。若要使用 MCP 调度、Siri 或完整多模态，按 docs/DIALOGUE.md 配置独立 SOLAR_DIALOGUE_TOKEN。不自动安装，不复用后台或 Siri 口令。后台加密作业预览默认关闭，不代替我开启。
 
 如果当前客户端不支持 MCP 或账户没有连接权限，请先完成服务器安装并交付可访问的控制台，说明未能连接的真实原因和可用替代客户端，不假装已连接。最终交付我自己的 HTTPS /monitor、/setup、/mcp 地址、已验证的部署/授权状态及仍需我处理的最少步骤；不展示任何密钥，不把模拟测试当实际推理成功。
 ```
@@ -82,7 +82,7 @@
 
 普通 DeepSeek 网页或 App 的自定义 MCP 接入尚未确认；部署后如有需要，按 docs/CLIENTS.md 选择我已有且支持 MCP 的客户端。
 
-可选 XT 1.6.3 原生 iOS 客户端：仅我明确要求时，按 docs/DIALOGUE.md 配置独立 SOLAR_DIALOGUE_TOKEN，下载官方公开 IPA 并由我自行合法签名；不自动安装，不复用后台或 Siri 口令。后台加密作业预览默认关闭，不代替我开启。
+可选 XT 1.7.0 原生 iOS 客户端：仅我明确要求时，下载官方公开 IPA 并由我自行合法签名；App 独立 API 直连可选择供应商、自动填官方 Base URL、在本机输入自己的 API Key 并读取模型列表，不需要部署 MCP。若要使用 MCP 调度、Siri 或完整多模态，按 docs/DIALOGUE.md 配置独立 SOLAR_DIALOGUE_TOKEN。不自动安装，不复用后台或 Siri 口令。后台加密作业预览默认关闭，不代替我开启。
 
 如果当前客户端不支持 MCP 或账户没有连接权限，请先完成服务器安装并交付可访问的控制台，说明未能连接的真实原因和可用替代客户端，不假装已连接。最终交付我自己的 HTTPS /monitor、/setup、/mcp 地址、已验证的部署/授权状态及仍需我处理的最少步骤；不展示任何密钥，不把模拟测试当实际推理成功。
 ```
@@ -99,7 +99,7 @@
 
 按 docs/CLIENTS.md 选择当前客户端支持的 OAuth 或本地 stdio；Cursor/Grok Build 优先 stdio，不绕过不兼容的 OAuth 回调。
 
-可选 XT 1.6.3 原生 iOS 客户端：仅我明确要求时，按 docs/DIALOGUE.md 配置独立 SOLAR_DIALOGUE_TOKEN，下载官方公开 IPA 并由我自行合法签名；不自动安装，不复用后台或 Siri 口令。后台加密作业预览默认关闭，不代替我开启。
+可选 XT 1.7.0 原生 iOS 客户端：仅我明确要求时，下载官方公开 IPA 并由我自行合法签名；App 独立 API 直连可选择供应商、自动填官方 Base URL、在本机输入自己的 API Key 并读取模型列表，不需要部署 MCP。若要使用 MCP 调度、Siri 或完整多模态，按 docs/DIALOGUE.md 配置独立 SOLAR_DIALOGUE_TOKEN。不自动安装，不复用后台或 Siri 口令。后台加密作业预览默认关闭，不代替我开启。
 
 如果当前客户端不支持 MCP 或账户没有连接权限，请先完成服务器安装并交付可访问的控制台，说明未能连接的真实原因和可用替代客户端，不假装已连接。最终交付我自己的 HTTPS /monitor、/setup、/mcp 地址、已验证的部署/授权状态及仍需我处理的最少步骤；不展示任何密钥，不把模拟测试当实际推理成功。
 ```
@@ -116,7 +116,7 @@
 
 Cherry Studio 推荐本地 stdio 或本地 HTTP Bearer；其他 AI 按 docs/CLIENTS.md 与该客户端官方文档选择支持的协议，不凭空承诺直接接入。
 
-可选 XT 1.6.3 原生 iOS 客户端：仅我明确要求时，按 docs/DIALOGUE.md 配置独立 SOLAR_DIALOGUE_TOKEN，下载官方公开 IPA 并由我自行合法签名；不自动安装，不复用后台或 Siri 口令。后台加密作业预览默认关闭，不代替我开启。
+可选 XT 1.7.0 原生 iOS 客户端：仅我明确要求时，下载官方公开 IPA 并由我自行合法签名；App 独立 API 直连可选择供应商、自动填官方 Base URL、在本机输入自己的 API Key 并读取模型列表，不需要部署 MCP。若要使用 MCP 调度、Siri 或完整多模态，按 docs/DIALOGUE.md 配置独立 SOLAR_DIALOGUE_TOKEN。不自动安装，不复用后台或 Siri 口令。后台加密作业预览默认关闭，不代替我开启。
 
 如果当前客户端不支持 MCP 或账户没有连接权限，请先完成服务器安装并交付可访问的控制台，说明未能连接的真实原因和可用替代客户端，不假装已连接。最终交付我自己的 HTTPS /monitor、/setup、/mcp 地址、已验证的部署/授权状态及仍需我处理的最少步骤；不展示任何密钥，不把模拟测试当实际推理成功。
 ```
