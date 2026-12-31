@@ -10,7 +10,9 @@ final class LongReplyPerformanceUITests:XCTestCase{
         defer { if app.state == .runningForeground || app.state == .runningBackground { app.terminate() } }
         let tab=app.buttons["xt.tab.chat"]
         XCTAssertTrue(tab.waitForExistence(timeout:10));tab.tap()
-        let newChat=app.buttons["新对话"]
+        let sidebar=app.buttons["xt.sidebar.open"]
+        XCTAssertTrue(sidebar.waitForExistence(timeout:5));sidebar.tap()
+        let newChat=app.buttons["xt.sidebar.newChat"]
         XCTAssertTrue(newChat.waitForExistence(timeout:10));newChat.tap()
         let input=app.descendants(matching:.any).matching(identifier:"solar.chat.input").firstMatch
         XCTAssertTrue(input.waitForExistence(timeout:8));input.tap();input.typeText("long mock response")

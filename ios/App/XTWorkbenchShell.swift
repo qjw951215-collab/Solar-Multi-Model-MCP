@@ -109,6 +109,8 @@ private extension View {
     @State private var showingProjects=false
     @State private var selectedProjectID:UUID?
     @State private var showingHistory=false
+    private enum ChatTransition {case new,existing(UUID)}
+    @State private var pendingChatTransition:ChatTransition?
     @State private var destination:XTWorkbenchDestination?
     // The selected external module owns the full screen and its lifecycle.
     // GitHub already provides a NavigationStack; Browser and Task do not.
@@ -131,7 +133,6 @@ private extension View {
     @Environment(\.dynamicTypeSize) private var dynamicType
     @Environment(\.colorScheme) private var colorScheme
     @ScaledMetric(relativeTo:.body) private var cardMinimum:CGFloat=112
-    @ScaledMetric(relativeTo:.headline) private var actionMinimum:CGFloat=74
     @ScaledMetric(relativeTo:.title3) private var cardIconBox:CGFloat=38
     @ScaledMetric(relativeTo:.body) private var rowIconBox:CGFloat=36
     @ScaledMetric(relativeTo:.caption) private var tabIcon:CGFloat=20
@@ -190,6 +191,13 @@ private extension View {
         }
         .onReceive(NotificationCenter.default.publisher(for:UIResponder.keyboardWillShowNotification)){_ in keyboardVisible=true}
         .onReceive(NotificationCenter.default.publisher(for:UIResponder.keyboardWillHideNotification)){_ in keyboardVisible=false}
+        .confirmationDialog("放弃未发送的内容？",isPresented:Binding(get:{pendingChatTransition != nil},set:{if !$0{pendingChatTransition=nil}}),titleVisibility:.visible,presenting:pendingChatTransition){target in
+            switch target{
+            case .new:Button("开始新对话",role:.destructive){pendingChatTransition=nil;newChat()}
+            case .existing(let id):Button("切换对话",role:.destructive){pendingChatTransition=nil;activateChat(id)}
+            }
+            Button("取消",role:.cancel){pendingChatTransition=nil}
+        }message:{_ in Text("已保存的对话不受影响。")}
     }
 
     @ViewBuilder private var screen:some View{
@@ -207,10 +215,10 @@ private extension View {
             }
         case .chat:
             if showingHistory || model.selected==nil {
-                HistoryView(model:model,onOpen:openChat,onNew:newChat,onSidebar:{openSidebar()},
+                HistoryView(model:model,onOpen:openChat,onSidebar:{openSidebar()},
                     onTask:modules.available(.task) ? {open(.task)}:nil)
             }else{
-                ChatView(model:model,reader:model.reader,dictation:model.dictation,onBack:history,
+                ChatView(model:model,reader:model.reader,dictation:model.dictation,onBack:history,onSidebar:{openSidebar()},
                     onTask:modules.available(.task) ? {open(.task)}:nil)
             }
         case .workbench:
@@ -229,12 +237,25 @@ private extension View {
         model.dictation.stop()
         closeSidebar()
         tab=next
-        if next == .chat{showingHistory=false}
+        if next == .chat{
+            // The central XT tab is a chat, not a history landing page.
+            // Resume an open conversation, otherwise start an empty one
+            // without creating a durable record or making a model request.
+            showingHistory=false
+            if model.selected==nil{model.newChat()}
+        }
         if next == .home{showingProjects=false}
         clearActiveModule()
     }
     private func clearActiveModule(){destination=nil;expanded=nil}
     private func openChat(_ id:UUID){
+        guard !model.sending else{return}
+        if model.selected != id && (model.draftHasQuestion || model.attachment != nil){
+            closeSidebar();pendingChatTransition = .existing(id);return
+        }
+        activateChat(id)
+    }
+    private func activateChat(_ id:UUID){
         guard !model.sending else{return}
         closeSidebar();clearActiveModule();showingHistory=false;tab = .chat
         if model.selected != id{model.open(id)}
@@ -242,6 +263,12 @@ private extension View {
     private func newChat(){
         guard !model.sending else{return}
         closeSidebar();clearActiveModule();showingHistory=false;tab = .chat;model.newChat()
+    }
+    private func requestNewChat(){
+        guard !model.sending else{return}
+        if model.draftHasQuestion || model.attachment != nil{
+            closeSidebar();pendingChatTransition = .new
+        }else{newChat()}
     }
     private func history(){
         guard !model.sending else{return}
@@ -334,25 +361,14 @@ private extension View {
         VStack(spacing:0){
             strip(title:"首页",showBrand:false)
             ScrollView{
-                LazyVStack(alignment:.leading,spacing:15){
+                LazyVStack(alignment:.leading,spacing:12){
                     HStack(alignment:.center,spacing:10){
                         VStack(alignment:.leading,spacing:4){
                             Text("XT").font(.system(.largeTitle,design:.rounded).weight(.semibold))
-                            Text("对话、任务与工作台").font(.subheadline).foregroundStyle(.secondary)
+                            Text("工作概览").font(.subheadline).foregroundStyle(.secondary)
                         }.frame(maxWidth:.infinity,alignment:.leading).layoutPriority(1)
                         SolarMark(prominent:true).scaleEffect(0.53).frame(width:86,height:74)
                     }.padding(.top,3)
-                    LazyVGrid(columns:grids,spacing:12){
-                        primaryAction("新对话",icon:"plus.message",detail:"开始聊天",emphasized:true,action:newChat)
-                            .accessibilityIdentifier("xt.home.newChat")
-                        primaryAction("执行任务",icon:"list.bullet.clipboard",detail:modules.available(.task) ? "独立工作空间":"尚未接入",emphasized:false){
-                            open(.task)
-                        }.disabled(!modules.available(.task)).accessibilityIdentifier("xt.home.task")
-                    }
-                    if model.selected != nil{
-                        rowButton(title:"继续当前对话",detail:nil,icon:"arrow.uturn.forward"){changeTab(.chat)}
-                            .accessibilityIdentifier("xt.home.continue")
-                    }
                     Button{model.showConnection=true}label:{
                         HStack(spacing:12){
                             Image(systemName:"point.3.connected.trianglepath.dotted").font(.title3)
@@ -366,8 +382,8 @@ private extension View {
                         .xtWorkbenchSurface(RoundedRectangle(cornerRadius:18),interactive:true).contentShape(Rectangle())
                     }.buttonStyle(.plain).accessibilityIdentifier("xt.home.connection")
 
-                    VStack(alignment:.leading,spacing:6){
-                        Text("最近任务").font(.headline).accessibilityAddTraits(.isHeader)
+                    overviewPanel{
+                        sectionHeading("最近任务",count:recentTasks.count,actionTitle:"执行任务",identifier:"xt.home.task",enabled:modules.available(.task)){open(.task)}
                         if !recentTasksLoaded{
                             ProgressView("正在读取本机任务…").font(.caption)
                         }else if recentTaskError{
@@ -391,9 +407,9 @@ private extension View {
                             }
                             Text("本机任务摘要仅供回顾，不自动恢复旧任务。").font(.caption2).foregroundStyle(.secondary)
                         }
-                    }.padding(.top,1)
+                    }
 
-                    VStack(alignment:.leading,spacing:4){
+                    overviewPanel{
                         sectionHeading("最近项目",count:projects.projects.count,actionTitle:"全部项目",identifier:"xt.home.projects"){project()}
                         if projects.projects.isEmpty{
                             rowButton(title:"尚未创建项目",detail:"进入项目管理",icon:"folder.badge.plus"){project()}
@@ -404,7 +420,7 @@ private extension View {
                             }
                         }
                     }
-                    VStack(alignment:.leading,spacing:4){
+                    overviewPanel{
                         sectionHeading("最近对话",count:model.sessions.count,actionTitle:"全部历史",identifier:"xt.home.history",action:history)
                         if model.sessions.isEmpty{
                             Text("没有历史对话。").font(.caption).foregroundStyle(.secondary)
@@ -421,7 +437,14 @@ private extension View {
         .task{await loadRecentTasks()}
     }
 
-    private func sectionHeading(_ title:String,count:Int,actionTitle:String,identifier:String,action:@escaping ()->Void)->some View{
+    private func overviewPanel<Content:View>(@ViewBuilder content:()->Content)->some View{
+        VStack(alignment:.leading,spacing:6,content:content)
+            .padding(12).frame(maxWidth:.infinity,alignment:.leading)
+            .background(Color.primary.opacity(0.035),in:RoundedRectangle(cornerRadius:18))
+            .overlay(RoundedRectangle(cornerRadius:18).strokeBorder(Color.primary.opacity(0.07),lineWidth:0.7))
+    }
+
+    private func sectionHeading(_ title:String,count:Int,actionTitle:String,identifier:String,enabled:Bool=true,action:@escaping ()->Void)->some View{
         HStack(alignment:.center,spacing:8){
             VStack(alignment:.leading,spacing:1){
                 Text(title).font(.headline).accessibilityAddTraits(.isHeader)
@@ -432,7 +455,7 @@ private extension View {
                 Label(actionTitle,systemImage:"chevron.right").labelStyle(.titleAndIcon)
                     .font(.caption.weight(.semibold)).multilineTextAlignment(.trailing)
                     .frame(minHeight:44).contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityIdentifier(identifier)
+            }.buttonStyle(.plain).disabled(!enabled).accessibilityIdentifier(identifier)
         }
     }
 
@@ -447,20 +470,6 @@ private extension View {
                 }.frame(maxWidth:.infinity,alignment:.leading)
                 Image(systemName:"chevron.right").font(.caption.weight(.medium)).foregroundStyle(.secondary)
             }.padding(.vertical,5).frame(minHeight:44).contentShape(Rectangle())
-        }.buttonStyle(.plain)
-    }
-
-    private func primaryAction(_ title:String,icon:String,detail:String,emphasized:Bool,action:@escaping ()->Void)->some View{
-        Button(action:action){
-            VStack(alignment:.leading,spacing:5){
-                Label(title,systemImage:icon).font(.headline).lineLimit(2,reservesSpace:true)
-                Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-            }.padding(12).frame(maxWidth:.infinity,minHeight:actionMinimum,alignment:.leading)
-             .background{
-                 if emphasized{RoundedRectangle(cornerRadius:20).fill(Color.primary.opacity(0.08))}
-             }
-             .xtWorkbenchSurface(RoundedRectangle(cornerRadius:20),interactive:true)
-             .contentShape(Rectangle())
         }.buttonStyle(.plain)
     }
 
@@ -499,34 +508,54 @@ private extension View {
     private var drawer:some View{
         VStack(alignment:.leading,spacing:10){
             HStack{
-                SolarMark().scaleEffect(0.30).frame(width:44,height:44)
-                Text("XT").font(.title2.weight(.semibold))
+                if tab != .chat{SolarMark().scaleEffect(0.30).frame(width:44,height:44)}
+                Text(tab == .chat ? "XT 对话":"XT").font(.title2.weight(.semibold))
                 Spacer(minLength:6)
                 Button(action:closeSidebar){Image(systemName:"xmark").font(.body.weight(.medium))
                     .frame(width:44,height:44).contentShape(Rectangle())}
                     .buttonStyle(.plain).accessibilityLabel("关闭侧栏").accessibilityIdentifier("xt.sidebar.close")
             }
-            Button(action:newChat){Label("新对话",systemImage:"plus.message").font(.headline)
-                .frame(maxWidth:.infinity,minHeight:44,alignment:.leading).padding(.horizontal,12).contentShape(Rectangle())
-                .xtWorkbenchSurface(RoundedRectangle(cornerRadius:16),interactive:true)}
-                .buttonStyle(.plain).accessibilityIdentifier("xt.sidebar.newChat")
+            if tab == .chat{
+                Button(action:requestNewChat){Label("新对话",systemImage:"square.and.pencil").font(.headline)
+                    .frame(maxWidth:.infinity,minHeight:44,alignment:.leading).padding(.horizontal,12).contentShape(Rectangle())
+                    .xtWorkbenchSurface(RoundedRectangle(cornerRadius:16),interactive:true)}
+                    .buttonStyle(.plain).accessibilityIdentifier("xt.sidebar.newChat")
+            }
             ScrollView{
                 LazyVStack(alignment:.leading,spacing:3){
-                    sideRow("首页","house",selected:tab == .home && !showingProjects){changeTab(.home)}
-                    sideRow("XT 对话","sparkle",selected:tab == .chat && !showingHistory){changeTab(.chat)}
-                    sideRow("项目","folder",selected:tab == .home && showingProjects){project()}
-                    sideRow("历史","clock",selected:tab == .chat && showingHistory){history()}
-                    sideRow("工作台","square.grid.2x2",selected:tab == .workbench){changeTab(.workbench)}
-                    Divider().padding(.vertical,5)
-                    Text("本机项目").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                        .accessibilityAddTraits(.isHeader)
-                    if projects.projects.isEmpty{Text("尚未创建项目").font(.caption).foregroundStyle(.secondary).padding(.vertical,6)}
-                    ForEach(projects.projects){item in
-                        Button{project(item.id)}label:{
-                            Label(item.name,systemImage:"folder").font(.subheadline).lineLimit(2)
-                                .frame(maxWidth:.infinity,minHeight:44,alignment:.leading)
-                                .padding(.horizontal,9).contentShape(Rectangle())
-                        }.buttonStyle(.plain).accessibilityIdentifier("xt.sidebar.project."+item.id.uuidString)
+                    if tab == .chat{
+                        sideRow("历史","clock",selected:showingHistory){history()}
+                        Divider().padding(.vertical,5)
+                        Text("历史对话").font(.caption.weight(.semibold)).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
+                        if model.sessions.isEmpty{Text("还没有历史对话").font(.caption).foregroundStyle(.secondary).padding(.vertical,6)}
+                        ForEach(model.sessions){dialogue in
+                            Button{openChat(dialogue.id)}label:{
+                                VStack(alignment:.leading,spacing:4){
+                                    Text(dialogue.title).font(.subheadline.weight(.medium)).lineLimit(2)
+                                    Text(dialogue.updatedAt,style:.relative).font(.caption2).foregroundStyle(.secondary)
+                                }.frame(maxWidth:.infinity,minHeight:44,alignment:.leading)
+                                    .padding(.horizontal,9).padding(.vertical,3)
+                                    .background(RoundedRectangle(cornerRadius:12).fill(model.selected==dialogue.id && !showingHistory ? Color.primary.opacity(0.09):Color.clear))
+                                    .contentShape(Rectangle())
+                            }.buttonStyle(.plain).accessibilityAddTraits(model.selected==dialogue.id && !showingHistory ? [.isSelected]:[])
+                                .accessibilityIdentifier("xt.sidebar.chat."+dialogue.id.uuidString)
+                        }
+                    }else{
+                        sideRow("首页","house",selected:tab == .home && !showingProjects){changeTab(.home)}
+                        sideRow("XT 对话","sparkle"){changeTab(.chat)}
+                        sideRow("项目","folder",selected:tab == .home && showingProjects){project()}
+                        sideRow("历史","clock"){history()}
+                        sideRow("工作台","square.grid.2x2",selected:tab == .workbench){changeTab(.workbench)}
+                        Divider().padding(.vertical,5)
+                        Text("本机项目").font(.caption.weight(.semibold)).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
+                        if projects.projects.isEmpty{Text("尚未创建项目").font(.caption).foregroundStyle(.secondary).padding(.vertical,6)}
+                        ForEach(projects.projects){item in
+                            Button{project(item.id)}label:{
+                                Label(item.name,systemImage:"folder").font(.subheadline).lineLimit(2)
+                                    .frame(maxWidth:.infinity,minHeight:44,alignment:.leading)
+                                    .padding(.horizontal,9).contentShape(Rectangle())
+                            }.buttonStyle(.plain).accessibilityIdentifier("xt.sidebar.project."+item.id.uuidString)
+                        }
                     }
                 }.padding(.top,4)
             }

@@ -113,7 +113,6 @@ struct RootView:View{
 struct HistoryView:View{
     @ObservedObject var model:DialogueModel
     var onOpen:((UUID)->Void)?=nil
-    var onNew:(()->Void)?=nil
     var onSidebar:(()->Void)?=nil
     var onTask:(()->Void)?=nil
     @State private var search=""
@@ -163,7 +162,7 @@ struct HistoryView:View{
                 }.padding(14).background(.thinMaterial,in:Capsule()).padding(.horizontal,20).padding(.vertical,8)
             }
             if groups.isEmpty{
-                Spacer();SolarMark();Text(search.isEmpty ? "没有对话":"没有找到相关对话").foregroundStyle(.secondary).font(.subheadline.weight(.medium)).padding(.top,12)
+                Spacer();Text(search.isEmpty ? "没有对话":"没有找到相关对话").foregroundStyle(.secondary).font(.subheadline.weight(.medium)).padding(.top,12)
                 if !model.configured && search.isEmpty{Button("连接设置"){model.showConnection=true}.font(.subheadline).padding(.top,10).accessibilityIdentifier("solar.connection.open")}
                 Spacer()
             }else{
@@ -172,7 +171,6 @@ struct HistoryView:View{
             HStack{
                 RoundButton(icon:"magnifyingglass",label:"搜索"){searching=true;focus=true}
                 Spacer()
-                RoundButton(icon:"square.and.pencil",label:"新对话"){if let onNew{onNew()}else{model.newChat()}}
             }.padding(.horizontal,26).padding(.top,10).padding(.bottom,5)
         }
         .task(id:projectionKey){await project(projectionKey)}
@@ -203,7 +201,7 @@ struct HistoryView:View{
                 Button("清空历史",systemImage:"trash",role:.destructive){showClear=true}
             }label:{Image(systemName:"line.3.horizontal.decrease").font(.system(size:22,weight:.medium)).frame(width:56,height:56).solarSurface(Circle())}
             .accessibilityLabel("对话选项")
-        }.padding(.horizontal,26).padding(.vertical,8).overlay(alignment:.bottom){Divider().opacity(0.45)}
+        }.padding(.horizontal,18).padding(.vertical,8).overlay(alignment:.bottom){Divider().opacity(0.45)}
     }
     private var historyList:some View{
         List{
@@ -237,6 +235,7 @@ struct ChatView:View{
     let reader:Reader
     @ObservedObject var dictation:Dictation
     var onBack:(()->Void)?=nil
+    var onSidebar:(()->Void)?=nil
     var onTask:(()->Void)?=nil
     @State private var picker:PhotosPickerItem?
     @State private var selectionTicket:UUID?
@@ -385,7 +384,6 @@ struct ChatView:View{
     private var emptyChat:some View{
         ScrollView{
             VStack(spacing:12){
-                SolarMark(prominent:true)
                 Text("今天想聊什么？").font(.system(.title2,design:.default,weight:.semibold))
                 Text("智能调度 · 多模态").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
             }.frame(maxWidth:.infinity).padding(.horizontal,20).padding(.vertical,32)
@@ -400,10 +398,11 @@ struct ChatView:View{
     }
     private func header(title:String?)->some View{
         HStack{
-            RoundButton(icon:"chevron.left",label:"返回对话",disabled:model.sending){focus=false;if let onBack{onBack()}else{model.home()}}
-            Spacer()
-            if let title{Text(title).font(.headline).lineLimit(1).truncationMode(.tail)}
-            Spacer()
+            RoundButton(icon:onSidebar == nil ? "chevron.left":"sidebar.left",label:onSidebar == nil ? "返回对话":"打开侧栏",disabled:model.sending){
+                focus=false
+                if let onSidebar{onSidebar()}else if let onBack{onBack()}else{model.home()}
+            }.accessibilityIdentifier(onSidebar == nil ? "xt.chat.back":"xt.sidebar.open")
+            Text(title ?? "XT").font(.headline).lineLimit(1).truncationMode(.tail).frame(maxWidth:.infinity)
             if model.current != nil{
                 Menu{
                     Toggle("自动朗读",isOn:$model.autoRead)
@@ -412,7 +411,7 @@ struct ChatView:View{
                 }label:{Image(systemName:"ellipsis").font(.system(size:20,weight:.semibold)).frame(width:56,height:56).solarSurface(Circle())}
                 .disabled(model.sending).accessibilityLabel("会话选项")
             }else{Color.clear.frame(width:56,height:56)}
-        }.padding(.horizontal,24).padding(.vertical,9).overlay(alignment:.bottom){if model.current != nil{Divider()}}
+        }.padding(.horizontal,18).padding(.vertical,9).overlay(alignment:.bottom){if model.current != nil{Divider()}}
     }
     private func attachmentChip(_ a:Attachment)->some View{
         HStack{

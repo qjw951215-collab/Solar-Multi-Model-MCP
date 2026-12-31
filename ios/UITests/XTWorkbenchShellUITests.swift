@@ -8,6 +8,14 @@ final class XTWorkbenchShellUITests:XCTestCase {
         }
         XCTAssertTrue(item.exists && item.isHittable)
     }
+    private func openChatSidebar(_ app:XCUIApplication){
+        let button=app.buttons["xt.sidebar.open"]
+        XCTAssertTrue(button.waitForExistence(timeout:5));button.tap()
+        XCTAssertTrue(app.buttons["xt.sidebar.newChat"].waitForExistence(timeout:5))
+    }
+    private func newChatFromSidebar(_ app:XCUIApplication){
+        openChatSidebar(app);app.buttons["xt.sidebar.newChat"].tap()
+    }
     func testNativeTabsProjectsHistoryAndConnectedSettings()throws{
         continueAfterFailure=false
         let app=XCUIApplication()
@@ -17,7 +25,9 @@ final class XTWorkbenchShellUITests:XCTestCase {
         defer{if app.state == .runningForeground || app.state == .runningBackground{app.terminate()}}
         let home=app.buttons["xt.tab.home"],chat=app.buttons["xt.tab.chat"],workbench=app.buttons["xt.tab.workbench"]
         XCTAssertTrue(home.waitForExistence(timeout:10));XCTAssertTrue(chat.exists && workbench.exists)
-        XCTAssertTrue(app.buttons["xt.home.newChat"].exists)
+        XCTAssertFalse(app.buttons["xt.home.newChat"].exists)
+        XCTAssertTrue(app.buttons["xt.home.connection"].exists)
+        XCTAssertTrue(app.buttons["xt.home.task"].exists)
 
         workbench.tap()
         for name in ["browser","github","development","build","connections","settings"]{
@@ -63,12 +73,32 @@ final class XTWorkbenchShellUITests:XCTestCase {
             XCTAssertTrue(answer.waitForExistence(timeout:5))
             XCTAssertFalse(app.buttons["停止等待"].exists)
             home.tap()
-            XCTAssertTrue(app.buttons["xt.home.newChat"].waitForExistence(timeout:5))
+            XCTAssertTrue(app.buttons["xt.home.connection"].waitForExistence(timeout:5))
+            XCTAssertFalse(app.buttons["xt.home.newChat"].exists)
             chat.tap()
             XCTAssertTrue(answer.waitForExistence(timeout:5))
         }
         print("XT_WORKBENCH_MOCK_TAB_INTERACTIONS",ProcessInfo.processInfo.systemUptime-start)
-        app.buttons["返回对话"].tap()
+        // New chat is now in the dedicated XT sidebar, not on Home. Old
+        // project-linked history remains readable and an unsent draft is not
+        // discarded without a deliberate confirmation.
+        newChatFromSidebar(app)
+        XCTAssertTrue(app.staticTexts["今天想聊什么？"].waitForExistence(timeout:5))
+        let input=app.textFields["solar.chat.input"]
+        XCTAssertTrue(input.waitForExistence(timeout:5));input.tap();input.typeText("unsent fixture")
+        newChatFromSidebar(app)
+        let discard=app.buttons["开始新对话"]
+        XCTAssertTrue(discard.waitForExistence(timeout:5))
+        app.buttons["取消"].tap()
+        XCTAssertTrue((input.value as? String ?? "").contains("unsent fixture"))
+        newChatFromSidebar(app);XCTAssertTrue(discard.waitForExistence(timeout:5));discard.tap()
+        XCTAssertTrue(app.staticTexts["今天想聊什么？"].waitForExistence(timeout:5))
+        XCTAssertFalse((input.value as? String ?? "").contains("unsent fixture"))
+        openChatSidebar(app)
+        let oldChat=app.buttons["xt.sidebar.chat.00000000-0000-0000-0000-000000000001"]
+        XCTAssertTrue(oldChat.waitForExistence(timeout:5));oldChat.tap()
+        XCTAssertTrue(answer.waitForExistence(timeout:5))
+        openChatSidebar(app);app.buttons["xt.sidebar.历史"].tap()
         XCTAssertTrue(app.buttons["solar.history.00000000-0000-0000-0000-000000000001"].waitForExistence(timeout:5))
         workbench.tap()
         let capture=XCTAttachment(screenshot:app.screenshot());capture.name="XT-Workbench-Native";capture.lifetime = .keepAlways;add(capture)
@@ -95,12 +125,31 @@ final class XTWorkbenchShellUITests:XCTestCase {
                 XCTAssertTrue(item.isHittable)
                 XCTAssertGreaterThanOrEqual(item.frame.height,44)
             }
-            let newChat=app.buttons["xt.home.newChat"],task=app.buttons["xt.home.task"]
-            XCTAssertTrue(newChat.isHittable && task.isHittable)
-            XCTAssertGreaterThanOrEqual(newChat.frame.height,44)
+            let task=app.buttons["xt.home.task"]
+            XCTAssertFalse(app.buttons["xt.home.newChat"].exists)
+            XCTAssertTrue(app.buttons["xt.home.connection"].isHittable && task.isHittable)
             XCTAssertGreaterThanOrEqual(task.frame.height,44)
-            XCTAssertEqual(newChat.frame.width,task.frame.width,accuracy:3)
             capture(app,name:"XT-Home-"+style)
+
+            chat.tap()
+            XCTAssertTrue(app.staticTexts["今天想聊什么？"].waitForExistence(timeout:5))
+            XCTAssertFalse(app.buttons["xt.chat.newChat"].exists)
+            capture(app,name:"XT-ChatNew-"+style)
+            openChatSidebar(app)
+            let newChat=app.buttons["xt.sidebar.newChat"]
+            XCTAssertTrue(newChat.isHittable)
+            XCTAssertGreaterThanOrEqual(newChat.frame.height,44)
+            let historyRow=app.buttons["xt.sidebar.chat.00000000-0000-0000-0000-000000000001"]
+            XCTAssertTrue(historyRow.waitForExistence(timeout:5))
+            capture(app,name:"XT-ChatSidebar-"+style)
+            newChat.tap()
+            XCTAssertTrue(app.staticTexts["今天想聊什么？"].waitForExistence(timeout:5))
+            openChatSidebar(app);capture(app,name:"XT-ChatNewSidebar-"+style)
+            XCTAssertTrue(historyRow.waitForExistence(timeout:5));historyRow.tap()
+            XCTAssertTrue(app.staticTexts["solar.chat.reply"].waitForExistence(timeout:5))
+            capture(app,name:"XT-ChatHistory-"+style)
+            openChatSidebar(app);capture(app,name:"XT-ChatHistorySidebar-"+style)
+            app.buttons["xt.sidebar.close"].tap()
 
             workbench.tap()
             let tiles=["browser","github","development","build","connections","settings"].map{app.buttons["xt.workbench."+$0]}

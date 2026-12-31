@@ -16,8 +16,11 @@ final class DirectModelSwitchUITests:XCTestCase {
         let tab=app.buttons["xt.tab.chat"]
         XCTAssertTrue(tab.waitForExistence(timeout:10));tab.tap()
         defer{if app.state == .runningForeground || app.state == .runningBackground{app.terminate()}}
+        XCTAssertTrue(app.staticTexts["今天想聊什么？"].waitForExistence(timeout:10))
+        app.buttons["xt.sidebar.open"].tap()
+        let sidebarHistory=app.buttons["xt.sidebar.chat.00000000-0000-0000-0000-000000000033"]
+        XCTAssertTrue(sidebarHistory.waitForExistence(timeout:10));sidebarHistory.tap()
         let history=app.buttons["solar.history.00000000-0000-0000-0000-000000000033"]
-        XCTAssertTrue(history.waitForExistence(timeout:10));history.tap()
         // The history screen also has a switch button; require navigating
         // into the old chat before opening the picker, not simply tapping it.
         XCTAssertTrue(app.buttons["solar.chat.connection"].waitForExistence(timeout:8))
@@ -51,7 +54,9 @@ final class DirectModelSwitchUITests:XCTestCase {
         // in local history. This fixture never reads Keychain or sends network.
         XCTAssertTrue(app.staticTexts["今天想聊什么？"].waitForExistence(timeout:5))
         XCTAssertFalse(app.staticTexts["旧供应商回答"].exists)
-        app.buttons["返回对话"].tap()
+        app.buttons["xt.sidebar.open"].tap()
+        XCTAssertTrue(app.buttons["xt.sidebar.chat.00000000-0000-0000-0000-000000000033"].waitForExistence(timeout:5))
+        app.buttons["xt.sidebar.历史"].tap()
         XCTAssertTrue(history.waitForExistence(timeout:5))
         let screenshot=XCTAttachment(screenshot:app.screenshot());screenshot.name="XT-Direct-Model-Switched";screenshot.lifetime = .keepAlways;add(screenshot)
     }
