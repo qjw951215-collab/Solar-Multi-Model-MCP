@@ -38,6 +38,9 @@ jobs:
           swift test -c release --filter DialoguePerformanceTests | tee build/preview/core-performance/metrics.log
           grep -q 'XT_HISTORY_PERF sessions=5000' build/preview/core-performance/metrics.log
           grep -q 'XT_OVERLAY_PERF turns=5000' build/preview/core-performance/metrics.log
+          swift test -c release --filter HistoryEncodingCacheTests | tee build/preview/core-performance/history-encoding-ab.log
+          grep -q 'XT_HISTORY_ENCODING_AB sessions=1500' build/preview/core-performance/history-encoding-ab.log
+          grep -q 'XT_HISTORY_ENCODING_AB sessions=5000' build/preview/core-performance/history-encoding-ab.log
       - name: Preserve release-mode core measurements
         if: always()
         uses: actions/upload-artifact@v4

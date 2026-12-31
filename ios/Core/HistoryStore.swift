@@ -22,10 +22,27 @@ actor HistoryStore {
         case absent
         case file(UInt64,UInt64,Int64,Int64,Int64,Int64,Int64)
     }
+    private struct EncodedSessions {
+        let fragments:[UUID:Data]
+        let bytes:Int
+    }
     private struct CachedSnapshot {
         let identity:FileIdentity
         let value:Snapshot
+        let encoded:EncodedSessions?
     }
+    private enum Mutation {
+        case read,session(UUID),delete(UUID),clear
+        var writes:Bool { if case .read=self{return false};return true }
+        var changedSession:UUID? { if case let .session(id)=self{return id};return nil }
+    }
+    // Optional in-memory optimization only. Large snapshots above this cache
+    // budget continue to use the same unrestricted atomic JSONEncoder path.
+    // This is not a file, history, model-token or response limit.
+    private static let maximumEncodedCacheBytes=48*1024*1024
+    private static let minimumEncodedCacheSessions=128
+    private let encodedCacheEnabled:Bool
+    private let encodedCacheBudget:Int
     struct ReadResult:Sendable {
         let revision:UInt64
         let sessions:[Dialogue]?
@@ -48,7 +65,11 @@ actor HistoryStore {
         return .file(UInt64(truncatingIfNeeded:st.st_dev),UInt64(truncatingIfNeeded:st.st_ino),
                      Int64(st.st_size),Int64(m.tv_sec),Int64(m.tv_nsec),Int64(c.tv_sec),Int64(c.tv_nsec))
     }
-    init(directory:URL?=nil){customDirectory=directory}
+    init(directory:URL?=nil,encodedCacheEnabled:Bool=true,encodedCacheByteBudget:Int=48*1024*1024){
+        customDirectory=directory;self.encodedCacheEnabled=encodedCacheEnabled
+        encodedCacheBudget=max(0,min(encodedCacheByteBudget,Self.maximumEncodedCacheBytes))
+    }
+    var encodedCacheBytes:Int{cache?.encoded?.bytes ?? 0}
     private func directory()throws->URL{
         var dir:URL
         if let customDirectory{dir=customDirectory}else{
@@ -77,12 +98,57 @@ actor HistoryStore {
             }catch{throw DialogueError.storage}
         }
         revision &+= 1
-        cache=CachedSnapshot(identity:identity,value:value)
+        cache=CachedSnapshot(identity:identity,value:value,encoded:nil)
         return value
     }
-    private func write(_ value:Snapshot,to file:URL)throws{
+    /// Reuse only encoding of unchanged sessions from the validated on-disk
+    /// cache. Each fragment is encoded by Foundation's same default JSONEncoder;
+    /// the resulting file is still exactly Snapshot's ordinary JSON shape.
+    /// Duplicate legacy IDs or a cache-budget overflow fall back to encoding the
+    /// entire Snapshot, never skip or truncate a session.
+    private func encodeFragments(_ state:Snapshot,prior:EncodedSessions?,changed:UUID?)throws->(Data,EncodedSessions)?{
+        guard encodedCacheEnabled,state.sessions.count>=Self.minimumEncodedCacheSessions else{return nil}
+        let encoder=JSONEncoder(),budget=encodedCacheBudget
+        var fragments:[UUID:Data]=[:];fragments.reserveCapacity(state.sessions.count)
+        var bytes=0
+        for session in state.sessions{
+            guard fragments[session.id]==nil else{return nil}
+            let fragment:Data
+            if session.id != changed,let previous=prior?.fragments[session.id]{fragment=previous}
+            else{fragment=try encoder.encode(session)}
+            guard fragment.count<=budget-bytes else{return nil}
+            bytes+=fragment.count;fragments[session.id]=fragment
+        }
+        let deleted=try encoder.encode(state.deletedSessions)
+        let prefix=Data("{\"sessions\":[".utf8),middle=Data("],\"deletedSessions\":".utf8),suffix=Data("}".utf8)
+        var data=Data(capacity:bytes+max(0,state.sessions.count-1)+prefix.count+middle.count+deleted.count+suffix.count)
+        data.append(prefix)
+        for (i,session) in state.sessions.enumerated(){
+            if i>0{data.append(0x2c)}
+            guard let fragment=fragments[session.id] else{return nil}
+            data.append(fragment)
+        }
+        data.append(middle);data.append(deleted);data.append(suffix)
+        return (data,EncodedSessions(fragments:fragments,bytes:bytes))
+    }
+    private func shouldTryFragments(identity:FileIdentity)->Bool{
+        guard encodedCacheEnabled else{return false}
+        if case let .file(_,_,size,_,_,_,_)=identity{return size>=0&&size<=Int64(encodedCacheBudget)}
+        return true
+    }
+    private func write(_ value:Snapshot,to file:URL,prior:CachedSnapshot,mutation:Mutation)throws->EncodedSessions?{
         do{
-            let bytes=try JSONEncoder().encode(value)
+            let bytes:Data,encoded:EncodedSessions?
+            if shouldTryFragments(identity:prior.identity),
+               let result=try encodeFragments(value,prior:prior.encoded,changed:mutation.changedSession){
+                bytes=result.0;encoded=result.1
+            }else{
+                bytes=try JSONEncoder().encode(value);encoded=nil
+            }
+            // Revalidate again after encoding while the shared lock is held.
+            // Cooperating writers cannot race; an observed out-of-band change
+            // must fail closed rather than overwrite the newer/corrupt bytes.
+            guard try fileIdentity(file)==prior.identity else{cache=nil;throw DialogueError.storage}
             #if os(iOS)
             try bytes.write(to:file,options:[.atomic,.completeFileProtectionUntilFirstUserAuthentication])
             // The parent directory is already excluded. Mark the replacement too when supported.
@@ -90,37 +156,38 @@ actor HistoryStore {
             #else
             try bytes.write(to:file,options:.atomic)
             #endif
+            return encoded
         }catch{throw DialogueError.storage}
     }
-    private func transaction<T>(_ mutate:Bool,_ block:(inout Snapshot)throws->T)throws->T{
+    private func transaction<T>(_ mutation:Mutation,_ block:(inout Snapshot,inout Bool)throws->T)throws->T{
         let dir=try directory(),file=dir.appendingPathComponent("history.json"),mutex=dir.appendingPathComponent("history.lock")
         let fd=open(mutex.path,O_CREAT|O_RDWR,S_IRUSR|S_IWUSR)
         guard fd>=0 else{throw DialogueError.storage};defer{close(fd)}
         guard flock(fd,LOCK_EX)==0 else{throw DialogueError.storage};defer{flock(fd,LOCK_UN)}
-        var state=try read(file)
-        let output=try block(&state)
-        if mutate{
-            // Only cache a successful atomic write. Do not use the cache to
-            // skip persistence, and don't turn metadata failures after a
-            // successful write into an ambiguous user-visible failure.
-            try write(state,to:file)
+        var state=try read(file),shouldWrite=mutation.writes
+        let output=try block(&state,&shouldWrite)
+        if shouldWrite{
+            // Same atomic durable write and protection; no-op transitions
+            // may skip replacement only after the validated locked read.
+            guard let prior=cache else{throw DialogueError.storage}
+            let encoded=try write(state,to:file,prior:prior,mutation:mutation)
             revision &+= 1
             cache=nil
             if let identity=try? fileIdentity(file),identity != .absent{
-                cache=CachedSnapshot(identity:identity,value:state)
+                cache=CachedSnapshot(identity:identity,value:state,encoded:encoded)
             }
         }
         return output
     }
     private func ordered(_ state:Snapshot)->[Dialogue]{state.sessions.sorted{$0.updatedAt>$1.updatedAt}}
     func list()throws->[Dialogue] {
-        try transaction(false){ordered($0)}
+        try transaction(.read){state,_ in ordered(state)}
     }
     /// Check the on-disk identity under lock even when the foreground has
     /// previously loaded history. A nil sessions value means unchanged, not
     /// an empty history; avoid sorting and rebuilding the UI projection.
     func listIfChanged(after observed:UInt64?)throws->ReadResult{
-        try transaction(false){state in
+        try transaction(.read){state,_ in
             ReadResult(revision:revision,sessions:observed==revision ? nil:ordered(state))
         }
     }
@@ -128,7 +195,7 @@ actor HistoryStore {
     /// from the durable file before carrying out another operation.
     func releaseCachedSnapshot(){cache=nil}
     func begin(sessionID:UUID,turnID:UUID,prompt:String,attachmentKind:String?,now:Date=Date())throws->[Dialogue]{
-        try transaction(true){state in
+        try transaction(.session(sessionID)){state,_ in
             guard !state.deletedSessions.contains(sessionID) else{throw DialogueError.deleted}
             guard !state.sessions.contains(where:{$0.turns.contains(where:{$0.id==turnID})}) else{throw DialogueError.duplicateConflict}
             let turn=Turn(id:turnID,createdAt:now,prompt:prompt,reply:nil,model:nil,provider:nil,attachmentKind:attachmentKind,state:.pending)
@@ -139,7 +206,7 @@ actor HistoryStore {
         }
     }
     func complete(sessionID:UUID,turnID:UUID,reply:DialogueReply,now:Date=Date())throws->[Dialogue]{
-        try transaction(true){state in
+        try transaction(.session(sessionID)){state,_ in
             guard !state.deletedSessions.contains(sessionID),let i=state.sessions.firstIndex(where:{$0.id==sessionID}),let j=state.sessions[i].turns.firstIndex(where:{$0.id==turnID}) else{throw DialogueError.deleted}
             guard state.sessions[i].turns[j].state == .pending else{throw DialogueError.duplicateConflict}
             state.sessions[i].turns[j].reply=reply.reply;state.sessions[i].turns[j].model=reply.model;state.sessions[i].turns[j].provider=reply.provider;state.sessions[i].turns[j].transportTruncated=reply.transportTruncated;state.sessions[i].turns[j].truncated=reply.truncated;state.sessions[i].turns[j].state = .completed
@@ -149,21 +216,23 @@ actor HistoryStore {
     }
     func fail(sessionID:UUID,turnID:UUID,status:Turn.State = .failed,now:Date=Date())throws->[Dialogue]{
         guard [.failed,.cancelledBeforeSend,.unknown].contains(status) else{throw DialogueError.storage}
-        return try transaction(true){state in
-            guard let i=state.sessions.firstIndex(where:{$0.id==sessionID}),let j=state.sessions[i].turns.firstIndex(where:{$0.id==turnID}),state.sessions[i].turns[j].state == .pending else{return ordered(state)}
+        return try transaction(.session(sessionID)){state,shouldWrite in
+            guard let i=state.sessions.firstIndex(where:{$0.id==sessionID}),let j=state.sessions[i].turns.firstIndex(where:{$0.id==turnID}),state.sessions[i].turns[j].state == .pending else{shouldWrite=false;return ordered(state)}
             state.sessions[i].turns[j].state = status;state.sessions[i].updatedAt=now
             return ordered(state)
         }
     }
     func delete(_ id:UUID)throws->[Dialogue]{
-        try transaction(true){state in
+        try transaction(.delete(id)){state,shouldWrite in
+            if state.deletedSessions.contains(id) && !state.sessions.contains(where:{$0.id==id}){shouldWrite=false;return ordered(state)}
             if !state.deletedSessions.contains(id){state.deletedSessions.append(id)}
             state.sessions.removeAll{$0.id==id}
             return ordered(state)
         }
     }
     func clear()throws->[Dialogue]{
-        try transaction(true){state in
+        try transaction(.clear){state,shouldWrite in
+            if state.sessions.isEmpty&&Set(state.deletedSessions).count==state.deletedSessions.count{shouldWrite=false;return []}
             state.deletedSessions=Array(Set(state.deletedSessions+state.sessions.map{$0.id}));state.sessions=[]
             return []
         }
