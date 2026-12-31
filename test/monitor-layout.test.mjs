@@ -9,6 +9,7 @@ import {join} from 'node:path';
 import {monitorModels} from '../lib/mcp-monitor.mjs';
 import {providerQuotas} from '../lib/quotas.mjs';
 import {dashboardBootstrap} from '../lib/web-assets.mjs';
+import {captureDashboardPreviews} from './ui-preview-cdp.mjs';
 import {routeStatuses} from '../lib/config-schema.mjs';
 import {effectiveTaskRoutes} from '../lib/selection.mjs';
 import {tackleModels} from '../lib/tacklekey.mjs';
@@ -249,7 +250,7 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
    res.writeHead(200,{'Content-Type':path.endsWith('.svg')?'image/svg+xml':path.endsWith('.webp')?'image/webp':'image/png'});res.end(await readFile(new URL('../dist'+path,import.meta.url)));return;
   }
   if(path==='/api/dialogue-codes'&&req.method==='POST'){
-   let raw='';for await(const c of req)raw+=c;const v=JSON.parse(raw),entry={id:'synthetic-test-id',label:v.label??'测试手机',created_at:now};const result=v.action==='issue'?{ok:true,entry,code:'XT1.synthetic_fixture_not_a_secret'}:v.action==='revoke'?{ok:true,id:v.id}:{ok:true,configured:true,can_issue:true,secure_origin:true,codes:[]};
+   let raw='';for await(const c of req)raw+=c;const v=JSON.parse(raw),entry={id:'synthetic-test-id',label:v.label??'测试手机',created_at:now};const result=v.action==='issue'?{ok:true,entry,code:'XT1.synthetic_fixture_not_a_secret'}:v.action==='revoke'?{ok:true,id:v.id}:{ok:true,configured:true,can_issue:true,secure_origin:true,codes:req.url.includes('preview=1')?[{id:'synthetic-preview-record',label:'示例连接 · iPhone',created_at:now}]:[]};
    res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(result));return;
   }
   if(path==='/api/app-release'){res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(appReleaseFixture));return;}
@@ -274,11 +275,10 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
  }
  if(process.env.SOLAR_SIRI_SPLIT_PREVIEWS==='true'){
   await mkdir('test-artifacts/solar-ui',{recursive:true});
-  for(const [name,query] of [['siri-split-quick','&siriQuickOpen=1'],['siri-split-complex','&siriComplexOpen=1'],['siri-split-overview','']]){
-   const target='test-artifacts/solar-ui/'+name+'.png';
-   await run(chrome,['--headless','--disable-gpu','--no-first-run','--disable-background-networking','--hide-scrollbars','--user-data-dir='+join(dir,'preview-'+name),'--window-size=430,980','--virtual-time-budget=3200','--screenshot='+target,'http://127.0.0.1:'+server.address().port+'/monitor?tab=siri&preview=1&siriSplitOpen=1'+query],{timeout:25000,maxBuffer:2e6});
-   assert.ok((await readFile(target)).length>10000,'rendered '+name);
-  }
+  const base='/monitor?tab=siri&preview=1';
+  const views=['overview','quick','complex'].map(section=>({name:'siri-split-'+section,path:base,ready:'.siri-summary',text:'Claude',section:section==='overview'?null:section,scroll:'.siri-summary',width:390,height:section==='complex'?1380:1000,dark:false,target:'test-artifacts/solar-ui/siri-split-'+section+'.png'}));
+  for(const dark of [false,true])views.push({name:'xt-'+(dark?'dark':'light'),path:'/monitor?tab=xt&preview=1',ready:'.xt-code-manager',text:'示例连接',width:390,height:1380,dark,target:'test-artifacts/solar-ui/xt-'+(dark?'dark':'light')+'.png'});
+  await captureDashboardPreviews(chrome,join(dir,'preview-cdp'),'http://127.0.0.1:'+server.address().port,views);
  }
  if(process.env.SOLAR_UI_PREVIEWS==='true'){
   await mkdir('test-artifacts/solar-ui',{recursive:true});
