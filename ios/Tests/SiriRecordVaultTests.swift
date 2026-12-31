@@ -86,6 +86,69 @@ final class SiriRecordVaultTests:XCTestCase {
         XCTAssertEqual(shown,["完整回复","完整回复","完整回复"])
         XCTAssertEqual(calls.count,3)
     }
+    func testMCPArchiveAllCompletedTurnsAcrossNormalEndCancelAndLaterFailure() async throws {
+        for scenario in ["finish","cancel","failure"] {
+            let dir=directory();defer{try? FileManager.default.removeItem(at:dir)}
+            let vault=SiriRecordVault(directory:dir);try await vault.setEnabled(true)
+            let server=MockServer(json:#"{"ok":true,"reply":"**完整回复**😊"}"#)
+            var shown=[String]()
+            let output=await VoiceQuestion.runSelected("第一问",loadMode:{.mcp},load:fixture,
+                transport:{request in
+                    let response=await server.receive(request)
+                    let requests=await server.all()
+                    if scenario=="failure",requests.count==4 {
+                        return (Data(#"{"error":"fixture unavailable"}"#.utf8),HTTPURLResponse(url:request.url!,statusCode:503,httpVersion:"HTTP/1.1",headerFields:nil)!)
+                    }
+                    return response
+                },recordVault:vault,followUp:{text in
+                    shown.append(text)
+                    switch shown.count {
+                    case 1:return "第二问"
+                    case 2:return "第三问"
+                    default:return scenario=="cancel" ? "取消":"结束"
+                    }
+                })
+            let expectedQuestions=scenario=="failure" ? ["第一问","第二问"]:["第一问","第二问","第三问"]
+            let expectedAnswers=Array(repeating:"**完整回复**😊",count:expectedQuestions.count)
+            let result=try await vault.snapshot(),requests=await server.all()
+            XCTAssertEqual(result.sessions.count,1,scenario)
+            XCTAssertEqual(result.sessions.first?.turns.map(\.question),expectedQuestions,scenario)
+            XCTAssertEqual(result.sessions.first?.turns.map(\.answer),expectedAnswers,scenario)
+            XCTAssertEqual(shown,Array(repeating:"完整回复",count:expectedQuestions.count),scenario)
+            XCTAssertFalse(result.writeFailed,scenario)
+            let bodies=try requests.map{try JSONDecoder().decode([String:String].self,from:XCTUnwrap($0.httpBody))}
+            XCTAssertEqual(bodies.compactMap{$0["mode"]},["status","ask","ask","ask"],scenario)
+            if scenario=="finish" {
+                XCTAssertEqual(output,.completed(transcript:"第1轮\n用户：第一问\n助手：**完整回复**😊\n\n第2轮\n用户：第二问\n助手：**完整回复**😊\n\n第3轮\n用户：第三问\n助手：**完整回复**😊"))
+            }else{XCTAssertEqual(output,.silent,scenario)}
+        }
+    }
+    func testDirectArchiveRetainsCompletedTurnsAfterLaterProviderFailure() async throws {
+        let dir=directory();defer{try? FileManager.default.removeItem(at:dir)}
+        let vault=SiriRecordVault(directory:dir);try await vault.setEnabled(true)
+        let profile=DirectAPIProfile(name:"Fixture",credential:try DirectAPICredential(base:"https://fixture.invalid/v1",key:"fixture-key",model:"fixture"))
+        let server=MockServer(json:#"{"choices":[{"message":{"content":"完整回复😊"},"finish_reason":"stop"}]}"#)
+        var shown=[String]()
+        let output=await VoiceQuestion.runSelected("第一问",loadMode:{.direct},loadDirect:{profile},
+            directTransport:{request in
+                let response=await server.receive(request)
+                let requests=await server.all()
+                if requests.count==3 {
+                    return (Data(#"{"error":"fixture unavailable"}"#.utf8),HTTPURLResponse(url:request.url!,statusCode:503,httpVersion:"HTTP/1.1",headerFields:nil)!)
+                }
+                return response
+            },recordVault:vault,followUp:{text in
+                shown.append(text);return shown.count==1 ? "第二问":"第三问"
+            })
+        let result=try await vault.snapshot(),calls=await server.all()
+        XCTAssertEqual(output,.silent)
+        XCTAssertEqual(result.sessions.count,1)
+        XCTAssertEqual(result.sessions.first?.turns.map(\.question),["第一问","第二问"])
+        XCTAssertEqual(result.sessions.first?.turns.map(\.answer),["完整回复😊","完整回复😊"])
+        XCTAssertEqual(shown,["完整回复","完整回复"])
+        XCTAssertEqual(calls.count,3)
+        XCTAssertFalse(result.writeFailed)
+    }
     private final class CredentialBox:@unchecked Sendable {
         private let lock=NSLock()
         private var credential:DialogueCredential
