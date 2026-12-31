@@ -12,8 +12,8 @@ struct AskXTIntent: AppIntent {
     @Parameter(title: "问题", requestValueDialog: "你想问什么？")
     var question: String
 
-    func perform() async throws -> some IntentResult & ProvidesDialog {
-        let outcome = await VoiceQuestion.runSelected(question, followUp: { answer in
+    func perform() async throws -> some IntentResult & ProvidesDialog & ReturnsValue<String> {
+        let outcome = await VoiceQuestion.runSelected(question,recordVault:.shared,followUp: { answer in
             // Deliver the answer once, as the prompt for the next turn. Asking for
             // a new value suspends this invocation instead of restarting perform().
             let prompt: IntentDialog = answer.isEmpty ? "你想问什么？" : "\(answer)"
@@ -21,16 +21,25 @@ struct AskXTIntent: AppIntent {
         })
         try Task.checkCancellation()
         let dialog: IntentDialog
+        let value:String
         switch outcome {
         case .answer(let text):
+            value=text
             dialog = "\(text)"
+        case .completed(let transcript):
+            // Siri owns its history and may summarize a typed result. Do
+            // not speak the complete transcript again as a final dialog.
+            value=transcript
+            dialog="已结束。"
         case .needsConnection:
+            value=""
             dialog = "请先在 XT 的连接设置中检查当前连接。"
         case .silent:
+            value=""
             // No synthesized fallback or technical error text from the app.
             dialog = ""
         }
-        return .result(dialog: dialog)
+        return .result(value:value,dialog:dialog)
     }
 }
 

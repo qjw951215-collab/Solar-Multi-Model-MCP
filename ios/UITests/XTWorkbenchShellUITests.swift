@@ -161,4 +161,35 @@ final class XTWorkbenchShellUITests:XCTestCase {
         XCTAssertTrue(back.waitForExistence(timeout:5));XCTAssertGreaterThanOrEqual(back.frame.height,44)
     }
 
+    func testSiriLocalHistoryOptInIsExplicitAndReversible()throws{
+        continueAfterFailure=false
+        let app=XCUIApplication()
+        app.launchEnvironment["SOLAR_UI_TEST_WORKBENCH"]="1"
+        app.launchEnvironment["SOLAR_UI_TEST_FIXTURE"]="1"
+        app.launch()
+        defer{if app.state == .runningForeground || app.state == .runningBackground{app.terminate()}}
+        let workbench=app.buttons["xt.tab.workbench"]
+        XCTAssertTrue(workbench.waitForExistence(timeout:10));workbench.tap()
+        let settings=app.buttons["xt.workbench.settings"]
+        reveal(settings,app);settings.tap()
+        let records=app.buttons["xt.settings.siriRecords"]
+        XCTAssertTrue(records.waitForExistence(timeout:5));records.tap()
+        let toggle=app.switches["xt.siri.records.optIn"]
+        XCTAssertTrue(toggle.waitForExistence(timeout:5));XCTAssertEqual(toggle.value as? String,"0")
+        capture(app,name:"XT-Siri-Records-Default-Off")
+        toggle.tap()
+        let confirmation=app.alerts.firstMatch
+        XCTAssertTrue(confirmation.waitForExistence(timeout:5))
+        confirmation.buttons["启用"].tap()
+        let enabled=XCTNSPredicateExpectation(predicate:NSPredicate(format:"value == %@","1"),object:toggle)
+        XCTAssertEqual(XCTWaiter.wait(for:[enabled],timeout:5),.completed)
+        XCTAssertTrue(app.staticTexts["没有本机 Siri 记录"].exists)
+        toggle.tap()
+        let disabled=XCTNSPredicateExpectation(predicate:NSPredicate(format:"value == %@","0"),object:toggle)
+        XCTAssertEqual(XCTWaiter.wait(for:[disabled],timeout:5),.completed)
+        app.buttons["完成"].tap()
+        XCTAssertTrue(records.waitForExistence(timeout:5))
+    }
+
+
 }

@@ -542,7 +542,9 @@ private extension View {
         .clipShape(RoundedRectangle(cornerRadius:26))
         .overlay(RoundedRectangle(cornerRadius:26).stroke(Color.primary.opacity(0.13),lineWidth:0.8))
         .padding(.vertical,8).padding(.leading,8)
-        .accessibilityIdentifier("xt.sidebar")
+        // Avoid inheriting a container identifier into the close/new/settings
+        // buttons on iOS 26+, which obscures their distinct accessibility IDs.
+        .accessibilityElement(children:.contain)
         .accessibilityAddTraits(.isModal)
     }
     private func sideRow(_ title:String,_ icon:String,selected:Bool=false,action:@escaping ()->Void)->some View{
@@ -560,12 +562,17 @@ private extension View {
 
 private struct XTWorkbenchSettings:View {
     @ObservedObject var model:DialogueModel
+    @State private var showSiriRecords=false
     var body:some View{
         Form{
             Section("对话"){
                 Toggle("自动朗读回复",isOn:$model.autoRead)
                 Button("朗读声音"){model.openSpeechSettings()}
                     .accessibilityIdentifier("xt.settings.voice")
+            }
+            Section("Siri"){
+                Button("Siri 记录（仅本机）"){showSiriRecords=true}
+                    .accessibilityIdentifier("xt.settings.siriRecords")
             }
             Section("连接"){
                 Button("模型连接"){model.showConnection=true}
@@ -580,5 +587,6 @@ private struct XTWorkbenchSettings:View {
                     .accessibilityIdentifier("xt.settings.update")
             }
         }.scrollContentBackground(.hidden).disabled(model.sending)
+            .sheet(isPresented:$showSiriRecords){SiriRecordSettingsView()}
     }
 }

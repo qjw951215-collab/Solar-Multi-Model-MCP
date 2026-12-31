@@ -43,7 +43,8 @@ enum VoiceConnectionGeneration {
     static func changed() { UserDefaults.standard.set(UUID().uuidString,forKey:key) }
 }
 
-/// One invocation owns exactly one conversation. No disk storage or microphone.
+/// One invocation owns exactly one conversation. Disk recording is off by
+/// default; an explicitly opted-in, separate local vault is the only exception.
 enum VoiceQuestion {
     private static let logger = Logger(subsystem:"org.solar.dialogue",category:"SiriLatency")
     private static func timing(_ stage:String,from start:TimeInterval) {
@@ -53,6 +54,9 @@ enum VoiceQuestion {
     }
     enum Outcome: Equatable {
         case answer(String)
+        // A voluntarily finished invocation may provide Siri a complete
+        // semantic transcript. Intermediate spoken dialogs are not repeated.
+        case completed(transcript:String)
         case needsConnection
         case silent
     }
@@ -63,10 +67,24 @@ enum VoiceQuestion {
         "停止", "取消", "不用了", "再见", "再見", "stop", "exit", "cancel", "goodbye"
     ]
 
-    private static func isEnd(_ text: String) -> Bool {
-        let command = text.lowercased().trimmingCharacters(in: .punctuationCharacters)
-            .filter { !$0.isWhitespace }
+    private static func normalizedEnding(_ text:String)->String {
+        text.lowercased().trimmingCharacters(in:.punctuationCharacters)
+            .filter{!$0.isWhitespace}
+    }
+    private static func isEnd(_ text:String)->Bool {
+        let command=normalizedEnding(text)
         return command.isEmpty || endings.contains(command)
+    }
+    // Retain the original complete question/answer independently of the
+    // provider's negotiated context. This is memory only during invocation.
+    private struct CompletedExchange {
+        let question:String
+        let answer:String
+    }
+    private static func transcript(_ exchanges:[CompletedExchange])->String {
+        exchanges.enumerated().map { index,exchange in
+            "第\(index+1)轮\n用户：\(exchange.question)\n助手：\(exchange.answer)"
+        }.joined(separator:"\n\n")
     }
 
     /// Read the same explicit connection selector as the XT UI. This is
@@ -85,9 +103,10 @@ enum VoiceQuestion {
                             transport: DialogueClient.Transport? = nil,
                             directTransport: DirectAPIClient.Transport? = nil,
                             capabilityCache: VoiceCapabilitiesCache? = nil,
+                            recordVault: SiriRecordVault? = nil,
                             followUp: ((String) async throws -> String)? = nil) async -> Outcome {
         await run(input, load: load, transport: transport, capabilityCache: capabilityCache,
-                  loadMode: loadMode, loadDirect: loadDirect, loadGeneration:loadGeneration, directTransport: directTransport, followUp: followUp)
+                  loadMode: loadMode, loadDirect: loadDirect, loadGeneration:loadGeneration, directTransport: directTransport, recordVault:recordVault, followUp: followUp)
     }
 
     private enum Connection {
@@ -130,10 +149,12 @@ enum VoiceQuestion {
                     loadDirect: () throws -> DirectAPIProfile? = { try DirectAPICredentials.load().selected },
                     loadGeneration: () -> String? = { nil },
                     directTransport: DirectAPIClient.Transport? = nil,
+                    recordVault: SiriRecordVault? = nil,
                     followUp: ((String) async throws -> String)? = nil) async -> Outcome {
         var question = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !isEnd(question), !Task.isCancelled else { return .silent }
         var history = [Turn]()
+        var completedTranscript=[CompletedExchange]()
         // Keep one invocation on the exact connection explicitly selected by
         // the owner. Don't read another mode's credential or fall back.
         guard let selectedMode = loadMode() else { return .needsConnection }
@@ -186,6 +207,7 @@ enum VoiceQuestion {
                 return try connection.matches(mode: loadMode(), load: load, loadDirect: loadDirect)
             }
 
+            let recordingPermit=await recordVault?.begin()
             while !Task.isCancelled {
                 // Re-read the selection before preparation and immediately
                 // before dispatch, also after the network response. Never
@@ -242,14 +264,42 @@ enum VoiceQuestion {
                     if let credential=activeCredential { cache?.clear(credential) }
                     return .silent
                 }
+                let turn=Turn(id:UUID(),createdAt:Date(),prompt:question,reply:reply.reply,
+                              model:reply.model,provider:reply.provider,state:.completed)
+                if let recordVault,let recordingPermit {
+                    // Only an explicit on-device permit records this already
+                    // generated reply; no extra model request, no false answer.
+                    _=await recordVault.append(permit:recordingPermit,
+                        turn:.init(id:turn.id,generatedAt:turn.createdAt,question:question,answer:reply.reply),
+                        expectedVoiceGeneration:generation)
+                    guard !Task.isCancelled,try stillSelected() else {
+                        if let credential=activeCredential {cache?.clear(credential)}
+                        return .silent
+                    }
+                }
                 guard let followUp else { return text.isEmpty ? .silent : .answer(text) }
-                // Only append a complete pair. Never nest the assembled prompt
-                // in the history, and never save it outside this invocation.
-                history.append(Turn(id:UUID(),createdAt:Date(),prompt:question,reply:reply.reply,
-                                    model:reply.model,provider:reply.provider,state:.completed))
+                // Only append a complete pair. Never nest the assembled prompt.
+                history.append(turn)
                 let next=try await followUp(text).trimmingCharacters(in:.whitespacesAndNewlines)
-                // A host reusing an already resolved parameter must not trigger a paid loop.
-                guard !Task.isCancelled,!isEnd(next),next != question else { return .silent }
+                // Only the current, still-authorized invocation may hand a
+                // result to Siri. Dismissal, cancellation, reused parameter or
+                // changed selection must not emit data or repeat an ask.
+                guard !Task.isCancelled,try stillSelected() else {
+                    if let credential=activeCredential {cache?.clear(credential)}
+                    return .silent
+                }
+                let command=normalizedEnding(next)
+                guard !command.isEmpty,next != question,command != "取消",command != "cancel" else{return .silent}
+                // The host accepted a new user value after the answer was
+                // displayed/spoken. The original reply (not speech-cleaned)
+                // is retained for the final semantic result only.
+                // Even a complete emoji-only result belongs to the written
+                // transcript. Speech remains cleaned and is never replayed.
+                completedTranscript.append(.init(question:question,answer:reply.reply))
+                if endings.contains(command) {
+                    guard !completedTranscript.isEmpty else{return .silent}
+                    return .completed(transcript:transcript(completedTranscript))
+                }
                 question=next
             }
             return .silent

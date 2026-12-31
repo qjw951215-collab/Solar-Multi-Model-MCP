@@ -83,7 +83,7 @@ extension VoiceQuestionTests {
             default: return "退出 Siri。"
             }
         })
-        XCTAssertEqual(output, .silent)
+        XCTAssertEqual(output, .completed(transcript:"第1轮\n用户：我叫小明\n助手：你好！😊\n\n第2轮\n用户：我叫什么？\n助手：你好！😊\n\n第3轮\n用户：把名字拼出来\n助手：你好！😊"))
         XCTAssertEqual(prompts, ["你好！", "你好！", "你好！"])
         let fresh = await VoiceQuestion.run("新问题", load: fixture, transport: transport)
         XCTAssertEqual(fresh, .answer("你好！"))
@@ -108,7 +108,9 @@ extension VoiceQuestionTests {
                 if next == "cancel-test" { throw CancellationError() }
                 return next
             })
-            XCTAssertEqual(result, .silent)
+            if ["结束。","結束對話","退出","Stop!"].contains(next){
+                XCTAssertEqual(result,.completed(transcript:"第1轮\n用户：同一个问题\n助手：合成测试"))
+            }else{XCTAssertEqual(result,.silent)}
             let calls = await server.all()
             XCTAssertEqual(calls.count, 2)
         }
@@ -144,7 +146,7 @@ extension VoiceQuestionTests {
             shown.append(answer)
             return "结束"
         })
-        XCTAssertEqual(output, .silent)
+        XCTAssertEqual(output,.completed(transcript:"第1轮\n用户：如何结束聊天？\n助手：👍🏻😊"))
         XCTAssertEqual(shown, [""])
         let calls = await server.all()
         XCTAssertEqual(calls.count, 2)
@@ -226,7 +228,7 @@ extension VoiceQuestionTests {
                 followed.append(answer)
                 switch followed.count {case 1:return "我叫什么？";case 2:return "再说一次";default:return "结束。"}
             })
-        XCTAssertEqual(output,.silent)
+        XCTAssertEqual(output,.completed(transcript:"第1轮\n用户：我叫小明\n助手：**你好**！😊\n\n第2轮\n用户：我叫什么？\n助手：**你好**！😊\n\n第3轮\n用户：再说一次\n助手：**你好**！😊"))
         XCTAssertEqual(mcpLoads,0)
         XCTAssertEqual(followed,["你好！","你好！","你好！"])
         let fresh=await VoiceQuestion.runSelected("新问题",loadMode:{.direct},loadDirect:{profile},directTransport:{await server.call($0)})
@@ -360,7 +362,9 @@ extension VoiceQuestionTests {
             let server=DirectVoiceMock()
             let output=await VoiceQuestion.runSelected("第一问",loadMode:{.direct},loadDirect:{profile},directTransport:{await server.call($0)},
                 followUp:{_ in if end=="cancel-test" { throw CancellationError() }; return end})
-            XCTAssertEqual(output,.silent)
+            if ["结束","退出 Siri"].contains(end){
+                XCTAssertEqual(output,.completed(transcript:"第1轮\n用户：第一问\n助手：**你好**！😊"))
+            }else{XCTAssertEqual(output,.silent)}
             let calls=await server.all();XCTAssertEqual(calls.count,1)
         }
     }
@@ -373,7 +377,7 @@ extension VoiceQuestionTests {
             directTransport:{await geminiResponse.call($0)},followUp:{text in
                 XCTAssertEqual(text,"答案");geminiFollowed+=1;return geminiFollowed==1 ? "第二问":"结束"
             })
-        XCTAssertEqual(gem,.silent)
+        XCTAssertEqual(gem,.completed(transcript:"第1轮\n用户：第一问\n助手：答案😊\n\n第2轮\n用户：第二问\n助手：答案😊"))
         let gemCalls=await geminiResponse.all()
         XCTAssertEqual(gemCalls.count,2)
         XCTAssertTrue(gemCalls.allSatisfy{$0.url?.path=="/v1beta/models/mock:generateContent" && $0.value(forHTTPHeaderField:"x-goog-api-key")=="fixture-key-direct" && $0.value(forHTTPHeaderField:"Authorization")==nil})
@@ -394,7 +398,7 @@ extension VoiceQuestionTests {
             directTransport:{await claudeResponse.call($0)},followUp:{text in
                 XCTAssertEqual(text,"答案");claudeFollowed+=1;return claudeFollowed==1 ? "第二问":"结束"
             })
-        XCTAssertEqual(cla,.silent)
+        XCTAssertEqual(cla,.completed(transcript:"第1轮\n用户：第一问\n助手：答案😊\n\n第2轮\n用户：第二问\n助手：答案😊"))
         let claCalls=await claudeResponse.all()
         XCTAssertEqual(claCalls.count,2)
         XCTAssertTrue(claCalls.allSatisfy{$0.url?.path=="/v1/messages" && $0.value(forHTTPHeaderField:"anthropic-version")=="2026-10-21"})
@@ -412,5 +416,36 @@ extension VoiceQuestionTests {
         XCTAssertEqual(result,.silent)
         let calls=await server.all(),directCalls=await directServer.all()
         XCTAssertEqual(calls.count,2);XCTAssertTrue(directCalls.isEmpty)
+    }
+}
+
+
+extension VoiceQuestionTests {
+    func testCompletedTranscriptRetainsAllTurnsEvenWhenMCPContextOmitsOldOnes() async throws {
+        let raw=String(repeating:"完整回答。",count:650)+"😊"
+        let json=try XCTUnwrap(String(data:JSONEncoder().encode(DialogueReply(ok:true,reply:raw,model:nil,provider:nil)),encoding:.utf8))
+        let server=MockServer(json:json)
+        var shown=[String]()
+        let result=await VoiceQuestion.run("第一问",load:fixture,transport:{await server.receive($0)},followUp:{answer in
+            shown.append(answer);return shown.count==1 ? "第二问":"结束"
+        })
+        XCTAssertEqual(shown.count,2)
+        XCTAssertFalse(shown[0].contains("😊"))
+        XCTAssertEqual(result,.completed(transcript:"第1轮\n用户：第一问\n助手：\(raw)\n\n第2轮\n用户：第二问\n助手：\(raw)"))
+        let calls=await server.all()
+        XCTAssertEqual(calls.count,3)
+        let last=try JSONDecoder().decode([String:String].self,from:XCTUnwrap(calls.last?.httpBody))
+        XCTAssertEqual(last["prompt"],"第二问","Negotiated legacy context may omit old turns, not final transcript")
+    }
+
+    func testExplicitEndAfterSelectionChangedDoesNotExposeTranscript() async throws {
+        let server=MockServer()
+        var current=try fixture()
+        let result=await VoiceQuestion.run("第一问",load:{current},transport:{await server.receive($0)},followUp:{_ in
+            current=try DialogueCredential(endpoint:"https://other.invalid/api/dialogue",token:String(repeating:"a",count:64))
+            return "结束"
+        })
+        XCTAssertEqual(result,.silent)
+        let calls=await server.all();XCTAssertEqual(calls.count,2)
     }
 }
