@@ -18,6 +18,11 @@ final class DirectModelSwitchUITests:XCTestCase {
         defer{if app.state == .runningForeground || app.state == .runningBackground{app.terminate()}}
         let history=app.buttons["solar.history.00000000-0000-0000-0000-000000000033"]
         XCTAssertTrue(history.waitForExistence(timeout:10));history.tap()
+        // The history screen also has a switch button; require navigating
+        // into the old chat before opening the picker, not simply tapping it.
+        XCTAssertTrue(app.buttons["solar.chat.connection"].waitForExistence(timeout:8))
+        let oldReply=app.staticTexts["solar.chat.reply"]
+        XCTAssertTrue(oldReply.waitForExistence(timeout:5));XCTAssertEqual(oldReply.label,"旧供应商回答")
         let entry=app.buttons["solar.direct.quickSwitch"]
         XCTAssertTrue(entry.waitForExistence(timeout:5));entry.tap()
         XCTAssertTrue(app.navigationBars["切换 API 模型"].waitForExistence(timeout:5))

@@ -177,14 +177,19 @@ final class XTWorkbenchShellUITests:XCTestCase {
         let toggle=app.switches["xt.siri.records.optIn"]
         XCTAssertTrue(toggle.waitForExistence(timeout:5));XCTAssertEqual(toggle.value as? String,"0")
         capture(app,name:"XT-Siri-Records-Default-Off")
-        toggle.tap()
+        func tapNativeSwitch(){
+            let inner=toggle.switches.firstMatch
+            if inner.exists && inner.isHittable{inner.tap()}
+            else{toggle.coordinate(withNormalizedOffset:CGVector(dx:0.94,dy:0.5)).tap()}
+        }
+        tapNativeSwitch()
         let confirmation=app.alerts.firstMatch
         XCTAssertTrue(confirmation.waitForExistence(timeout:5))
         confirmation.buttons["启用"].tap()
         let enabled=XCTNSPredicateExpectation(predicate:NSPredicate(format:"value == %@","1"),object:toggle)
         XCTAssertEqual(XCTWaiter.wait(for:[enabled],timeout:5),.completed)
         XCTAssertTrue(app.staticTexts["没有本机 Siri 记录"].exists)
-        toggle.tap()
+        tapNativeSwitch()
         let disabled=XCTNSPredicateExpectation(predicate:NSPredicate(format:"value == %@","0"),object:toggle)
         XCTAssertEqual(XCTWaiter.wait(for:[disabled],timeout:5),.completed)
         app.buttons["完成"].tap()

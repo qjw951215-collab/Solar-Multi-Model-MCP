@@ -219,6 +219,8 @@ import SwiftUI
     @State private var githubWrite=false
     @State private var publicSourceShare=false
     @State private var consent=false
+    private enum InputField:Hashable {case task,hosts,repositories}
+    @FocusState private var inputFocus:InputField?
     @State private var reviewedID:UUID?
     @State private var publicExcerpt=""
     @State private var publicConsent=false
@@ -255,8 +257,15 @@ import SwiftUI
                 if presentation.state.phase == .idle && !presentation.starting {setup;setupConfirm}
                 else {progress}
             }
+            .scrollDismissesKeyboard(.interactively)
         }
         .navigationTitle("对话工作台")
+        .toolbar{
+            ToolbarItemGroup(placement:.keyboard){
+                Spacer()
+                Button("完成输入"){inputFocus=nil}.accessibilityIdentifier("workbench-keyboard-done")
+            }
+        }
         .onDisappear{presentation.stop();releaseBrowser()}
         .onChange(of:scenePhase){_,phase in
             if phase == .background {presentation.stop();releaseBrowser();browserRead=false;publicBrowserShare=false}
@@ -274,6 +283,7 @@ import SwiftUI
     @ViewBuilder private var setup:some View {
         Section("任务要求") {
             TextEditor(text:$task).frame(minHeight:125)
+                .focused($inputFocus,equals:.task)
                 .accessibilityIdentifier("workbench-task-input")
             Text("请用自然语言描述目标。不要输入密码、API 密钥、私人内容或验证码。")
                 .font(.footnote).foregroundStyle(.secondary)
@@ -282,6 +292,7 @@ import SwiftUI
             Toggle("浏览公开网页",isOn:$browserRead).accessibilityIdentifier("workbench-browser-read")
             if browserRead {
                 TextField("允许的域名，例如 example.com",text:$hosts).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .focused($inputFocus,equals:.hosts)
                     .accessibilityIdentifier("workbench-hosts")
                 Toggle("允许提出点击／填写请求",isOn:$browserWrite)
                 Toggle("允许将授权域名的公开非敏感网页内容发给当前模型",isOn:$publicBrowserShare)
@@ -294,6 +305,7 @@ import SwiftUI
             Toggle("读取 GitHub 仓库及构建状态",isOn:$githubRead).accessibilityIdentifier("workbench-github-read")
             if githubRead {
                 TextField("允许的仓库：owner/repository",text:$repos).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .focused($inputFocus,equals:.repositories)
                     .accessibilityIdentifier("workbench-repos")
                 Toggle("允许提出修改草稿／发布补丁",isOn:$githubWrite).accessibilityIdentifier("workbench-github-write")
                 Toggle("允许将授权仓库的公开非敏感源码发给当前模型",isOn:$publicSourceShare)

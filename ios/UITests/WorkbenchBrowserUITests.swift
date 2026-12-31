@@ -17,7 +17,11 @@ final class WorkbenchBrowserUITests:XCTestCase {
         XCTAssertTrue(fixture.waitForExistence(timeout:5));fixture.tap()
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format:"label CONTAINS %@","页面已加载")).firstMatch.waitForExistence(timeout:20))
         app.buttons["xt.workbench.browser.stop"].tap()
-        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format:"label CONTAINS %@","已停止并释放")).firstMatch.waitForExistence(timeout:5))
+        let stopped=app.staticTexts["xt.workbench.browser.notice"]
+        let closed=XCTNSPredicateExpectation(predicate:NSPredicate(format:"label CONTAINS %@","已停止并释放"),object:stopped)
+        XCTAssertEqual(XCTWaiter.wait(for:[closed],timeout:8),.completed)
+        XCTAssertEqual(app.state,.runningForeground,"Stopping WebKit must not terminate XT.")
+        XCTAssertTrue(app.staticTexts["没有打开网页"].waitForExistence(timeout:5))
 
         let mode=app.segmentedControls.firstMatch.buttons["受限 AI 浏览"]
         XCTAssertTrue(mode.waitForExistence(timeout:5));mode.tap()

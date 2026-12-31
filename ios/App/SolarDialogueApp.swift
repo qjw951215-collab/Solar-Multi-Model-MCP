@@ -215,6 +215,7 @@ struct HistoryView:View{
                                 Text(d.title).font(.system(.title3,design:.default,weight:.semibold)).foregroundStyle(.primary).lineLimit(1)
                                 Text(d.summary).font(.body).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.leading)
                             }.frame(maxWidth:.infinity,alignment:.leading)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("solar.history."+d.id.uuidString)

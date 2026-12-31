@@ -87,6 +87,12 @@ jobs:
           if [ "$test_result" -ne 0 ]; then
             xcrun xcresulttool export attachments --path build/ui/SolarUI.xcresult --output-path build/preview/interaction || true
             xcrun simctl io "$udid" screenshot build/preview/failure-screen.png || true
+            # Retain only this synthetic test app's crash report, not other
+            # runner reports or personal data, to diagnose WebKit lifetimes.
+            mkdir -p build/preview/crashes
+            if [ -d "$HOME/Library/Logs/DiagnosticReports" ]; then
+              find "$HOME/Library/Logs/DiagnosticReports" -maxdepth 2 -type f \( -name 'SolarDialogue*.ips' -o -name 'SolarDialogue*.crash' \) -exec cp {} build/preview/crashes/ \; || true
+            fi
             exit "$test_result"
           fi
           xcrun xcresulttool export attachments --path build/ui/SolarUI.xcresult --output-path build/preview/interaction
@@ -110,6 +116,7 @@ jobs:
           path: |
             ios/build/preview/interaction/
             ios/build/preview/failure-screen.png
+            ios/build/preview/crashes/
           if-no-files-found: ignore
           retention-days: 3
       - name: Package and verify unsigned IPA

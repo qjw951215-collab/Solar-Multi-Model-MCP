@@ -132,9 +132,9 @@ final class LaunchTests:XCTestCase {
         let input=app.descendants(matching:.any).matching(identifier:"solar.chat.input").firstMatch
         XCTAssertTrue(input.waitForExistence(timeout:5));input.tap();input.typeText("XT mock send")
         app.buttons["发送"].tap()
-        // Mock status takes eight seconds. This prompt must be visible while
+        // The isolated mock holds status open. This prompt must be visible while
         // preflight is still suspended, rather than wait for network or disk.
-        let pending=app.descendants(matching:.any).matching(identifier:"solar.chat.preparing").firstMatch
+        let pending=app.staticTexts["solar.chat.preparing"]
         XCTAssertTrue(pending.waitForExistence(timeout:4))
         XCTAssertEqual(app.staticTexts["solar.chat.prompt"].firstMatch.label,"XT mock send")
         let stop=app.buttons["停止等待"]

@@ -81,6 +81,7 @@ import SwiftUI
     }
     #if DEBUG
     private var modelSwitchFixtureInitialized=false
+    private var performanceFixtureDispatches=0
     #endif
     // Snapshots from HistoryStore are already durably ordered. Avoid a deep
     // equality traversal of every historical turn on the UI thread.
@@ -131,7 +132,7 @@ import SwiftUI
         async let historyRefresh:Void=refreshHistory()
         // Slow/failing preflight cannot delay local history display, and a
         // very large history cannot delay reading the current connection.
-        if isPerformanceFixture{configured=true;capabilities = .localMaximum;connectionHint=nil}
+        if isPerformanceFixture{connectionMode = .mcp;configured=true;capabilities = .localMaximum;connectionHint=nil}
         else{await refreshConnection()}
         await historyRefresh
     }
@@ -222,12 +223,19 @@ import SwiftUI
         if isPerformanceFixture{
             // Isolated scratch history and transport for XCUITest only. No
             // credential is read from Keychain or transmitted to any server.
+            performanceFixtureDispatches+=1
+            // Deliberately hold the first cancellation fixture preflight long
+            // enough for a slow hosted accessibility process to observe the
+            // real pending state and tap Stop. The second send and long-reply
+            // fixture use finite synthetic delays; production is unaffected.
+            let isLong=ProcessInfo.processInfo.environment["SOLAR_UI_TEST_CHAT_LONG_REPLY"]=="1"
+            let statusDelay:UInt64=isLong ? 15_000_000_000 : (performanceFixtureDispatches==1 ? 40_000_000_000 : 8_000_000_000)
             return try await worker.prepare(original:original,previous:prior,attachment:item,consent:consent,
                 loadCredential:{try DialogueCredential(endpoint:"https://example.invalid/api/dialogue",token:String(repeating:"a",count:64))},
                 transport:{request in
                     let body=try JSONSerialization.jsonObject(with:request.httpBody ?? Data()) as? [String:Any]
                     let status=(body?["mode"] as? String)=="status"
-                    try await Task.sleep(nanoseconds:status ? 8_000_000_000 : 300_000_000)
+                    try await Task.sleep(nanoseconds:status ? statusDelay : 300_000_000)
                     let fixtureAnswer=ProcessInfo.processInfo.environment["SOLAR_UI_TEST_CHAT_LONG_REPLY"]=="1" ?
                         "合成超长回答开头\n"+String(repeating:"完整回答中文🌞。\n",count:8000)+"合成超长回答末尾":"合成响应 · 已收到完整回答"
                     let reply=DialogueReply(ok:true,reply:status ? "" : fixtureAnswer,model:status ? nil : "模拟模型",provider:nil,

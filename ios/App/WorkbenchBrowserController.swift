@@ -1,6 +1,7 @@
 import Foundation
 import SwiftUI
 import WebKit
+import UIKit
 
 /// Foreground-only browser. Two execution modes create separate nonpersistent
 /// WebKit data stores; neither mode can read cookies or passwords for AI.
@@ -113,10 +114,26 @@ import WebKit
         completeNavigation(throwing:CancellationError())
         invalidate()
         activeNavigation=nil
-        webView?.stopLoading()
-        webView?.navigationDelegate=nil
-        webView?.uiDelegate=nil
+        // Revoke all interaction and hide the retired WK hierarchy before
+        // SwiftUI detaches it. The simulator reported a process termination
+        // while accessibility was observing the previous page at Stop.
+        // Never preserve its authorization, content observation or session.
+        let retired=webView
+        retired?.isUserInteractionEnabled=false
+        retired?.accessibilityElementsHidden=true
+        retired?.navigationDelegate=nil
+        retired?.uiDelegate=nil
+        retired?.stopLoading()
         webView=nil
+        if let retired{
+            // Let UIKit detach its representable before releasing the last
+            // native WebKit object. Stop is already effective; no reference
+            // enters a new browser session or the AI bridge.
+            Task{@MainActor in
+                try? await Task.sleep(nanoseconds:250_000_000)
+                withExtendedLifetime(retired){}
+            }
+        }
         assistantAllowed=false
         restrictedWasManual=false
         #if DEBUG
@@ -662,8 +679,24 @@ private extension WorkbenchBrowserController {
 
 private struct WorkbenchWebSurface: UIViewRepresentable {
     let webView:WKWebView
-    func makeUIView(context:Context)->WKWebView{webView}
-    func updateUIView(_ uiView:WKWebView,context:Context){}
+    // SwiftUI owns a stable UIKit container, not the web view that can be
+    // invalidated by Stop/mode changes. Detach the AX subtree explicitly.
+    func makeUIView(context:Context)->UIView {
+        let container=UIView();container.clipsToBounds=true
+        attach(to:container);return container
+    }
+    func updateUIView(_ uiView:UIView,context:Context){attach(to:uiView)}
+    private func attach(to container:UIView){
+        guard webView.superview !== container else{return}
+        for child in container.subviews{child.accessibilityElementsHidden=true;child.removeFromSuperview()}
+        webView.accessibilityElementsHidden=false
+        webView.frame=container.bounds
+        webView.autoresizingMask=[.flexibleWidth,.flexibleHeight]
+        container.addSubview(webView)
+    }
+    static func dismantleUIView(_ uiView:UIView,coordinator:()){
+        for child in uiView.subviews{child.accessibilityElementsHidden=true;child.removeFromSuperview()}
+    }
 }
 
 /// The shell may supply a shared controller to its tool dispatcher. A

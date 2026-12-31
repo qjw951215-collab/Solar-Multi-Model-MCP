@@ -105,8 +105,11 @@ private struct ChatTurnRow:View,Equatable {
                 if saving{ProgressView("正在安全保存…").font(.caption).accessibilityIdentifier("solar.chat.saving")}
                 else{ReplyActions(turn:turn,reader:reader,dictation:dictation)}
             }else if turn.state == .pending && inProgress{
-                ProgressView(preparing ? "正在准备…" : "正在请求…").font(.caption)
-                    .accessibilityIdentifier(preparing ? "solar.chat.preparing" : "solar.chat.requesting")
+                HStack(spacing:8){
+                    ProgressView().accessibilityHidden(true)
+                    Text(preparing ? "正在准备…" : "正在请求…").font(.caption)
+                        .accessibilityIdentifier(preparing ? "solar.chat.preparing" : "solar.chat.requesting")
+                }.foregroundStyle(.secondary)
             }else{
                 Text(turn.state == .pending || turn.state == .unknown ? "请求结果未知，可能已产生费用；未自动重发。":turn.state == .cancelledBeforeSend ? "发送前已取消。":"请求未完成，未自动重试。").font(.caption).foregroundStyle(.secondary)
             }
