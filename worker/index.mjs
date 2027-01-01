@@ -1,3 +1,5 @@
+import {WorkerEntrypoint} from 'cloudflare:workers';
+import {nativeModelsOverview} from './native-admin-models.mjs';
 import {embedAdminHtml,embeddedAdminRequest} from '../lib/hub-embed.mjs';
 import {readRouteHealth} from '../lib/route-health.mjs';
 import {SolarModelJob,workflowScheduler,cleanupBackgroundJobs} from "./background-jobs.mjs";
@@ -259,3 +261,8 @@ export default {scheduled(_controller,env,ctx){ctx.waitUntil(cleanupBackgroundJo
  const oauth=new OAuthProvider({apiRoute:'/mcp',apiHandler,defaultHandler,authorizeEndpoint:'/authorize',tokenEndpoint:'/oauth/token',clientRegistrationEndpoint:'/oauth/register',scopesSupported:[scope,'offline_access'],requiredScopes:[scope],resourceMetadata:{resource:origin+'/mcp',authorization_servers:[origin]},accessTokenTTL:3600,refreshTokenTTL:2592000,clientRegistrationTTL:7776000,clientIdMetadataDocumentEnabled:false});
  return oauth.fetch(req,env,ctx);
 }};
+
+// Named service-binding read capability; not exposed by HTTP or MCP.
+export class JTNativeModelAdmin extends WorkerEntrypoint {
+ async models(proof){return nativeModelsOverview(this.env,proof)}
+}
