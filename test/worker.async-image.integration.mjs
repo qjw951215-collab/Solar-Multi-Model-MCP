@@ -26,12 +26,12 @@ try{
  const exchange=await post('/oauth/token',{grant_type:'authorization_code',client_id:client.client_id,code,code_verifier:verifier,redirect_uri:'https://client.example/callback',resource:origin+'/mcp'});assert.equal(exchange.status,200,await exchange.clone().text());const tok=await exchange.json(),auth={Authorization:'Bearer '+tok.access_token};
  const rpc=(method,params={})=>json('/mcp',{jsonrpc:'2.0',id:1,method,params},auth);
  const tool=async(name,args)=>{const data=await(await rpc('tools/call',{name,arguments:args})).json();return data.error??JSON.parse(data.result.content[0].text)};
- assert.ok((await(await rpc('tools/list')).json()).result.tools.some(t=>t.name==='submit_image_job'));
+ const list=(await(await rpc('tools/list')).json()).result.tools;assert.ok(list.some(t=>t.name==='submit_image_job'));const info=await tool('models_status',{include_tools:true});assert.deepEqual(info.service_tools.tools,list.map(t=>t.name));assert.equal(info.service_tools.image_job,true);
  assert.ok((await tool('submit_image_job',{...fixture,allow_paid:false})).error);
  assert.equal(calls,0);
  const a=await tool('submit_image_job',fixture);assert.ok(a.accepted,JSON.stringify(a));await wait(async()=>calls,x=>x===1);assert.equal((await tool('model_job_status',{job_id:a.job_id})).state,'running');assert.equal((await tool('submit_image_job',fixture)).job_id,a.job_id);
  release();const done=await wait(()=>tool('model_job_status',{job_id:a.job_id}),x=>x.terminal);assert.equal(done.state,'completed',JSON.stringify(done));
- const result=await tool('model_job_result',{job_id:a.job_id});assert.equal(JSON.parse(result.result.content[0].text).images[0].url,resultUrl);assert.equal(calls,1);
+ const status=await tool('model_job_status',{request_id:fixture.request_id});assert.equal(status.job_id,a.job_id);assert.equal(status.state,'completed');const result=await tool('model_job_result',{request_id:fixture.request_id});assert.equal(JSON.parse(result.result.content[0].text).images[0].url,resultUrl);assert.equal(calls,1);
  const sealed=JSON.stringify((await db.prepare('SELECT * FROM solar_async_payloads').all()).results);assert.ok(!sealed.includes(resultUrl)&&!sealed.includes(fixture.prompt));
  console.log('PASS: real local Worker OAuth + Workflow + D1 async image job returns before mock response, idempotent single dispatch, encrypted result without live provider.');
 }finally{release();await mf.dispose()}

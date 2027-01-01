@@ -25,7 +25,7 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
  const now=Date.now(),events=models.map((m,i)=>({id:'test'+i,tool:m.tool+'_ask',provider:m.provider,model:m.model,state:'success',started_at:now-30000-i*1000,updated_at:now-i*1000,dispatched:1,duration_ms:230,input_tokens:128,output_tokens:31}));
  events[1].state='error';events[1].error_code='HTTP_429';
  const active={...events[0],id:'active',state:'running',client_family:'chatgpt',started_at:now-300,updated_at:now,duration_ms:null};
- const snapshot={healthRevision:'before',events,latest:events,activeEvents:[active],serverTime:now,models,stats:{calls:207,success:192,errors:15,inputTokens:80310,outputTokens:11528,inputReported:1,outputReported:1},historyIncluded:true,settings:{legacyTools:false,siri:{mode:'auto',primary:null,reviewers:[]},dialogue:{mode:'auto',model:null,fallback:false,selectable:['gemini','cf_llama_33','sf_qwen'],effective:'gemini',effectiveProvider:'Google AI Studio'}},sfBalance:{balance:'12.3456…',checkedAt:now,stale:false,source:'official_console_snapshot'},siliconflow:{dailyCost:.002,monthlyCost:.027,unlimited:true,pending:0,models:[{name:'Example',cost:.027,calls:2}]}};
+ const snapshot={healthRevision:'before',events,latest:events,activeEvents:[active],serverTime:now,models,stats:{calls:207,success:192,errors:15,inputTokens:80310,outputTokens:11528,inputReported:1,outputReported:1},historyIncluded:true,settings:{legacyTools:false,serviceTools:{tools:["ask_model","cross_check","models_status","model_workflow","submit_model_job","model_job_status","model_job_result"],model_job:true,workflow_job:false,image_job:false,sync_recovery:"同步超时可能已计费，请勿重发",async_recovery:"原 request_id 查询状态或结果",scope:"合成工具"},siri:{mode:'auto',primary:null,reviewers:[]},dialogue:{mode:'auto',model:null,fallback:false,selectable:['gemini','cf_llama_33','sf_qwen'],effective:'gemini',effectiveProvider:'Google AI Studio'}},sfBalance:{balance:'12.3456…',checkedAt:now,stale:false,source:'official_console_snapshot'},siliconflow:{dailyCost:.002,monthlyCost:.027,unlimited:true,pending:0,models:[{name:'Example',cost:.027,calls:2}]}};
  snapshot.tasks=[{id:"general",label:"日常问答",primary:{route_id:"sf_deepseek",model:"DeepSeek-V4.1-Flash",provider:"SiliconFlow",provider_id:"siliconflow",verified:true},backup:{route_id:"sf_glm",model:"GLM-5.3",provider:"SiliconFlow",provider_id:"siliconflow",verified:false}},{id:"agent",label:"复杂任务 / 推理",primary:null,backup:null}];
  snapshot.todayStats={...snapshot.stats};snapshot.failureStats={count:2,since:now-3600000,dayStart:now-3600000,nextReset:now+82800000};
  const quotas={providers:(await providerQuotas({})).map(q=>["amd","cloudflare","openrouter","orcarouter","google","groq","siliconflow","nim"].includes(q.id)?{...q,state:"console"}:q),serverTime:Date.parse("2026-12-28T13:10:00Z")};
@@ -223,14 +223,19 @@ test('responsive Solar pages, keyboard dialog, provider filters and history pagi
   offline.remove();
   const proof=document.createElement('iframe');proof.width=390;proof.height=844;proof.src='/monitor?legacyProof=1';document.body.append(proof);
   const pd=()=>proof.contentDocument,po=q=>pd().querySelector(q);
-  await until(()=>po('[data-state-link="state-verified"] strong')?.textContent==='40','historic proof homepage: '+po('[data-state-link="state-verified"]')?.textContent);
-  if(po('[data-state-link="state-enabled"] strong').textContent!=='43'||po('[data-state-link="state-pending"] strong').textContent!=='3')throw Error('historic proof exact counts');
+  await until(()=>po('[data-state-link="state-verified"] strong')?.textContent==='39','historic proof homepage: '+po('[data-state-link="state-verified"]')?.textContent);
+  if(po('[data-state-link="state-enabled"] strong').textContent!=='43'||po('[data-state-link="state-pending"] strong').textContent!=='4')throw Error('historic proof exact counts');
   po('[data-state-link="state-verified"]').click();await until(()=>po('[data-route="glm_47_flash"]'),'historic proof verified rows');
-  if(!po('[data-route="glm_47_flash"]').innerText.includes('真实调用成功')||!po('[data-route="claude_fable_52"]').innerText.includes('历史后台实测'))throw Error('proof sources not distinguished');
+  if(!po('[data-route="glm_47_flash"]').innerText.includes('真实调用成功')||po('[data-route="claude_fable_52"]'))throw Error('proof sources not distinguished');
   po('.state-back').click();await until(()=>po('[data-state-link="state-pending"]'),'proof return');
-  po('[data-state-link="state-pending"]').click();await until(()=>pd().querySelectorAll('.state-model-row').length===3,'exact pending three');
-  if(po('[data-route="glm_47_flash"]')||po('[data-route="claude_fable_52"]'))throw Error('recovered model listed pending');
+  po('[data-state-link="state-pending"]').click();await until(()=>pd().querySelectorAll('.state-model-row').length===4,'historic pending four');
+  if(po('[data-route="glm_47_flash"]')||!po('[data-route="claude_fable_52"]').innerText.includes('历史实测'))throw Error('recent and historic verification not separated');
   proof.remove();
+  const toolsFrame=document.createElement('iframe');toolsFrame.width=390;toolsFrame.height=844;toolsFrame.src='/monitor?tab=settings';document.body.append(toolsFrame);
+  await until(()=>toolsFrame.contentDocument.querySelector('[aria-label="MCP 工具与断线恢复"]')?.innerText.includes('公开 7 个工具'),'tool recovery panel');
+  const panel=toolsFrame.contentDocument.querySelector('[aria-label="MCP 工具与断线恢复"]');
+  if(!panel.innerText.includes('后台文本')||!panel.innerText.includes('request_id')||!panel.innerText.includes('请勿重发'))throw Error('missing actual recovery state');
+  toolsFrame.remove();
  }
  Promise.all([320,375,390,768,1024,1440].map(check)).then(async v=>{await stateHistory();document.getElementById('result').textContent='PASS '+v}).catch(e=>document.getElementById('result').textContent=String(e));
  </script>`;

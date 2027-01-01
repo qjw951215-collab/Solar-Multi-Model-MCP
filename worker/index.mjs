@@ -14,6 +14,7 @@ import {recordSFBalance} from "../lib/sf-balance.mjs";
 import {appReleaseRepository,readAppUpdate,updateAppRelease} from "../lib/app-release.mjs";
 import {updateDialoguePreference} from "../lib/dialogue-preferences.mjs";
 import {updateSiriPreference} from "../lib/siri-preferences.mjs";
+import {checkSiliconFlowCatalog,checkAIHubMixCatalog} from "../lib/sf-catalog-auth.mjs";
 import {sfTestMessage,freeSF,paidSF} from "../lib/siliconflow.mjs";
 import {nativeOutput} from '../lib/output-policy.mjs';
 import {migratedActive} from '../lib/verified-providers.mjs';
@@ -144,7 +145,7 @@ const rawDefaultHandler={async fetch(req,env,ctx){
   if(!await session(req,env)||!sameOrigin(req))return respond('Unauthorized',401);
   return respond(JSON.stringify({app_release_configured:!!appReleaseRepository(env),app_update:await readAppUpdate(env)}),200,{'Content-Type':'application/json'});
  }
- if(path==='/api/monitor'&&m==='GET'){if(!await session(req,env))return respond('Unauthorized',401);if(url.searchParams.get('view')==='live')return monitorSnapshot(withOwner(req),env);const state=await loadProviderSettings(env);return monitorSnapshot(withOwner(req),state.env)}
+ if(path==='/api/monitor'&&m==='GET'){if(!await session(req,env))return respond('Unauthorized',401);if(url.searchParams.get('view')==='live')return monitorSnapshot(withOwner(req),env);const state=await loadProviderSettings(env);return monitorSnapshot(withOwner(req),{...state.env,SOLAR_ASYNC_SCHEDULER:workflowScheduler(env)})}
  if(path==='/api/quotas'&&m==='GET'){if(!await session(req,env)||!sameOrigin(req))return respond('Unauthorized',401);const state=await loadProviderSettings(env);return quotaSnapshot(withOwner(req),state.env)}
  if((path==='/api/routes'||path==='/api/settings'||path==='/api/budgets'||path==='/api/siri-settings'||path==='/api/dialogue-settings'||path==='/api/app-release'||path==='/api/sf-balance'||path==='/api/official-quotas'||path==='/api/failure-reset')&&m==='POST'){
   if(!await session(req,env))return respond('Unauthorized',401);
@@ -172,6 +173,17 @@ const rawDefaultHandler={async fetch(req,env,ctx){
    const rows=(result.results??[]).map(x=>'<li>'+escape(x.model)+'：'+(x.ok?(mode==='vision'?'图片内容验证通过':'短答验证通过'):escape(x.error))+(Number.isInteger(x.httpStatus)?' · HTTP '+escape(x.httpStatus):'')+'；输入 '+escape(x.usage?.inputTokens??'未知')+'、输出 '+escape(x.usage?.outputTokens??'未知')+(Number.isSafeInteger(x.usage?.totalTokens)?'、总计 '+escape(x.usage.totalTokens):'')+'</li>').join('');
    return html(label+' 测试','<h1>'+label+' 同型号验证</h1><p>'+escape(result.ok?'本次通过 '+(result.results??[]).filter(x=>x.ok).length+' / '+(result.results??[]).length+(mode==='vision'?'。图片能力单独验证；不发送用户文件。':'。Claude 优先使用 TackleKey，AIHubMix 为备用。'):result.reason)+'</p><ul>'+rows+'</ul><a href="/setup">返回配置</a>',result.ok?200:400);
   }catch{return respond('Invalid or unavailable test',400)}
+ }
+ if(['/setup/sf-catalog','/setup/aihub-catalog'].includes(path)&&m==='POST'){
+  if(!await session(req,env)||req.headers.get('Origin')!==url.origin||req.headers.get('Sec-Fetch-Site')==='cross-site')return respond('Forbidden',403);
+  try{
+   const f=await form(req);if(f.get('confirm')!=='yes'||[...f.keys()].some(k=>k!=='confirm'))return respond('Invalid catalogue check',400);
+   const state=await loadProviderSettings(env),sf=path==='/setup/sf-catalog',label=sf?'硅基流动':'AIHubMix',result=await (sf?checkSiliconFlowCatalog:checkAIHubMixCatalog)(state.env,fetch,req.signal);
+   const messages={not_configured:'尚未配置有效格式的密钥；未发送请求。',unauthorized:'官方鉴权返回 HTTP 401：请核对密钥是否已失效。'+(sf?'硅基流动旧版密钥于 2027-01-01 失效，请在官方后台核对后自行更新。':'请在 AIHubMix 官方后台核对密钥。'),forbidden:'官方返回 HTTP 403：权限或访问条件待核对；不据此推断余额。',rate_limited:'目录暂时限流，不自动重试。',upstream_unavailable:'官方目录暂不可用，不自动重试。',network_or_timeout:'目录检查未完成，鉴权状态未知。',catalog_error:'未取得有效官方目录，鉴权状态未知。'};
+   const rows=(result.models??[]).map(x=>'<li>'+escape(x.model_id)+'：'+(x.present?'目录可见':'目录未列出')+'</li>').join('');
+   const detail=result.ok?'官方 GET 已接受当前密钥，以下为已知型号在目录中的可见状态。':messages[result.reason]??'目录状态未知';
+   return html(label+'只读目录检查','<h1>'+escape(label)+'只读目录检查</h1><p>'+escape(detail)+(Number.isInteger(result.httpStatus)?' · HTTP '+escape(result.httpStatus):'')+'</p><p>未发起模型推理；不代表当前账户余额、调用权限或真实模型可用性。未改变配置、余额或模型。</p><ul>'+rows+'</ul><a href="/setup">返回配置</a>');
+  }catch{return respond('Invalid or unavailable catalog check',400)}
  }
  if(path==='/setup/sf-test'&&m==='POST'){
   if(!await session(req,env)||req.headers.get('Origin')!==url.origin)return respond('Forbidden',403);
@@ -219,7 +231,7 @@ const rawDefaultHandler={async fetch(req,env,ctx){
  }
  return respond('Not found',404);
 }};
-const defaultHandler={async fetch(req,env,ctx){const out=await rawDefaultHandler.fetch(req,env,ctx),u=new URL(req.url);if(['/','/monitor','/setup','/setup/aihub-test','/setup/tackle-test','/setup/sf-test'].includes(u.pathname)&&embeddedAdminRequest(req,env,u.origin)&&await session(req,env))return await embedAdminHtml(req,out,env,u.origin);return out}};
+const defaultHandler={async fetch(req,env,ctx){const out=await rawDefaultHandler.fetch(req,env,ctx),u=new URL(req.url);if(['/','/monitor','/setup','/setup/aihub-test','/setup/tackle-test','/setup/sf-test','/setup/sf-catalog','/setup/aihub-catalog'].includes(u.pathname)&&embeddedAdminRequest(req,env,u.origin)&&await session(req,env))return await embedAdminHtml(req,out,env,u.origin);return out}};
 export default {scheduled(_controller,env,ctx){ctx.waitUntil(cleanupBackgroundJobs(env))},fetch(req,env,ctx){
  const url=new URL(req.url),origin=url.origin;
  if(env.PUBLIC_ORIGIN&&env.PUBLIC_ORIGIN!==origin)return respond('Unknown host',421);

@@ -56,7 +56,11 @@ export function historicalModelVerification(model){return matchingProof(model,mo
 // A newer unattributed failure is not evidence of this provider's failure, but
 // it makes an older historical receipt insufficient to claim recovery.
 export function modelVerificationFloor(model){const h=model.health??{},legacy=model.legacyHealth;return h.updated_at??(legacy?.last_status&&legacy.last_status!=='ok'?legacy.updated_at??0:0)}
-export function modelDisplayState(model,event){
+// Display freshness only: age is never a model deadline or dispatch restriction.
+export const verificationAgeMs=24*60*60*1000;
+export const verificationStale=(at,now)=>Number.isFinite(now)&&Number.isFinite(at)&&at>0&&now-at>=verificationAgeMs;
+export function modelDisplayState(model,event,now){
+
  if(event&&(event.tool!==model.tool+"_ask"||event.provider!==model.provider||event.model!==model.model))event=null;
  const fixed={disabled_by_owner:"已关闭",disabled_by_tier:"未启用",cooldown:"冷却中",budget_exhausted:"预算不足",budget_unavailable:"预算未知",not_confirmed:"待确认",unconfigured:"未配置"};
  if(fixed[model.state])return fixed[model.state];
@@ -65,12 +69,12 @@ export function modelDisplayState(model,event){
  if(!model.configured)return "未配置";
  // The dispatcher-ready flag isn't liveness. Expose uncertainty explicitly.
  const eventCurrent=event&&(event.updated_at??0)>=modelVerificationFloor(model);
- if(eventCurrent&&event.state==="success"&&event.dispatched===1&&(!model.catalogOnly||actualModelVerification(model)))return "已验证可用";
+ if(eventCurrent&&event.state==="success"&&event.dispatched===1&&(!model.catalogOnly||actualModelVerification(model)))return verificationStale(event.updated_at,now)?"历史成功 · 待核对":"已验证可用";
  if(eventCurrent&&["error","blocked"].includes(event.state))return "上次失败/拦截 · 待验证";
- if(eventCurrent&&["interrupted","unknown"].includes(event.state)&&model.health?.last_status!=="ok")return "上次结果未知 · 待核对";
- if(model.health?.last_status==="ok"&&(!model.catalogOnly||actualModelVerification(model)))return "已验证可用";
+ if(eventCurrent&&["interrupted","unknown"].includes(event.state))return "上次结果未知 · 待核对";
+ if(model.health?.last_status==="ok"&&(!model.catalogOnly||actualModelVerification(model)))return verificationStale(model.health.updated_at,now)?"历史成功 · 待核对":"已验证可用";
  if(model.health?.last_status&&model.health.last_status!=="ok"||model.health?.consecutive_failures>0)return "上次失败 · 待验证";
- if(historicalModelVerification(model))return "已验证可用";
+ if(historicalModelVerification(model))return "历史实测 · 时间未知";
  return "已就绪 · 未实测";
 }
 export const summaryInterval=45000;

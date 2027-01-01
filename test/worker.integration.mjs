@@ -469,11 +469,16 @@ try{
 
 // Separate paid Worker integration with the identical build, encrypted saved
 // provider records, real owner session/Origin checks and synthetic outbound.
-let visionCalls=0,visionRefusal=false,sfNativeTruncated=false;const sfNativeCalls=[];
+let visionCalls=0,visionRefusal=false,sfNativeTruncated=false,sfCatalogCalls=0,sfCatalogStatus=200,hubCatalogCalls=0;const sfNativeCalls=[];
 const paidMF=new Miniflare(convertV4MiniflareOptions({modules:true,scriptPath:'.worker-build/index.js',compatibilityDate:'2026-12-24',compatibilityFlags:['nodejs_compat','global_fetch_strictly_public'],kvNamespaces:['OAUTH_KV'],d1Databases:['DB'],
  bindings:{MCP_ACCESS_TOKEN:owner,SIRI_ACCESS_TOKEN:siriToken,MCP_SETTINGS_ENCRYPTION_KEY:randomBytes(32).toString('hex'),SOLAR_PAID_ONLY:'true',SOLAR_LOCAL_QUOTAS:'off',MCP_ENABLED_TIERS:'all'},
  outboundService:async req=>{
-  if(req.method==='GET')return Response.json({}); // deferred official balance metadata, no inference
+  if(req.method==='GET'){
+   const u=new URL(req.url);
+   if(u.hostname==='aihubmix.com'&&u.pathname==='/v1/models'){hubCatalogCalls++;assert.equal(req.headers.get('Authorization'),'Bearer sk-synthetic-hub-catalog-test-not-real');return Response.json({data:[{id:'claude-sonnet-5-6'}]});}
+   if(u.hostname==='api.siliconflow.cn'&&u.pathname==='/v1/models'){sfCatalogCalls++;assert.equal(u.searchParams.get('sub_type'),'chat');assert.equal(req.headers.get('Authorization'),'Bearer sk-synthetic-siliconflow-test-not-real');return sfCatalogStatus===200?Response.json({data:[{id:'zai-org/GLM-5.3'}]}):new Response(null,{status:sfCatalogStatus});}
+   return Response.json({}); // deferred official balance metadata, no inference
+  }
   const url=new URL(req.url),body=await req.json();
   if(url.hostname==='api.siliconflow.cn'){
    assert.equal(body.model,'zai-org/GLM-5.3');assert.equal(body.stream,true);
@@ -516,6 +521,14 @@ try{
  assert.equal((await paidJson('/api/routes',{route_id:'sf_glm',enabled:true,confirm_tier:true},auth)).status,200);
  const setup=await(await paidR('/setup',{headers:{cookie}})).text();
  assert.match(setup,/JT 多模型 2\.3 · 私人管理/);assert.match(setup,/value="native" selected/);
+ assert.match(setup,/只读检查密钥与模型目录/);
+ assert.equal((await paidPost('/setup/sf-catalog',{confirm:'yes'},{Origin:origin})).status,403);
+ assert.equal((await paidPost('/setup/sf-catalog',{confirm:'yes'},{cookie,Origin:'https://evil.example'})).status,403);
+ assert.equal(sfCatalogCalls,0);
+ const checked=await(await paidPost('/setup/sf-catalog',{confirm:'yes'},auth)).text();
+ assert.match(checked,/官方 GET 已接受当前密钥/);assert.match(checked,/zai-org\/GLM-5.3：目录可见/);assert.doesNotMatch(checked,/sk-synthetic-siliconflow-test-not-real/);
+ sfCatalogStatus=401;const invalid=await(await paidPost('/setup/sf-catalog',{confirm:'yes'},auth)).text();assert.match(invalid,/HTTP 401/);
+ assert.equal(sfCatalogCalls,2);assert.deepEqual(sfNativeCalls,[]);assert.equal(visionCalls,0);
  const nativeProbe=(mode)=>paidPost('/setup/sf-test',{model:'sf_glm',...(mode?{test_mode:mode}:{})},auth);
  assert.match(await(await nativeProbe()).text(),/已收到有效模型响应/);
  assert.deepEqual(sfNativeCalls,[undefined]);
@@ -542,5 +555,11 @@ try{
  const status=await (await paidJson('/api/siri',{mode:'status'},siriHeaders)).json();assert.ok(status.media.models.includes('claude_sonnet_56'));
  const logs=await (await paidR('/api/monitor',{headers:{cookie}})).json();assert.ok(!JSON.stringify(logs).includes(media.media.data));assert.ok(!JSON.stringify(logs).includes(media.prompt));assert.ok(logs.events.some(e=>e.provider==='TackleKey'&&e.model==='anthropic/claude-sonnet-5.6'));
  visionRefusal=true;assert.equal((await (await paidJson('/api/siri',media,siriHeaders)).json()).ok,false);assert.equal(visionCalls,4);
+ const hubSaved=await paidPost('/setup/save',{provider:'aihubmix',action:'save',confirmed:'yes',key:'sk-synthetic-hub-catalog-test-not-real',token:owner},auth);
+ assert.match(hubSaved.headers.get('location'),/saved/);
+ const hubBefore=hubCatalogCalls;
+ assert.equal((await paidPost('/setup/aihub-catalog',{confirm:'yes'},{Origin:origin})).status,403);
+ const catalog=await(await paidPost('/setup/aihub-catalog',{confirm:'yes'},auth)).text();
+ assert.match(catalog,/claude-sonnet-5-6：目录可见/);assert.doesNotMatch(catalog,/sk-synthetic-hub-catalog-test-not-real/);assert.equal(hubCatalogCalls,hubBefore+1);
  console.log('Paid Worker Sonnet vision integration passed: separate encrypted capability, owner consent/CSRF, auto image and no replay or payload logging.');
 }finally{await paidMF.dispose()}
