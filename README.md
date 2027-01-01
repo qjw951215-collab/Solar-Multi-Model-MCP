@@ -15,7 +15,9 @@ Self-hosted Model Context Protocol gateway · 57 model routes in the base regist
 [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/qjw951215-collab/solar-multi-model-mcp)
 [![M8ven Score](https://m8ven.ai/badge/mcp/qjw951215-collab-solar-multi-model-mcp-aqq9qd?v=3c8a673ede105fb8a57bc47a9059dd37)](https://m8ven.ai/mcp/qjw951215-collab-solar-multi-model-mcp-aqq9qd?s=readme)
 
-[AI 一键安装](#ai-一键安装) · [直接部署](#三步自助部署) · [支持的 AI 客户端](#支持的-ai-客户端) · [模型目录](docs/MODELS.md) · [使用指南](#使用指南) · [English](#english)
+[三步自助部署](#三步自助部署) · [AI 一键安装](#ai-一键安装) · [XT 原生 iOS](#xt-原生-ios-客户端) · [支持的 AI 客户端](#支持的-ai-客户端) · [模型目录](docs/MODELS.md) · [使用指南](#使用指南) · [自愿赞赏](#支持项目) · [English](#english)
+
+如果这个 MIT 开源项目帮你节省了时间，欢迎点亮 Star，或通过[支付宝与微信自愿赞赏](#支持项目)支持持续维护。下载、部署及核心功能不以赞赏为条件。
 
 </div>
 
