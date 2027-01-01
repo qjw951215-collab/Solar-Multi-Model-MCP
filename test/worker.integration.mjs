@@ -476,7 +476,7 @@ const paidMF=new Miniflare(convertV4MiniflareOptions({modules:true,scriptPath:'.
   if(req.method==='GET'){
    const u=new URL(req.url);
    if(u.hostname==='aihubmix.com'&&u.pathname==='/v1/models'){hubCatalogCalls++;assert.equal(req.headers.get('Authorization'),'Bearer sk-synthetic-hub-catalog-test-not-real');return Response.json({data:[{id:'claude-sonnet-5-6'}]});}
-   if(u.hostname==='api.siliconflow.cn'&&u.pathname==='/v1/models'){sfCatalogCalls++;assert.equal(u.searchParams.get('sub_type'),'chat');assert.equal(req.headers.get('Authorization'),'Bearer sk-synthetic-siliconflow-test-not-real');return sfCatalogStatus===200?Response.json({data:[{id:'zai-org/GLM-5.3'}]}):new Response(null,{status:sfCatalogStatus});}
+   if(u.hostname==='api.siliconflow.cn'&&u.pathname==='/v1/models'){sfCatalogCalls++;assert.ok(['chat','speech-to-text','embedding','reranker'].includes(u.searchParams.get('sub_type')));assert.equal(req.headers.get('Authorization'),'Bearer sk-synthetic-siliconflow-test-not-real');return sfCatalogStatus===200?Response.json({data:[{id:'zai-org/GLM-5.3'},{id:'PaddlePaddle/PaddleOCR-VL-1.5'},{id:'BAAI/bge-m3'}]}):new Response(null,{status:sfCatalogStatus});}
    return Response.json({}); // deferred official balance metadata, no inference
   }
   const url=new URL(req.url),body=await req.json();
@@ -526,9 +526,9 @@ try{
  assert.equal((await paidPost('/setup/sf-catalog',{confirm:'yes'},{cookie,Origin:'https://evil.example'})).status,403);
  assert.equal(sfCatalogCalls,0);
  const checked=await(await paidPost('/setup/sf-catalog',{confirm:'yes'},auth)).text();
- assert.match(checked,/官方 GET 已接受当前密钥/);assert.match(checked,/zai-org\/GLM-5.3：目录可见/);assert.doesNotMatch(checked,/sk-synthetic-siliconflow-test-not-real/);
+ assert.match(checked,/官方 GET 已接受当前密钥/);assert.match(checked,/zai-org\/GLM-5.3：目录可见/);assert.match(checked,/PaddlePaddle\/PaddleOCR-VL-1.5：目录可见/);assert.match(checked,/FunAudioLLM\/SenseVoiceSmall：目录未列出/);assert.match(checked,/BAAI\/bge-m3：目录可见/);assert.doesNotMatch(checked,/sk-synthetic-siliconflow-test-not-real/);
  sfCatalogStatus=401;const invalid=await(await paidPost('/setup/sf-catalog',{confirm:'yes'},auth)).text();assert.match(invalid,/HTTP 401/);
- assert.equal(sfCatalogCalls,2);assert.deepEqual(sfNativeCalls,[]);assert.equal(visionCalls,0);
+ assert.equal(sfCatalogCalls,5);assert.deepEqual(sfNativeCalls,[]);assert.equal(visionCalls,0);
  const nativeProbe=(mode)=>paidPost('/setup/sf-test',{model:'sf_glm',...(mode?{test_mode:mode}:{})},auth);
  assert.match(await(await nativeProbe()).text(),/已收到有效模型响应/);
  assert.deepEqual(sfNativeCalls,[undefined]);
