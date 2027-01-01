@@ -14,7 +14,8 @@ import {recordSFBalance} from "../lib/sf-balance.mjs";
 import {appReleaseRepository,readAppUpdate,updateAppRelease} from "../lib/app-release.mjs";
 import {updateDialoguePreference} from "../lib/dialogue-preferences.mjs";
 import {updateSiriPreference} from "../lib/siri-preferences.mjs";
-import {checkSiliconFlowCatalog,checkAIHubMixCatalog} from "../lib/sf-catalog-auth.mjs";
+import {issueSFSkillChallenge,saveSFSkillConfirmation,disableSFSkills} from "../lib/sf-skill-confirmation.mjs";
+import {checkSiliconFlowCatalogWithSkills,checkAIHubMixCatalog} from "../lib/sf-catalog-auth.mjs";
 import {sfTestMessage,freeSF,paidSF} from "../lib/siliconflow.mjs";
 import {nativeOutput} from '../lib/output-policy.mjs';
 import {migratedActive} from '../lib/verified-providers.mjs';
@@ -178,12 +179,32 @@ const rawDefaultHandler={async fetch(req,env,ctx){
   if(!await session(req,env)||req.headers.get('Origin')!==url.origin||req.headers.get('Sec-Fetch-Site')==='cross-site')return respond('Forbidden',403);
   try{
    const f=await form(req);if(f.get('confirm')!=='yes'||[...f.keys()].some(k=>k!=='confirm'))return respond('Invalid catalogue check',400);
-   const state=await loadProviderSettings(env),sf=path==='/setup/sf-catalog',label=sf?'硅基流动':'AIHubMix',result=await (sf?checkSiliconFlowCatalog:checkAIHubMixCatalog)(state.env,fetch,req.signal);
+   const state=await loadProviderSettings(env),sf=path==='/setup/sf-catalog',label=sf?'硅基流动':'AIHubMix',result=await (sf?checkSiliconFlowCatalogWithSkills:checkAIHubMixCatalog)(state.env,fetch,req.signal);
    const messages={not_configured:'尚未配置有效格式的密钥；未发送请求。',unauthorized:'官方鉴权返回 HTTP 401：请核对密钥是否已失效。'+(sf?'硅基流动旧版密钥于 2027-01-01 失效，请在官方后台核对后自行更新。':'请在 AIHubMix 官方后台核对密钥。'),forbidden:'官方返回 HTTP 403：权限或访问条件待核对；不据此推断余额。',rate_limited:'目录暂时限流，不自动重试。',upstream_unavailable:'官方目录暂不可用，不自动重试。',network_or_timeout:'目录检查未完成，鉴权状态未知。',catalog_error:'未取得有效官方目录，鉴权状态未知。'};
    const rows=(result.models??[]).map(x=>'<li>'+escape(x.model_id)+'：'+(x.present?'目录可见':'目录未列出')+'</li>').join('');
+   const skillRows=(result.skills??[]).map(x=>'<li>'+escape(x.model_id)+'：'+(x.present===true?'目录可见':x.present===false?'目录未列出':escape(x.reason==='not_checked'?'未继续检查':messages[x.reason]??'目录状态未知'))+(Number.isInteger(x.httpStatus)?' · HTTP '+escape(x.httpStatus):'')+'</li>').join('');
+   const challenge=sf?issueSFSkillChallenge(state.env,result.skills??[]):null;
+   const confirmation=challenge?'<form method="post" action="/setup/sf-skills-confirm"><input type="hidden" name="visible" value="'+escape(challenge.visible)+'"><input type="hidden" name="issued_at" value="'+escape(challenge.issued_at)+'"><input type="hidden" name="challenge" value="'+escape(challenge.challenge)+'"><p>请核对官方最新价目。只选择本次目录可见且当前确认零价、账号可用的技能。价格可能变化，确认有效 24 小时，不自动刷新，不保证实际零收费。</p>'+challenge.visible.split(',').map(model=>'<label style="display:block"><input type="checkbox" name="models" value="'+escape(model)+'"> '+escape(model)+'</label>').join('')+'<label style="display:block"><input type="checkbox" name="confirmed" value="yes" required> 我已核对所选技能当前官方价格为零且账号可用。</label><button>确认并启用所选独立技能</button></form>':'';
    const detail=result.ok?'官方 GET 已接受当前密钥，以下为已知型号在目录中的可见状态。':messages[result.reason]??'目录状态未知';
-   return html(label+'只读目录检查','<h1>'+escape(label)+'只读目录检查</h1><p>'+escape(detail)+(Number.isInteger(result.httpStatus)?' · HTTP '+escape(result.httpStatus):'')+'</p><p>未发起模型推理；不代表当前账户余额、调用权限或真实模型可用性。未改变配置、余额或模型。</p><ul>'+rows+'</ul><a href="/setup">返回配置</a>');
+   return html(label+'只读目录检查','<h1>'+escape(label)+'只读目录检查</h1><p>'+escape(detail)+(Number.isInteger(result.httpStatus)?' · HTTP '+escape(result.httpStatus):'')+'</p><p>未发起模型推理；不代表当前账户余额、调用权限或真实模型可用性。未改变配置、余额或模型。</p><ul>'+rows+'</ul>'+(sf?'<h2>独立技能目录（仅可见性）</h2><p>以下结果不证明零价、推理权限或实际可用；未自动启用任何技能。</p><ul>'+skillRows+'</ul>'+confirmation:'')+'<a href="/setup">返回配置</a>');
   }catch{return respond('Invalid or unavailable catalog check',400)}
+ }
+ if(path==='/setup/sf-skills-disable'&&m==='POST'){
+  if(!await session(req,env)||req.headers.get('Origin')!==url.origin||req.headers.get('Sec-Fetch-Site')==='cross-site')return respond('Forbidden',403);
+  try{
+   const f=await form(req);
+   if(f.get('confirm')!=='yes'||[...f.keys()].length!==1)return respond('Invalid skill disable',400);
+   const result=await disableSFSkills((await loadProviderSettings(env)).env);
+   return html('独立技能停用','<h1>独立技能停用</h1><p>'+escape(result.ok?'已停用全部四项新增技能；原模型不变，未发起外部请求。':'未完成停用，请稍后检查。')+'</p><a href="/setup">返回配置</a>',result.ok?200:400);
+  }catch{return respond('Invalid or unavailable skill disable',400)}
+ }
+ if(path==='/setup/sf-skills-confirm'&&m==='POST'){
+  if(!await session(req,env)||req.headers.get('Origin')!==url.origin||req.headers.get('Sec-Fetch-Site')==='cross-site')return respond('Forbidden',403);
+  try{
+   const f=await form(req),state=await loadProviderSettings(env);
+   const result=await saveSFSkillConfirmation(state.env,f,{reload:async()=>(await loadProviderSettings(env)).env,fetcher:fetch,signal:req.signal});
+   return html('独立技能确认','<h1>独立技能确认</h1><p>'+escape(result.ok?'已保存所选技能的独立确认，未调用推理或修改原模型。请刷新客户端工具目录。':'确认未保存，请返回只读目录重新核对。')+'</p><a href="/setup">返回配置</a>',result.ok?200:400);
+  }catch{return respond('Invalid or unavailable skill confirmation',400)}
  }
  if(path==='/setup/sf-test'&&m==='POST'){
   if(!await session(req,env)||req.headers.get('Origin')!==url.origin)return respond('Forbidden',403);
@@ -231,7 +252,7 @@ const rawDefaultHandler={async fetch(req,env,ctx){
  }
  return respond('Not found',404);
 }};
-const defaultHandler={async fetch(req,env,ctx){const out=await rawDefaultHandler.fetch(req,env,ctx),u=new URL(req.url);if(['/','/monitor','/setup','/setup/aihub-test','/setup/tackle-test','/setup/sf-test','/setup/sf-catalog','/setup/aihub-catalog'].includes(u.pathname)&&embeddedAdminRequest(req,env,u.origin)&&await session(req,env))return await embedAdminHtml(req,out,env,u.origin);return out}};
+const defaultHandler={async fetch(req,env,ctx){const out=await rawDefaultHandler.fetch(req,env,ctx),u=new URL(req.url);if(['/','/monitor','/setup','/setup/aihub-test','/setup/tackle-test','/setup/sf-test','/setup/sf-catalog','/setup/aihub-catalog','/setup/sf-skills-confirm','/setup/sf-skills-disable'].includes(u.pathname)&&embeddedAdminRequest(req,env,u.origin)&&await session(req,env))return await embedAdminHtml(req,out,env,u.origin);return out}};
 export default {scheduled(_controller,env,ctx){ctx.waitUntil(cleanupBackgroundJobs(env))},fetch(req,env,ctx){
  const url=new URL(req.url),origin=url.origin;
  if(env.PUBLIC_ORIGIN&&env.PUBLIC_ORIGIN!==origin)return respond('Unknown host',421);
