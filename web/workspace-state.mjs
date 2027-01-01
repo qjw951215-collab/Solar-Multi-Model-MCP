@@ -25,8 +25,10 @@ const lastFailure={
  rate_limited:'上次限流',auth_error:'上次鉴权失败',
  not_found:'上次模型不存在',upstream_error:'上次上游异常'
 };
+const providerRefusalReasons={PROVIDER_REGION_RESTRICTED:'供应商地区限制',PROVIDER_QUOTA_REFUSAL:'供应商报告余额或额度不足',PROVIDER_IP_RESTRICTED:'供应商 IP 限制',PROVIDER_MODEL_RESTRICTED:'模型权限受限',PROVIDER_GROUP_RESTRICTED:'供应商分组权限受限',PROVIDER_ACCOUNT_VERIFICATION:'账户验证要求'};
 const knownFailure=(e)=>{
  const code=e?.error_code??'';
+ if(Object.hasOwn(providerRefusalReasons,code))return providerRefusalReasons[code];
  if(code==='HTTP_429'||code==='PRECHECK_HTTP_429')return '上次限流';
  if(/^(?:PRECHECK_)?HTTP_401$/.test(code))return '上次鉴权失败';
  if(/^(?:PRECHECK_)?HTTP_403$/.test(code))return '上次供应商拒绝 · 原因待核对';
@@ -57,7 +59,7 @@ export function modelAttention(m,event,now){
  if(sameEvent&&['unknown','interrupted'].includes(sameEvent.state))return issue('review','上次结果未知 · 待核对',sameEvent.updated_at??at);
  if(current&&current.state!=='success'){
   const sameFailure=(current.updated_at??0)===at&&h.last_status&&h.last_status!=='ok';
-  const reason=sameFailure&&!/^(?:PRECHECK_)?HTTP_403$/.test(current.error_code??'')?lastFailure[h.last_status]??knownFailure(current):knownFailure(current);
+  const reason=sameFailure&&!/^(?:PRECHECK_)?HTTP_403$/.test(current.error_code??'')&&!Object.hasOwn(providerRefusalReasons,current.error_code??'')?lastFailure[h.last_status]??knownFailure(current):knownFailure(current);
   return issue('review',reason+(reason==='上次限流'&&h.cooldown_until>0&&h.cooldown_until<=now?' · 冷却已结束':' · 待复核'),current.updated_at??at);
  }
  if(h.last_status&&h.last_status!=='ok'||h.consecutive_failures>0){

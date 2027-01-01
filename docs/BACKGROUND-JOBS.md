@@ -34,3 +34,6 @@ Workflows 单步骤最长30分钟是 Cloudflare 平台边界；免费额度、�
 - 在飞请求被取消、连接中断、HTTP 或响应格式错误时，费用可能未知：任务变为 unknown，既不重试，也不返回错误 URL。排队或派发前取消不会发出请求。
 - 参考图、提示与结果 URL 只在单独 AES-GCM 加密作业存储中短期存在；排队最长24小时，领取后删除请求，结果有效期从派发时计算最多一小时并限制于可识别的签名 URL 过期点。过期后不可取回，周期清理删除密文；不声称即时物理删除备份或 WAL。监控仅元数据。禁止发送个人、机密资料。
 - 仍通过同一个官方硅基流动单次生图 HTTP 请求，无新供应商接口或自动重试。后台 Workflows 不是供应商异步任务 API，不能保证上游实际完成，无法恢复过去同步调用中未返回的 URL。本地模拟 Worker 测试通过不代表真实 Free CPU 成功；Cloudflare [当前限制](https://developers.cloudflare.com/workflows/reference/limits/) 每个 Free Workflow 步骤主动 CPU 10ms，网络等待不计，现有步骤配置为30分钟且零重试。大尺寸参考附件可能触发 CPU/内存/传输限制，不升级付费方案，也不擅自缩短模型思考或生成。
+
+## Why a connection timeout does not prove inference failure
+Cloudflare Workers requests can stop when the MCP client disconnects; even a healthy HTTP endpoint cannot guarantee a final model result. NO_FINAL_EVENT and connection loss are unknown completion/billing, not provider refusal. Check status/history and the official provider account before any new paid task. For long or multi-model tasks, choose an explicitly authorized background job before dispatch; the platform's Workflow step wall-time/CPU boundaries remain external infrastructure limits, not model thinking limits. A queued job with unconfirmed scheduling can only be resumed by explicitly reusing the identical request ID and submitted parameters; a running, terminal, or unknown job is never replayed.
