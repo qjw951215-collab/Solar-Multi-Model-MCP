@@ -58,7 +58,13 @@ test('state category rows use exactly the same snapshot subsets and filter only 
 test('unknown completion does not invent a new failure or verify previously untested configuration',()=>{
  const healthy=model('verified'),untested=model('untested',{health:{}}),failed=model('failed',{health:{last_status:'upstream_error',updated_at:now-1000,consecutive_failures:1}});
  const unknown=m=>event(m,'unknown',{error_code:'CLIENT_CANCELLED_UNKNOWN'});
- assert.equal(modelAttention(healthy,unknown(healthy),now),null);
- assert.match(modelAttention(untested,unknown(untested),now).reason,/尚未实测/);
- assert.match(modelAttention(failed,unknown(failed),now).reason,/上次上游异常/);
+ assert.match(modelAttention(healthy,unknown(healthy),now).reason,/上次结果未知/);
+ assert.match(modelAttention(untested,unknown(untested),now).reason,/上次结果未知/);
+ assert.match(modelAttention(failed,unknown(failed),now).reason,/上次结果未知/);
+});
+
+test('history ages without changing route readiness; newer unknown outranks old success',()=>{
+ const current=model('recent'),old=model('old',{health:{last_status:'ok',updated_at:now-1000}}),later=now+86400000;
+ assert.equal(modelAttention(old,null,now),null);assert.match(modelAttention(old,null,later).reason,/历史成功/);assert.equal(modelRowVM(old,null,null,later).state,'历史成功 · 待核对');assert.equal(old.state,'ready');assert.match(modelAttention(current,event(current,'error',{error_code:'HTTP_403'}),now).reason,/供应商拒绝/);
+ assert.equal(modelRowVM(current,event(current,'unknown'),event(current,'unknown'),now).state,'上次结果未知 · 待核对');assert.equal(modelAttention(current,event(current,'unknown',{updated_at:now-5000}),now),null);
 });

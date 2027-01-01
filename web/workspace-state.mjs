@@ -1,6 +1,6 @@
 import {displayModelName,compactModelSearch} from './model-display.mjs';
 import {modelMaker,makerAliases} from '../lib/model-makers.mjs';
-import {modelDisplayState,actualModelVerification,historicalModelVerification,modelVerificationFloor} from './monitor-state.mjs';
+import {modelDisplayState,actualModelVerification,historicalModelVerification,modelVerificationFloor,verificationStale} from './monitor-state.mjs';
 export const modelStateTabs=Object.freeze(['state-enabled','state-verified','state-pending']);
 export const isModelStateTab=tab=>modelStateTabs.includes(tab);
 export const navigationTab=tab=>isModelStateTab(tab)?'overview':tab;
@@ -28,7 +28,8 @@ const lastFailure={
 const knownFailure=(e)=>{
  const code=e?.error_code??'';
  if(code==='HTTP_429'||code==='PRECHECK_HTTP_429')return '上次限流';
- if(/^(?:PRECHECK_)?HTTP_40[13]$/.test(code))return '上次鉴权失败';
+ if(/^(?:PRECHECK_)?HTTP_401$/.test(code))return '上次鉴权失败';
+ if(/^(?:PRECHECK_)?HTTP_403$/.test(code))return '上次供应商拒绝 · 原因待核对';
  if(code==='HTTP_404'||code==='PRECHECK_HTTP_404')return '上次模型不存在';
  if(e?.state==='blocked')return '上次请求被拦截';
  return '上次调用失败';
@@ -52,20 +53,21 @@ export function modelAttention(m,event,now){
  if(!m.configured)return issue('action','缺少 API 配置',at);
  const sameEvent=event&&event.tool===m.tool+'_ask'&&event.model===m.model&&event.provider===m.provider&&(event.updated_at??0)>=modelVerificationFloor(m)?event:null;
  const current=sameEvent&&['success','error','blocked'].includes(sameEvent.state)?sameEvent:null;
- if(current?.state==='success'&&current.dispatched===1&&(!m.catalogOnly||actualModelVerification(m)))return null;
+ if(current?.state==='success'&&current.dispatched===1&&(!m.catalogOnly||actualModelVerification(m)))return verificationStale(current.updated_at,now)?issue('review','历史成功 · 待核对',current.updated_at):null;
+ if(sameEvent&&['unknown','interrupted'].includes(sameEvent.state))return issue('review','上次结果未知 · 待核对',sameEvent.updated_at??at);
  if(current&&current.state!=='success'){
   const sameFailure=(current.updated_at??0)===at&&h.last_status&&h.last_status!=='ok';
-  const reason=sameFailure?lastFailure[h.last_status]??knownFailure(current):knownFailure(current);
+  const reason=sameFailure&&!/^(?:PRECHECK_)?HTTP_403$/.test(current.error_code??'')?lastFailure[h.last_status]??knownFailure(current):knownFailure(current);
   return issue('review',reason+(reason==='上次限流'&&h.cooldown_until>0&&h.cooldown_until<=now?' · 冷却已结束':' · 待复核'),current.updated_at??at);
  }
  if(h.last_status&&h.last_status!=='ok'||h.consecutive_failures>0){
   const reason=lastFailure[h.last_status]??'上次调用失败';
   return issue('review',reason+(h.last_status==='rate_limited'&&h.cooldown_until>0&&h.cooldown_until<=now?' · 冷却已结束':' · 待复核'),at);
  }
- if(actualModelVerification(m))return null;
- if(historicalModelVerification(m)){if(sameEvent&&['unknown','interrupted'].includes(sameEvent.state))return issue('review','上次结果未知 · 待核对',sameEvent.updated_at??at);return null}
+ if(actualModelVerification(m))return verificationStale(at,now)?issue('review','历史成功 · 待核对',at):null;
+ if(historicalModelVerification(m))return issue('review','历史实测 · 时间未知',0);
  if(m.catalogOnly||h.last_status!=='ok')return issue('review',m.catalogOnly?'目录已发现 · 尚未验证':'尚未实测 · 待验证',at);
- return null;
+ return verificationStale(at,now)?issue('review','历史成功 · 待核对',at):null;
 }
 export function modelAttentionSummary(models,latest,now){
  const enabled=models.filter(m=>m.ownerEnabled===true&&m.state!=='disabled_by_owner'&&m.state!=='disabled_by_tier');
@@ -93,7 +95,8 @@ export function modelStateRows(summary,tab,query=''){
 }
 export function modelRowVM(m,e,healthEvent=e,now){
  const maker=m.maker??modelMaker(m.tool);
- const state=m.catalogOnly&&m.state==='ready'&&!actualModelVerification(m)?'待实测 · 目录已发现':modelDisplayState(m,e);
+ const displayed=modelDisplayState(m,e,now);
+ const state=m.catalogOnly&&m.state==='ready'&&!actualModelVerification(m)&&displayed==='已就绪 · 未实测'?'待实测 · 目录已发现':displayed;
  const tone=state==='已验证可用'?'healthy':m.state==='cooldown'||state.includes('失败')||state.includes('拦截')?'caution':'';
  const name=displayModelName(m);
  const search=[name,m.short,m.model,m.tool,maker??'',makerAliases[maker]??'',m.provider,m.provider==='SiliconFlow'?'硅基流动':''].join(' ').toLowerCase();

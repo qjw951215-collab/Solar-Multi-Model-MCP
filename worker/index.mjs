@@ -144,7 +144,7 @@ const rawDefaultHandler={async fetch(req,env,ctx){
   if(!await session(req,env)||!sameOrigin(req))return respond('Unauthorized',401);
   return respond(JSON.stringify({app_release_configured:!!appReleaseRepository(env),app_update:await readAppUpdate(env)}),200,{'Content-Type':'application/json'});
  }
- if(path==='/api/monitor'&&m==='GET'){if(!await session(req,env))return respond('Unauthorized',401);if(url.searchParams.get('view')==='live')return monitorSnapshot(withOwner(req),env);const state=await loadProviderSettings(env);return monitorSnapshot(withOwner(req),state.env)}
+ if(path==='/api/monitor'&&m==='GET'){if(!await session(req,env))return respond('Unauthorized',401);if(url.searchParams.get('view')==='live')return monitorSnapshot(withOwner(req),env);const state=await loadProviderSettings(env);return monitorSnapshot(withOwner(req),{...state.env,SOLAR_ASYNC_SCHEDULER:workflowScheduler(env)})}
  if(path==='/api/quotas'&&m==='GET'){if(!await session(req,env)||!sameOrigin(req))return respond('Unauthorized',401);const state=await loadProviderSettings(env);return quotaSnapshot(withOwner(req),state.env)}
  if((path==='/api/routes'||path==='/api/settings'||path==='/api/budgets'||path==='/api/siri-settings'||path==='/api/dialogue-settings'||path==='/api/app-release'||path==='/api/sf-balance'||path==='/api/official-quotas'||path==='/api/failure-reset')&&m==='POST'){
   if(!await session(req,env))return respond('Unauthorized',401);
