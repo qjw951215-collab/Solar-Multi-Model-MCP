@@ -109,3 +109,19 @@ test('details represents absent ledger/snapshots or invalid settings as unavaila
  assert.equal(result.history.available,false);assert.deepEqual(result.history.events,[]);
  assert.equal(result.jobs.available,false);
 });
+
+test('XT native metadata is aggregate, read-only and fails closed on unavailable storage',async t=>{
+ const {DB,close}=createDB(':memory:');t.after(close);
+ const cfg={...env,DB,MCP_ACCESS_TOKEN:'synthetic-admin-token-for-fixture-only',JT_NATIVE_MODEL_DETAILS_ENABLED:'true',XT_CONNECTION_CODE_V2_ONLY:'true',SOLAR_APP_RELEASE_REPOSITORY:'example-owner/example-app'};
+ const insert=DB.prepare('INSERT INTO dialogue_connection_codes(id,label,token_hash,created_at,revoked_at,format_version) VALUES(?,?,?,?,?,?)');
+ await insert.bind('fixture-1','private-label','private-hash-1',now-100,null,2).run();
+ await insert.bind('fixture-2','private-label','private-hash-2',now-90,null,1).run();
+ await insert.bind('fixture-3','private-label','private-hash-3',now-80,now,2).run();
+ await DB.prepare('INSERT INTO app_release_manifest(id,manifest_json,updated_at) VALUES(1,?,?)').bind(JSON.stringify({version:'1.2.3',build:17,download_url:'https://github.com/example-owner/example-app/releases/download/v1.2.3/example.ipa',sha256:'a'.repeat(64),size_bytes:12345,release_notes:'private-notes'}),now).run();
+ const queries=[];const wrapped={prepare(sql){queries.push(sql);assert.match(sql,/^SELECT /i);assert.doesNotMatch(sql,/token_hash|label/);return DB.prepare(sql)}};
+ const proof=await sign(),result=await nativeModelsDetails({...cfg,DB:wrapped},proof,{now:()=>now,load:async e=>({env:e,settings:{},error:null})});
+ assert.deepEqual(result.xt,{source:'local_xt_configuration',connection:{available:true,activeCount:1,newestCreatedAt:now-100,versionOnly:true,endpointPath:'/api/dialogue'},release:{configured:true,manifest:{version:'1.2.3',build:17,sizeBytes:12345}}});
+ assert.doesNotMatch(JSON.stringify(result.xt),/private-|fixture-|example-owner|download_url|sha256/);
+ const unavailable=await nativeModelsDetails({...cfg,DB:{prepare(sql){if(sql.includes('dialogue_connection_codes'))throw Error('fixture unavailable');return DB.prepare(sql)}}},proof,{now:()=>now,load:async e=>({env:e,settings:{},error:null})});
+ assert.equal(unavailable.xt.connection.available,false);assert.equal(unavailable.xt.connection.activeCount,null);
+});

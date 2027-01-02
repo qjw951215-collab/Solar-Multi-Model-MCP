@@ -343,6 +343,9 @@ Deploy with Cloudflare without an AI subscription. Connecting an AI client may r
 
 多模型面板保留真实拓扑、模型管理、任务/Siri 设置、余额、历史及 XT 专用连接入口，支持系统深浅色与手机布局。后台生图仍是明确付费授权和短期加密存储同意后才启用的可选工具，详见 [后台任务](docs/BACKGROUND-JOBS.md)。
 
+#### 可选：统一控制台的原生模型管理
+默认关闭的精确线路启停意图需要模型服务独立所有者会话、同源 CSRF 和人工确认；不会自动执行付费推理、修改密钥或扩大通用写权限。固定功能入口和 XT 聚合元数据、部署前迁移及回归步骤详见 [原生模型管理](docs/NATIVE-MODEL-ADMIN.md)。
+ 
 #### 可选：统一控制台的原生只读模型详情
 
 仅供同一所有者的私有 Worker 服务绑定使用，保持默认关闭。已有 `JTNativeModelAdmin.models(proof)` 接口不变；`details(proof)` 需要相同的精确目标、所有者及 `models:read` 短期签名证明，且需要另行启用 `JT_NATIVE_MODEL_DETAILS_ENABLED=true`（仍须启用原有 `JT_NATIVE_MODEL_ADMIN_ENABLED`）。这不是公共 HTTP/MCP 接口，也不是写权限。
