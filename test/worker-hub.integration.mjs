@@ -43,6 +43,14 @@ try{
  assert.equal((await r("/mcp",{method:"POST",headers:{...headers,"content-type":"application/json"},body:"{}"})).status,401);
  assert.equal((await r("/api/routes",{method:"POST",headers:{...headers,origin:"https://evil.invalid","content-type":"application/json"},body:"{}"})).status,403);
  assert.equal((await callback(pending.get("state"))).status,400);
+ const callsBefore=calls;
+ for(const q of ['?view=//evil.invalid','?view=access&view=providers','?next=/secret','?view=__proto__'])assert.equal((await r('/sso/login'+q)).status,400);
+ assert.equal(calls,callsBefore);
+ const targeted=await r('/sso/login?view=access');assert.equal(targeted.status,303);pending=new URL(targeted.headers.get('location')).searchParams;
+ const targetedCookie=targeted.headers.get('set-cookie').split(';')[0];
+ const targetResult=await r('/sso/callback?'+new URLSearchParams({code:'D'.repeat(43),state:pending.get('state'),iss:issuer}),{headers:{cookie:targetedCookie}});
+ assert.equal(targetResult.status,303);assert.equal(targetResult.headers.get('location'),'/monitor?tab=xt');
+ assert.ok(targetResult.headers.getSetCookie().some(c=>c.startsWith('__Host-solar_hub_session=')));
  const emergency=pass=>r("/login",{method:"POST",headers:{origin},body:new URLSearchParams({token:pass})});
  assert.equal((await emergency(mcpToken)).status,401);
  assert.equal((await emergency(adminPassword)).status,303);

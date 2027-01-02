@@ -12,6 +12,7 @@ import {readOfficialQuotaSnapshots} from '../lib/official-quota-snapshots.mjs';
 import {readSFBalance} from '../lib/sf-balance.mjs';
 import {readNativeInvocationHistory} from '../lib/mcp-monitor.mjs';
 import {readNativeJobMetadata} from '../lib/async-jobs.mjs';
+import {appReleaseRepository,readAppUpdate} from '../lib/app-release.mjs';
 
 const owner='solar-owner';
 const count=n=>Number.isSafeInteger(n)&&n>=0?n:null;
@@ -54,22 +55,33 @@ function balanceView(snapshots,sf){
  }
  return entries.slice(0,16);
 }
+// Expose aggregate XT compatibility/release metadata only. Never select
+// credential hashes, human labels, code IDs, raw connection codes, private
+// repository names or downloads in the native read-only projection.
+async function nativeXtMetadata(env){
+ const versionOnly=env.XT_CONNECTION_CODE_V2_ONLY==='true';
+ const [overview,release]=await Promise.all([
+  quiet(async()=>{const r=(await env.DB.prepare("SELECT count(*) AS n, max(created_at) AS newest FROM dialogue_connection_codes WHERE revoked_at IS NULL AND format_version>=?").bind(versionOnly?2:1).all()).results?.[0];if(!r||count(r.n)===null)return null;return {activeCount:r.n,newestCreatedAt:count(r.newest)}}),
+  readAppUpdate(env)
+ ]);
+ return {source:'local_xt_configuration',connection:{available:overview!==null,activeCount:overview?.activeCount??null,newestCreatedAt:overview?.newestCreatedAt??null,versionOnly,endpointPath:'/api/dialogue'},release:{configured:!!appReleaseRepository(env),manifest:release?{version:release.version,build:release.build,sizeBytes:release.size_bytes}:null}};
+}
 export async function nativeModelsDetails(env,proof,{now=Date.now,load=loadProviderSettings}={}){
  // Additional independent, disabled-by-default detail switch. A valid
  // read proof never authorizes any provider check/inference or setting write.
  if(env.JT_NATIVE_MODEL_DETAILS_ENABLED!=='true'||!validAccessToken(env)||!await authorizeNativeModels(env,proof,now()))throw Error('Native details denied');
  const t=now(),state=await load(env);
  if(state.error||!state.env.DB)throw Error('Model details unavailable');
- const [preferred,health,budgets,shared,siri,dialogue,official,sf,history,jobs]=await Promise.all([
+ const [preferred,health,budgets,shared,siri,dialogue,official,sf,history,jobs,xt]=await Promise.all([
   loadRoutePreferences(state.env),readRouteHealth(state.env.DB),readRouteBudgets(state.env.DB,t,state.env),readSharedPaidBudget(state.env),
   quiet(()=>readSiriSettings(state.env)),quiet(()=>readDialoguePreference(state.env)),quiet(()=>readOfficialQuotaSnapshots(state.env,t)),quiet(()=>readSFBalance(state.env,t)),
-  readNativeInvocationHistory(state.env,owner,t),readNativeJobMetadata(state.env,owner,t)
+  readNativeInvocationHistory(state.env,owner,t),readNativeJobMetadata(state.env,owner,t),nativeXtMetadata(state.env)
  ]);
  const statuses=routeStatuses(preferred,health,t,budgets,shared);
  const selectable=Object.keys(routes).filter(id=>siriSelectable(id,preferred)&&statuses[id]?.ownerEnabled===true);
  const result={source:'configuration_and_local_history_only',as_of:new Date(t).toISOString(),providers:providerView(state,health,t),
   settings:{dialogue:dialogueView(dialogueSummary(dialogue,statuses,preferred,t)),siri:siriView(siri,selectable)},
-  balances:balanceView(official,sf),balancesAvailable:official!==null,history,jobs};
+  balances:balanceView(official,sf),balancesAvailable:official!==null,history,jobs,xt};
  if(!await authorizeNativeModels(env,proof,now()))throw Error('Native details denied');
  return result;
 }

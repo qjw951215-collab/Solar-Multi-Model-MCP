@@ -1,6 +1,7 @@
 import {WorkerEntrypoint} from 'cloudflare:workers';
 import {nativeModelsOverview} from './native-admin-models.mjs';
 import {nativeModelsDetails} from './native-admin-model-details.mjs';
+import {prepareNativeRouteIntent,nativeRouteIntentStatus,ownerRouteIntent,decideOwnerRouteIntent} from './native-model-route-intents.mjs';
 import {embedAdminHtml,embeddedAdminRequest} from '../lib/hub-embed.mjs';
 import {readRouteHealth} from '../lib/route-health.mjs';
 import {SolarModelJob,workflowScheduler,cleanupBackgroundJobs} from "./background-jobs.mjs";
@@ -135,6 +136,27 @@ const rawDefaultHandler={async fetch(req,env,ctx){
   if(!await session(req,env))return respond('Unauthorized',401);
   const destination=hubDestination(env);return destination?respond(null,303,{Location:destination}):respond('Not configured',404);
  }
+ // Exact one-operation owner confirmation; no native proof can approve it.
+ if(/^\/native-route-approve\/[A-Za-z0-9_-]{43}$/.test(path)){
+  if(req.headers.get('Sec-Fetch-Dest')==='iframe')return respond('Independent owner confirmation requires its own page',403);
+  if(env.JT_NATIVE_MODEL_INTENTS_ENABLED!=='true'||!hubRp.enabled&&env.SOLAR_WEB_ADMIN_PASSWORD===undefined||url.search||!['GET','POST'].includes(m))return respond('Not found',404);
+  if(!await session(req,env))return m==='GET'?html('独立模型登录','<h1>请先独立登录模型后台</h1><p>登录后返回本页核对精确操作。未登录不展示内容，也不执行修改。</p><p><a href="/sso/login?view=models" target="_blank" rel="noopener noreferrer">登录模型后台</a></p><a href="'+escape(path)+'">重新检查本次请求</a>'):respond('Unauthorized',401);
+  const intentId=path.split('/').at(-1),csrf=await mac(env.MCP_ACCESS_TOKEN,'native-route-intent-csrf-v1:'+intentId+':'+(req.headers.get('Cookie')??''));
+  try{
+   let intent=await ownerRouteIntent(env,intentId);
+   if(m==='POST'){
+    if(req.headers.get('Origin')!==url.origin||req.headers.get('Sec-Fetch-Site')==='cross-site')return respond('Forbidden',403);
+    const fields=await form(req);
+    if([...fields.keys()].some(k=>!['csrf','decision','confirm'].includes(k)||fields.getAll(k).length!==1)||!await same(fields.get('csrf'),csrf)||!['allow','deny'].includes(fields.get('decision'))||fields.get('decision')==='allow'&&fields.get('confirm')!=='yes')return respond('Explicit owner confirmation required',403);
+    intent=await decideOwnerRouteIntent(env,intentId,fields.get('decision'));
+   }
+   const info='<h1>模型线路独立确认</h1><p>线路：<strong>'+escape(intent.route_id)+'</strong></p><p>操作：'+(intent.enabled?'启用':'停用')+'此线路</p><p>本操作不会调用模型、充值或更改 API 密钥。启用已授权付费线路以后仍可能产生费用。</p>';
+   const states={approved:'已完成',denied:'已拒绝',expired:'已过期',stale:'配置已变化，请返回总控台刷新后重新确认'};
+   const end='<p><a href="/hub">返回总控制台</a></p>';
+   if(intent.state!=='pending')return html('线路操作状态',info+'<p>'+escape(states[intent.state]??'状态不可用')+'</p>'+end);
+   return html('独立模型线路确认',info+(intent.confirm_tier?'<p>此请求包含明确的模型等级启用确认。</p>':'')+'<form method="post"><input type="hidden" name="csrf" value="'+escape(csrf)+'"><label><input type="checkbox" name="confirm" value="yes"> 我确认仅执行以上线路设置</label><button type="submit" name="decision" value="deny">拒绝</button><button type="submit" name="decision" value="allow">明确批准</button></form>'+end);
+  }catch{return respond('Route intent unavailable or denied',400)}
+ }
  if(path==='/api/dialogue-codes'){
   if(!await session(req,env))return respond('Unauthorized',401);
   if(m!=='POST')return respond('Method not allowed',405,{Allow:'POST'});
@@ -267,4 +289,6 @@ export default {scheduled(_controller,env,ctx){ctx.waitUntil(cleanupBackgroundJo
 export class JTNativeModelAdmin extends WorkerEntrypoint {
  async models(proof){return nativeModelsOverview(this.env,proof)}
  async details(proof){return nativeModelsDetails(this.env,proof)}
+ async prepareRouteIntent(proof,args){return prepareNativeRouteIntent(this.env,proof,args)}
+ async routeIntentStatus(proof,args){return nativeRouteIntentStatus(this.env,proof,args)}
 }

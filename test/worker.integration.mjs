@@ -463,6 +463,17 @@ try{
   const before=mockCalls,params={request_id:'worker-fixture-job-12345',model:'gemini',provider:'gemini',prompt:'private async worker fixture',accept_ephemeral_storage:true};
   const job=await asyncCall('submit_model_job',params);assert.ok(job.accepted,JSON.stringify(job));let row;for(let i=0;i<100;i++){row=await asyncCall('model_job_status',{job_id:job.job_id});if(row.terminal)break;await new Promise(r=>setTimeout(r,100))}
   assert.equal(row.state,'completed',JSON.stringify(row));assert.match(JSON.stringify((await asyncCall('model_job_result',{job_id:job.job_id})).result),/synthetic mock reply/);assert.equal((await asyncCall('submit_model_job',params)).job_id,job.job_id);assert.equal(mockCalls,before+1);assert.ok(!JSON.stringify((await db.prepare('SELECT * FROM solar_async_payloads').all()).results).includes(params.prompt));assert.equal((await updateRoute('cf_llama_33',true,true)).status,200);const workflowPrompt='public synthetic async workflow fixture';const plan=await asyncCall('model_workflow',{mode:'plan',prompt:workflowPrompt,targets:[{route_id:'gemini',provider_id:'gemini'}],synthesizer:{route_id:'cf_llama_33',provider_id:'cloudflare'}});assert.ok(plan.ok,JSON.stringify(plan));assert.equal(mockCalls,before+1);const workflow={request_id:'worker-workflow-fixture-12345',prompt:workflowPrompt,steps:plan.steps,authorize:true,allow_paid:false,allow_share:true,accept_ephemeral_storage:true};const w=await asyncCall('submit_workflow_job',workflow);assert.ok(w.accepted,JSON.stringify(w));for(let i=0;i<100;i++){row=await asyncCall('model_job_status',{job_id:w.job_id});if(row.terminal)break;await new Promise(r=>setTimeout(r,100))}assert.equal(row.state,'completed',JSON.stringify(row));assert.equal(row.kind,'workflow');assert.equal(row.admitted_steps,2);assert.equal(row.settled_steps,2);const wr=await asyncCall('model_job_result',{job_id:w.job_id});assert.equal(JSON.parse(wr.result.content[0].text).answer,'synthetic Llama reply');assert.equal((await asyncCall('submit_workflow_job',workflow)).job_id,w.job_id);assert.equal(mockCalls,before+3);assert.ok(!JSON.stringify((await db.prepare('SELECT * FROM solar_async_payloads').all()).results).includes(workflowPrompt));console.log('Background multi-model Workflow OAuth entry verified; plan zero calls and exact two steps.');
+  // Provider 503 is not a definitive refusal or proof of non-payment.
+  // Reconnect by original request ID, never submit a second inference.
+  mockStatus=503;
+  const failedParams={...params,request_id:'worker-fixture-unknown-12345'},callsBeforeUnknown=mockCalls;
+  const uncertain=await asyncCall('submit_model_job',failedParams);assert.ok(uncertain.accepted);
+  for(let i=0;i<100;i++){row=await asyncCall('model_job_status',{request_id:failedParams.request_id});if(row.terminal)break;await new Promise(r=>setTimeout(r,100))}
+  assert.equal(row.state,'unknown',JSON.stringify(row));assert.equal(row.charge_unknown,true);
+  assert.equal((await asyncCall('model_job_result',{request_id:failedParams.request_id})).job_id,uncertain.job_id);
+  assert.equal((await asyncCall('submit_model_job',failedParams)).job_id,uncertain.job_id);
+  assert.equal(mockCalls,callsBeforeUnknown+1);mockStatus=200;
+  console.log('Worker 503 outcome retained as unknown; original request ID recovered, no duplicate dispatch.');
  }
  console.log('Worker integration passed: owner login, D1, OAuth DCR/PKCE, CSRF, MCP, provider settings, Siri quick/deep and private image/PDF mock, no external model calls.');
 }finally{await mf.dispose()}

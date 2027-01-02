@@ -59,8 +59,8 @@ test("real Node browser routes: Hub primary login, state/host/auth/audience/one-
  const base=await fixture(t,config,f),headers={host:"solar.example.invalid"};
  const page=await(await request(base+"/monitor",{headers})).text();assert.match(page,/href="\/sso\/login"/);assert.match(page,/<details class="fallback-login">/);assert.ok(!page.includes(config.MCP_HUB_CLIENT_SECRET));
  assert.equal((await request(base+"/sso/login",{redirect:"manual"})).status,400);
- const start=async()=>{
-  const r=await request(base+"/sso/login",{headers,redirect:"manual"});assert.equal(r.status,303);
+ const start=async(view)=>{
+  const r=await request(base+"/sso/login"+(view?'?view='+view:''),{headers,redirect:"manual"});assert.equal(r.status,303);
   pending=new URL(r.headers.get("location")).searchParams;
   assert.equal(pending.get("client_id"),"solar");assert.equal(pending.get("code_challenge_method"),"S256");
   const cookie=r.headers.get("set-cookie");assert.match(cookie,/Secure; HttpOnly; SameSite=Lax/i);return cookie.split(";")[0];
@@ -79,6 +79,16 @@ test("real Node browser routes: Hub primary login, state/host/auth/audience/one-
  assert.equal((await request(base+"/mcp",{method:"POST",headers:{...auth,"content-type":"application/json"},body:"{}"})).status,401);
  assert.equal((await request(base+"/api/routes",{method:"POST",headers:{...auth,origin:"https://evil.invalid","content-type":"application/json"},body:"{}"})).status,403);
  assert.equal((await callback(jar,"C".repeat(43))).status,400);
+ // Explicit module UI navigation only. No arbitrary URL/redirect parameter
+ // survives either the initial login or the encrypted OIDC transaction.
+ for(const q of ['?view=https://evil.invalid','?view=access&view=providers','?view=access&next=/secret','?next=//evil.invalid','?view=__proto__','?view='])assert.equal((await request(base+'/sso/login'+q,{headers,redirect:'manual'})).status,400,q);
+ for(const [i,view] of ['models','tasks','balance','history','access','settings','providers'].entries()){
+  const targeted=await start(view),landing=await callback(targeted,String.fromCharCode(68+i).repeat(43));
+  assert.equal(landing.status,303,view);
+  const expected={models:'/monitor?tab=models',tasks:'/monitor?tab=siri',balance:'/monitor?tab=quota',history:'/monitor?tab=history',access:'/monitor?tab=xt',settings:'/monitor?tab=settings',providers:'/setup'};
+  assert.equal(landing.headers.get('location'),expected[view]);
+  assert.ok(landing.headers.getSetCookie().some(c=>c.startsWith('__Host-solar_hub_session=')));
+ }
  const badCookie=local.split(";")[0].replace(/.$/,"!");
  assert.equal((await request(base+"/api/hub-link",{headers:{...headers,cookie:badCookie}})).status,401);
  const logout=await request(base+"/logout",{method:"POST",headers:auth});assert.equal(logout.status,303);assert.ok(logout.headers.getSetCookie().some(c=>c.startsWith("__Host-solar_hub_session=;")&&c.includes("Max-Age=0")));
