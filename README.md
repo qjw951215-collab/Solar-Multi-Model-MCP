@@ -25,6 +25,10 @@ Self-hosted Model Context Protocol gateway · 57 model routes in the base regist
 
 ## AI 一键安装
 
+**单独安装多模型**可直接复制下方提示词，无需总控制面板或其他 MCP。
+
+**[全套一键部署提示词](https://github.com/qjw951215-collab/JT-MCP-Hub/blob/main/DEPLOY.md)** 只需复制一次，即可让 AI 协助部署总控制面板和四个 MCP。已有多模型实例会优先复用。
+
 **优先使用 AI 自动安装，不需要你自己研究代码。** 选择你常用的 AI，展开并复制对应完整提示词，让它在实际权限范围内执行部署、验证，仅当你选定且客户端实际支持 MCP 时再协助连接。
 
 不需要为了部署购买 AI 会员。普通免费聊天没有网页/终端权限时，只需按 AI 提示点击官方按钮及完成本人授权；其他部分由有执行能力的 AI 或 Cloudflare 自动完成。账号、密钥和模型费用均由你自己管理。
