@@ -18,6 +18,16 @@ intent=(root/'App/AskXTIntent.swift').read_text()
 assert 'AppIntent' not in '\n'.join(p.read_text() for p in root.joinpath('App').glob('*.swift') if p.name!='AskXTIntent.swift')
 assert 'openAppWhenRun: Bool { false }' in intent and 'IntentModes { .background }' in intent
 assert '.requiresAuthentication' in intent and 'AppShortcutsProvider' in intent
+# Siri receives the original transcript in value and visual result;
+# the fallback dialog is speech-cleaned. Cancelled results remain empty.
+assert '& ReturnsValue<String> & ShowsSnippetView' in intent
+completed=intent.split('case .completed(let transcript):',1)[1].split('case .needsConnection:',1)[0]
+assert 'value=transcript' in completed and 'completedTranscript=transcript' in completed
+assert 'SpeechPlanner.cleaned(transcript,language:SpeechPlanner.language(transcript))' in completed
+assert 'IntentDialog(full:' in completed and 'supporting:' in completed
+assert 'var completedTranscript:String? = nil' in intent
+assert 'try Task.checkCancellation()\n        return .result(value:value,dialog:dialog,view:XTNativeSiriTranscript(transcript:completedTranscript))' in intent
+assert 'Text(verbatim:transcript)' in intent and 'if let transcript {' in intent
 info=plistlib.loads((root/'App/Info.plist').read_bytes())
 assert info['CFBundleDisplayName']=='XT'
 assert info['INAlternativeAppNames']==[{'INAlternativeAppName':'星语'}]
