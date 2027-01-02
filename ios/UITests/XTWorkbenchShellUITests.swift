@@ -103,6 +103,54 @@ final class XTWorkbenchShellUITests:XCTestCase {
         workbench.tap()
         let capture=XCTAttachment(screenshot:app.screenshot());capture.name="XT-Workbench-Native";capture.lifetime = .keepAlways;add(capture)
     }
+    func testNativeSidebarDeletionConfirmationAndPersistence()throws{
+        continueAfterFailure=false
+        let app=XCUIApplication()
+        app.launchEnvironment["SOLAR_UI_TEST_WORKBENCH"]="1"
+        app.launchEnvironment["SOLAR_UI_TEST_FIXTURE"]="1"
+        app.launchEnvironment["SOLAR_UI_TEST_DELETE_HISTORY"]=UUID().uuidString
+        app.launchEnvironment["SOLAR_UI_TEST_DELETE_SEED"]="1"
+        app.launch()
+        defer{if app.state == .runningForeground || app.state == .runningBackground{app.terminate()}}
+        let firstID="00000000-0000-0000-0000-000000000001",secondID="00000000-0000-0000-0000-000000000002"
+        let first=app.buttons["xt.sidebar.chat."+firstID],second=app.buttons["xt.sidebar.chat."+secondID]
+        let trash=app.buttons["xt.sidebar.delete."+firstID]
+        let alert=app.alerts["删除这条对话？"]
+        XCTAssertTrue(app.buttons["xt.tab.chat"].waitForExistence(timeout:5))
+        app.buttons["xt.tab.chat"].tap()
+        openChatSidebar(app)
+        XCTAssertTrue(first.waitForExistence(timeout:5) && second.waitForExistence(timeout:5))
+        XCTAssertTrue(trash.isHittable)
+        XCTAssertGreaterThanOrEqual(trash.frame.height,44)
+        XCTAssertGreaterThanOrEqual(trash.frame.width,44)
+        trash.tap()
+        XCTAssertTrue(alert.waitForExistence(timeout:5))
+        alert.buttons["取消"].tap()
+        XCTAssertTrue(first.exists && second.exists)
+        // Long press and the explicit control must use the same confirmation.
+        first.press(forDuration:1)
+        let action=app.buttons["删除"]
+        XCTAssertTrue(action.waitForExistence(timeout:5));action.tap()
+        XCTAssertTrue(alert.waitForExistence(timeout:5))
+        alert.buttons["删除"].tap()
+        let gone=XCTNSPredicateExpectation(predicate:NSPredicate(format:"exists == false"),object:first)
+        XCTAssertEqual(XCTWaiter.wait(for:[gone],timeout:5),.completed)
+        XCTAssertTrue(second.exists)
+        app.buttons["xt.sidebar.历史"].tap()
+        let remaining=app.buttons["solar.history."+secondID]
+        XCTAssertTrue(remaining.waitForExistence(timeout:5))
+        XCTAssertFalse(app.buttons["solar.history."+firstID].exists)
+
+        // Relaunch the same isolated store without reseeding or model calls.
+        app.terminate()
+        app.launchEnvironment["SOLAR_UI_TEST_DELETE_SEED"]="0"
+        app.launch()
+        XCTAssertTrue(app.buttons["xt.tab.chat"].waitForExistence(timeout:5))
+        app.buttons["xt.tab.chat"].tap()
+        openChatSidebar(app)
+        XCTAssertTrue(second.waitForExistence(timeout:5))
+        XCTAssertFalse(first.exists)
+    }
     private func capture(_ app:XCUIApplication,name:String){
         let image=XCTAttachment(screenshot:app.screenshot())
         image.name=name;image.lifetime = .keepAlways;add(image)

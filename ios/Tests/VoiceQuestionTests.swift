@@ -116,6 +116,25 @@ extension VoiceQuestionTests {
         }
     }
 
+    func testHostTimeoutAfterAnsweredTurnNeverProducesCompletedTranscript() async {
+        let server=MockServer()
+        let output=await VoiceQuestion.run("第一问",load:fixture,transport:{await server.receive($0)},followUp:{_ in
+            throw URLError(.timedOut)
+        })
+        XCTAssertEqual(output,.silent)
+        let calls=await server.all()
+        XCTAssertEqual(calls.count,2)
+    }
+
+    func testNativeCompletedTranscriptSpeechFallbackKeepsTurnsWithoutEmoji() {
+        let raw="第1轮\n用户：问题1\n助手：**答案1**！😊\n\n第2轮\n用户：问题2\n助手：答案2👍🏻"
+        let spoken=SpeechPlanner.cleaned(raw,language:SpeechPlanner.language(raw))
+        XCTAssertTrue(spoken.contains("第1轮\n用户：问题1\n助手：答案1！"))
+        XCTAssertTrue(spoken.contains("第2轮\n用户：问题2\n助手：答案2"))
+        XCTAssertFalse(spoken.contains("😊"))
+        XCTAssertFalse(spoken.contains("👍🏻"))
+    }
+
     func testExitBeforeFirstTurnDoesNotUseModel() async {
         let server = MockServer()
         let result = await VoiceQuestion.run("退出 Siri", load: fixture, transport: { await server.receive($0) })

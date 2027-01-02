@@ -111,6 +111,9 @@ private extension View {
     @State private var showingProjects=false
     @State private var selectedProjectID:UUID?
     @State private var showingHistory=false
+    private struct SidebarDeletion{let id:UUID;let title:String}
+    @State private var pendingSidebarDeletion:SidebarDeletion?
+    @State private var sidebarDeleting=false
     private enum ChatTransition {case new,existing(UUID)}
     @State private var pendingChatTransition:ChatTransition?
     @State private var destination:XTWorkbenchDestination?
@@ -147,12 +150,13 @@ private extension View {
                 screen
                 if !keyboardVisible{tabBar}
             }
-            .allowsHitTesting(!sidebar).accessibilityHidden(sidebar)
+            .allowsHitTesting(!sidebar && !sidebarDeleting).accessibilityHidden(sidebar)
             if sidebar {
                 Color.black.opacity(colorScheme == .dark ? 0.40:0.28)
-                    .ignoresSafeArea().contentShape(Rectangle()).onTapGesture{closeSidebar()}.accessibilityHidden(true)
+                    .ignoresSafeArea().contentShape(Rectangle()).onTapGesture{if !sidebarDeleting{closeSidebar()}}.accessibilityHidden(true)
                 GeometryReader{geometry in
                     drawer.frame(width:min(dynamicType.isAccessibilitySize ? 360:312,geometry.size.width*0.89),alignment:.leading)
+                        .disabled(sidebarDeleting)
                 }
                 .transition(.move(edge:.leading))
                 .zIndex(1)
@@ -319,6 +323,17 @@ private extension View {
     private func closeSidebar(){
         drawerSearchFocused=false
         withAnimation(reduceMotion ? nil:.easeOut(duration:0.18)){sidebar=false}
+    }
+    private func requestSidebarDeletion(_ dialogue:Dialogue){
+        guard !model.sending,!sidebarDeleting else{return}
+        drawerSearchFocused=false
+        pendingSidebarDeletion=SidebarDeletion(id:dialogue.id,title:dialogue.title)
+    }
+    private func confirmSidebarDeletion(_ target:SidebarDeletion){
+        pendingSidebarDeletion=nil
+        guard !model.sending,!sidebarDeleting,model.sessions.contains(where:{$0.id==target.id}) else{return}
+        sidebarDeleting=true
+        Task{await model.delete(target.id);sidebarDeleting=false}
     }
     private var sidebarMatches:[Dialogue]{
         let query=drawerSearch.trimmingCharacters(in:.whitespacesAndNewlines)
@@ -569,16 +584,28 @@ private extension View {
                             Text(drawerSearch.isEmpty ? "还没有历史对话":"未找到匹配标题").font(.caption).foregroundStyle(.secondary).padding(.vertical,6)
                         }
                         ForEach(sidebarMatches){dialogue in
-                            Button{openChat(dialogue.id)}label:{
-                                VStack(alignment:.leading,spacing:4){
-                                    Text(dialogue.title).font(.subheadline.weight(.medium)).lineLimit(2)
-                                    Text(dialogue.updatedAt,style:.relative).font(.caption2).foregroundStyle(.secondary)
-                                }.frame(maxWidth:.infinity,minHeight:44,alignment:.leading)
-                                    .padding(.horizontal,9).padding(.vertical,3)
-                                    .background(RoundedRectangle(cornerRadius:12).fill(model.selected==dialogue.id && !showingHistory ? XTVisual.selected(colorScheme):Color.clear))
-                                    .contentShape(Rectangle())
-                            }.buttonStyle(.plain).accessibilityAddTraits(model.selected==dialogue.id && !showingHistory ? [.isSelected]:[])
-                                .accessibilityIdentifier("xt.sidebar.chat."+dialogue.id.uuidString)
+                            HStack(spacing:0){
+                                Button{openChat(dialogue.id)}label:{
+                                    VStack(alignment:.leading,spacing:4){
+                                        Text(dialogue.title).font(.subheadline.weight(.medium)).lineLimit(2)
+                                        Text(dialogue.updatedAt,style:.relative).font(.caption2).foregroundStyle(.secondary)
+                                    }.frame(maxWidth:.infinity,minHeight:44,alignment:.leading)
+                                        .padding(.horizontal,9).padding(.vertical,3)
+                                        .contentShape(Rectangle())
+                                }.buttonStyle(.plain).accessibilityAddTraits(model.selected==dialogue.id && !showingHistory ? [.isSelected]:[])
+                                    .accessibilityIdentifier("xt.sidebar.chat."+dialogue.id.uuidString)
+                                    .contextMenu{
+                                        Button("删除",systemImage:"trash",role:.destructive){requestSidebarDeletion(dialogue)}
+                                            .disabled(model.sending || sidebarDeleting)
+                                    }
+                                Button{requestSidebarDeletion(dialogue)}label:{
+                                    Image(systemName:"trash").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                                        .frame(width:44,height:44).contentShape(Rectangle())
+                                }.buttonStyle(.plain).disabled(model.sending || sidebarDeleting)
+                                    .accessibilityLabel("删除对话："+dialogue.title)
+                                    .accessibilityIdentifier("xt.sidebar.delete."+dialogue.id.uuidString)
+                            }
+                            .background(RoundedRectangle(cornerRadius:12).fill(model.selected==dialogue.id && !showingHistory ? XTVisual.selected(colorScheme):Color.clear))
                         }
                     }else{
                         sideRow("首页","house",selected:tab == .home && !showingProjects){changeTab(.home)}
@@ -615,6 +642,13 @@ private extension View {
         // buttons on iOS 26+, which obscures their distinct accessibility IDs.
         .accessibilityElement(children:.contain)
         .accessibilityAddTraits(.isModal)
+        .alert("删除这条对话？",isPresented:Binding(get:{pendingSidebarDeletion != nil},set:{if !$0{pendingSidebarDeletion=nil}}),presenting:pendingSidebarDeletion){target in
+            Button("删除",role:.destructive){confirmSidebarDeletion(target)}
+            Button("取消",role:.cancel){pendingSidebarDeletion=nil}
+        }message:{target in
+            Text("「\(target.title)」的本机历史将删除，服务器数据不受影响。" +
+                (model.selected==target.id && (model.draftHasQuestion || model.attachment != nil) ? " 当前未发送内容和附件也会被丢弃。":""))
+        }
     }
     private func sideRow(_ title:String,_ icon:String,selected:Bool=false,action:@escaping ()->Void)->some View{
         Button(action:action){

@@ -41,6 +41,10 @@ import SwiftUI
     private let worker=DialogueRequestWorker.shared
     private let store:HistoryStore = {
         #if DEBUG
+        if ProcessInfo.processInfo.environment["SOLAR_UI_TEST_FIXTURE"]=="1",
+           let raw=ProcessInfo.processInfo.environment["SOLAR_UI_TEST_DELETE_HISTORY"],let id=UUID(uuidString:raw){
+            return HistoryStore(directory:FileManager.default.temporaryDirectory.appendingPathComponent("XT-delete-"+id.uuidString))
+        }
         if ProcessInfo.processInfo.environment["SOLAR_UI_TEST_CHAT_PERF"]=="1" || DirectModelSwitchFixture.enabled {
             return HistoryStore(directory:FileManager.default.temporaryDirectory.appendingPathComponent("XT-perf-"+UUID().uuidString))
         }
@@ -80,6 +84,7 @@ import SwiftUI
         #endif
     }
     #if DEBUG
+    private var deletionFixtureInitialized=false
     private var modelSwitchFixtureInitialized=false
     private var performanceFixtureDispatches=0
     #endif
@@ -123,7 +128,26 @@ import SwiftUI
             let fixtureReply=ProcessInfo.processInfo.environment["SOLAR_UI_TEST_VOICE_SMOKE"]=="1" ? baseReply+"最后记下完成情况，并给明天留出一点调整时间。":baseReply
             let first=Turn(id:UUID(uuidString:"00000000-0000-0000-0000-000000000011")!,createdAt:now,prompt:"合成示例 · 如何整理今天的工作？",reply:fixtureReply,model:"示例模型（测试）",provider:"模拟服务商",attachmentKind:nil,state:.completed)
             let older=Turn(id:UUID(uuidString:"00000000-0000-0000-0000-000000000012")!,createdAt:now.addingTimeInterval(-86400),prompt:"合成示例 · 图片与文件",reply:"此记录仅用于界面截图，不来自真实模型调用。",model:nil,provider:nil,attachmentKind:"image/jpeg",state:.completed)
-            applySnapshot([Dialogue(id:UUID(uuidString:"00000000-0000-0000-0000-000000000001")!,createdAt:first.createdAt,updatedAt:first.createdAt,turns:[first]),Dialogue(id:UUID(uuidString:"00000000-0000-0000-0000-000000000002")!,createdAt:older.createdAt,updatedAt:older.createdAt,turns:[older])])
+            let examples=[Dialogue(id:UUID(uuidString:"00000000-0000-0000-0000-000000000001")!,createdAt:first.createdAt,updatedAt:first.createdAt,turns:[first]),Dialogue(id:UUID(uuidString:"00000000-0000-0000-0000-000000000002")!,createdAt:older.createdAt,updatedAt:older.createdAt,turns:[older])]
+            // Only the dedicated deletion test writes to its own isolated
+            // real HistoryStore. Screenshot fixtures remain read-only.
+            if let raw=ProcessInfo.processInfo.environment["SOLAR_UI_TEST_DELETE_HISTORY"],UUID(uuidString:raw) != nil{
+                if !deletionFixtureInitialized{
+                    deletionFixtureInitialized=true
+                    if ProcessInfo.processInfo.environment["SOLAR_UI_TEST_DELETE_SEED"]=="1"{
+                        do{
+                            for dialogue in examples{
+                                for turn in dialogue.turns{
+                                    _=try await store.begin(sessionID:dialogue.id,turnID:turn.id,prompt:turn.prompt,attachmentKind:turn.attachmentKind,now:turn.createdAt)
+                                    _=try await store.complete(sessionID:dialogue.id,turnID:turn.id,
+                                        reply:DialogueReply(ok:true,reply:turn.reply ?? "",model:turn.model,provider:turn.provider,transportTruncated:turn.transportTruncated,truncated:turn.truncated),now:turn.createdAt)
+                                }
+                            }
+                        }catch{notice=error.localizedDescription;return}
+                    }
+                }
+                await refreshHistory()
+            }else{applySnapshot(examples)}
             return
         }
         #endif
