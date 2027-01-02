@@ -1,5 +1,6 @@
 import {WorkerEntrypoint} from 'cloudflare:workers';
 import {nativeModelsOverview} from './native-admin-models.mjs';
+import {nativeModelsDetails} from './native-admin-model-details.mjs';
 import {embedAdminHtml,embeddedAdminRequest} from '../lib/hub-embed.mjs';
 import {readRouteHealth} from '../lib/route-health.mjs';
 import {SolarModelJob,workflowScheduler,cleanupBackgroundJobs} from "./background-jobs.mjs";
@@ -265,4 +266,5 @@ export default {scheduled(_controller,env,ctx){ctx.waitUntil(cleanupBackgroundJo
 // Named service-binding read capability; not exposed by HTTP or MCP.
 export class JTNativeModelAdmin extends WorkerEntrypoint {
  async models(proof){return nativeModelsOverview(this.env,proof)}
+ async details(proof){return nativeModelsDetails(this.env,proof)}
 }

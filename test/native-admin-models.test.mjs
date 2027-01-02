@@ -36,3 +36,76 @@ test('real SQLite model configuration and health are returned with local reads o
  await DB.prepare('INSERT INTO route_preferences(route_id,enabled,tier_opt_in,updated_at) VALUES(?,?,?,?)').bind('gemini',0,0,now).run();
  const after=await nativeModelsOverview(cfg,proof,{now:()=>now,load});assert.equal(after.models.find(r=>r.id==='gemini').state,'disabled_by_owner');
 });
+
+import {nativeModelsDetails} from '../worker/native-admin-model-details.mjs';
+import {recordOfficialQuotaSnapshot} from '../lib/official-quota-snapshots.mjs';
+import {recordSFBalance} from '../lib/sf-balance.mjs';
+import {createHash,createHmac} from 'node:crypto';
+
+test('native detail RPC is independently disabled, strictly owner-authorized, and never loads on denial',async()=>{
+ const proof=await sign();let loads=0;const load=async()=>{loads++;throw Error('unexpected load')};
+ const cfg={...env,MCP_ACCESS_TOKEN:'synthetic-admin-token-for-fixture-only'};
+ for(const [candidate,token] of [
+  [cfg,proof],[{...cfg,JT_NATIVE_MODEL_DETAILS_ENABLED:'false'},proof],
+  [{...cfg,JT_NATIVE_MODEL_DETAILS_ENABLED:'true',MCP_ACCESS_TOKEN:''},proof],
+  [{...cfg,JT_NATIVE_MODEL_DETAILS_ENABLED:'true'},await sign({scope:'models:write'})],
+  [{...cfg,JT_NATIVE_MODEL_DETAILS_ENABLED:'true'},await sign({aud:'cloud-ops:native-admin'})],
+  [{...cfg,JT_NATIVE_MODEL_DETAILS_ENABLED:'true'},await sign({sub:'foreign-owner'})],
+  [{...cfg,JT_NATIVE_MODEL_DETAILS_ENABLED:'true',JT_NATIVE_MODEL_ADMIN_ENABLED:'false'},proof],
+ ]){
+   await assert.rejects(nativeModelsDetails(candidate,token,{now:()=>now,load}),/denied/);
+ }
+ assert.equal(loads,0);
+});
+
+test('details returns real local metadata only and excludes other owners, notes, payloads, IDs and unknown billing',async t=>{
+ const {DB,close}=createDB(':memory:');t.after(close);
+ const cfg={...env,DB,MCP_ACCESS_TOKEN:'synthetic-admin-token-for-fixture-only',GEMINI_API_KEY:'synthetic-model-secret-private',GEMINI_FREE_TIER_CONFIRMED:'true',JT_NATIVE_MODEL_DETAILS_ENABLED:'true',SOLAR_ASYNC_JOBS:'true',SOLAR_ASYNC_ENCRYPTION_KEY:'a'.repeat(64)};
+ const scope=createHash('sha256').update('mcp-monitor-v1:solar-owner').digest('hex');
+ const jobScope=createHmac('sha256',Buffer.from(cfg.SOLAR_ASYNC_ENCRYPTION_KEY,'hex')).update('owner-v1:solar-owner:'+cfg.MCP_ACCESS_TOKEN).digest('hex');
+ const jobOtherScope=createHmac('sha256',Buffer.from(cfg.SOLAR_ASYNC_ENCRYPTION_KEY,'hex')).update('owner-v1:foreign-owner:'+cfg.MCP_ACCESS_TOKEN).digest('hex');
+ await DB.prepare("INSERT INTO dialogue_preferences(id,config_json,updated_at) VALUES(1,?,?)").bind(JSON.stringify({mode:'fixed',model:'gemini',fallback:false}),now).run();
+ await DB.prepare("INSERT INTO siri_preferences(id,config_json,updated_at) VALUES(1,?,?)").bind(JSON.stringify({version:2,quick:{mode:'custom',primary:'gemini',reviewers:[]},complex:{mode:'auto',primary:null,reviewers:[]},native:{quick:true,complex:false}}),now).run();
+ await recordOfficialQuotaSnapshot(cfg,{provider:'aihubmix',source:'official_api',rows:[{label:'总可用余额',value:'$1.25'},{label:'账户累计使用',value:'$0.75'},{label:'备注',value:'private-owner-note'}]},now);
+ await recordOfficialQuotaSnapshot(cfg,{provider:'groq',source:'official_console',rows:[{label:'日上限',value:'100 次'},{label:'剩余',value:'官方未公布'}]},now-86400000);
+ await recordSFBalance(cfg,{balance:'2.30…'},now);
+ const inv=DB.prepare("INSERT INTO mcp_invocations(id,scope,tool,model,provider,state,started_at,updated_at,dispatched,duration_ms,input_tokens,output_tokens,cost_usd,http_status,error_code) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+ for(let i=0;i<27;i++)await inv.bind('private-invocation-id-'+i,scope,i===0?'gemini_ask':i===1?'gemini_probe':i===2?'private-custom-model_ask':'gemini_ask','private-model-name','private-provider-name',i===0?'running':'success',now-200000-i,i===0?now-150000:now-i,1,200,10,20,null,200,'private-raw-error').run();
+ await inv.bind('foreign-invocation-id','foreign-scope','gemini_ask','foreign-model','foreign-provider','success',now,now,1,100,999,999,17,200,null).run();
+ const job=DB.prepare("INSERT INTO solar_async_jobs(id,owner,fingerprint,state,created_at,updated_at,expires_at,kind,total_steps,admitted_steps,settled_steps,cancel_requested) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)");
+ await job.bind('private-job-id',jobScope,'private-job-fingerprint','running',now-1000,now-500,now+10000,'workflow',3,2,1,1).run();
+ await job.bind('expired-job-id',jobScope,'expired-fingerprint','queued',now-1000,now-500,now-1,'image',1,0,0,0).run();
+ await job.bind('foreign-job-id',jobOtherScope,'foreign-fingerprint','running',now,now,now+100000,'image',77,77,77,0).run();
+ await DB.prepare('INSERT INTO solar_async_payloads(job_id,kind,seq,iv,ciphertext) VALUES(?,?,?,?,?)').bind('private-job-id','request',0,'private-IV','private-ciphertext').run();
+ const seen=[];const readDB={prepare(sql){seen.push(sql);assert.match(sql,/^SELECT /i);return DB.prepare(sql)}};
+ const guarded={...cfg,DB:readDB};
+ const proof=await sign(),result=await nativeModelsDetails(guarded,proof,{now:()=>now,load:async e=>({env:e,settings:{},error:null})});
+ assert.equal(result.source,'configuration_and_local_history_only');
+ assert.equal(result.providers.find(p=>p.id==='gemini').configured,true);
+ assert.equal(result.settings.dialogue.model,'gemini');assert.equal(result.settings.siri.quick.primary,'gemini');assert.equal(result.settings.siri.native.quick,true);
+ assert.deepEqual(result.balances.find(p=>p.providerId==='aihubmix').rows,[{label:'总可用余额',value:'$1.25'},{label:'账户累计使用',value:'$0.75'}]);
+ assert.deepEqual(result.balances.find(p=>p.providerId==='groq').rows,[{label:'日上限',value:'100 次'}]);
+ assert.equal(result.balances.find(p=>p.providerId==='groq').stale,true);
+ assert.equal(result.balances.find(p=>p.providerId==='siliconflow').rows[0].value,'¥2.30…');
+ assert.equal(result.history.available,true);assert.equal(result.history.events.length,25);
+ assert.equal(result.history.events[0].state,'unknown');assert.equal(result.history.events[0].billingUncertain,true);
+ assert.equal(result.history.events[0].costUSD,null);assert.equal(result.history.events[1].kind,'probe');assert.equal(result.history.events[2].routeId,null);
+ assert.equal(result.jobs.available,true);assert.equal(result.jobs.events.length,2);
+ assert.equal(result.jobs.events[0].totalSteps,3);assert.equal(result.jobs.events[0].cancelRequested,true);
+ assert.equal(result.jobs.events[1].stale,true);assert.ok(seen.every(s=>!s.includes('solar_async_payloads')));
+ assert.ok(!/private-|foreign-|synthetic-model-secret|synthetic-admin-token/.test(JSON.stringify(result)));
+ const missing=await nativeModelsDetails({...guarded,SOLAR_ASYNC_JOBS:'false'},proof,{now:()=>now,load:async e=>({env:e,settings:{},error:null})});
+ assert.deepEqual(missing.jobs,{source:'local_async_metadata',available:false,events:[]});
+ // If read took longer than the proof's lifetime, return nothing.
+ let calls=0;await assert.rejects(nativeModelsDetails(guarded,proof,{now:()=>++calls<3?now:now+31000,load:async e=>({env:e,settings:{},error:null})}),/denied/);
+});
+
+test('details represents absent ledger/snapshots or invalid settings as unavailable rather than zero quota',async t=>{
+ const {DB,close}=createDB(':memory:');t.after(close);
+ await DB.prepare("INSERT INTO siri_preferences(id,config_json,updated_at) VALUES(1,?,?)").bind('{invalid-json',now).run();
+ const cfg={...env,DB:{prepare(sql){if(/official_quota_snapshots|mcp_invocations/.test(sql))throw Error('fixture read failure');return DB.prepare(sql)}},MCP_ACCESS_TOKEN:'synthetic-admin-token-for-fixture-only',JT_NATIVE_MODEL_DETAILS_ENABLED:'true'};
+ const result=await nativeModelsDetails(cfg,await sign(),{now:()=>now,load:async e=>({env:e,settings:{},error:null})});
+ assert.equal(result.settings.siri,null);assert.equal(result.balancesAvailable,false);assert.deepEqual(result.balances,[]);
+ assert.equal(result.history.available,false);assert.deepEqual(result.history.events,[]);
+ assert.equal(result.jobs.available,false);
+});
